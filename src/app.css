@@ -127,7 +127,29 @@
 	}
 	html {
 		@apply font-sans;
+		scrollbar-color: color-mix(in oklch, var(--muted-foreground) 55%, var(--primary))
+			var(--background);
+		scrollbar-width: thin;
 	}
+}
+
+*::-webkit-scrollbar {
+	width: 9px;
+	height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+	background: var(--background);
+}
+
+*::-webkit-scrollbar-thumb {
+	border: 2px solid var(--background);
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--muted-foreground) 55%, var(--primary));
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background: var(--primary);
 }
 
 @media print {

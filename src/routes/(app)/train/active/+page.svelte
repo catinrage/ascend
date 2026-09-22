@@ -14,7 +14,7 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
@@ -76,6 +76,17 @@
 	let finishDifficulty = $state('');
 	let finishPain = $state('');
 	let finishBodyWeightKg = $state('');
+	const scoreOptions = [
+		{ value: '', label: 'Not recorded' },
+		...[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} / 5` }))
+	];
+	const painOptions = [
+		{ value: '', label: 'Not recorded' },
+		{ value: 'none', label: 'None' },
+		{ value: 'mild', label: 'Mild' },
+		{ value: 'moderate', label: 'Moderate' },
+		{ value: 'severe', label: 'Severe' }
+	];
 	let lastDeletedSet = $state<{
 		id: string;
 		sessionExerciseId: string;
@@ -450,33 +461,25 @@
 								<Field.FieldGroup class="grid grid-cols-2 gap-3">
 									<Field.Field>
 										<Field.FieldLabel for="finish-energy">Energy after</Field.FieldLabel>
-										<NativeSelect.Root id="finish-energy" bind:value={finishEnergy}>
-											<NativeSelect.Option value="">—</NativeSelect.Option>
-											{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
-													>{value} / 5</NativeSelect.Option
-												>{/each}
-										</NativeSelect.Root>
+										<AppSelect
+											id="finish-energy"
+											options={scoreOptions}
+											bind:value={finishEnergy}
+										/>
 									</Field.Field>
 									<Field.Field>
 										<Field.FieldLabel for="finish-difficulty">Difficulty</Field.FieldLabel>
-										<NativeSelect.Root id="finish-difficulty" bind:value={finishDifficulty}>
-											<NativeSelect.Option value="">—</NativeSelect.Option>
-											{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
-													>{value} / 5</NativeSelect.Option
-												>{/each}
-										</NativeSelect.Root>
+										<AppSelect
+											id="finish-difficulty"
+											options={scoreOptions}
+											bind:value={finishDifficulty}
+										/>
 									</Field.Field>
 								</Field.FieldGroup>
 								<Field.FieldGroup class="grid grid-cols-2 gap-3">
 									<Field.Field>
 										<Field.FieldLabel for="finish-pain">Pain</Field.FieldLabel>
-										<NativeSelect.Root id="finish-pain" bind:value={finishPain}>
-											<NativeSelect.Option value="">Not recorded</NativeSelect.Option>
-											<NativeSelect.Option value="none">None</NativeSelect.Option>
-											<NativeSelect.Option value="mild">Mild</NativeSelect.Option>
-											<NativeSelect.Option value="moderate">Moderate</NativeSelect.Option>
-											<NativeSelect.Option value="severe">Severe</NativeSelect.Option>
-										</NativeSelect.Root>
+										<AppSelect id="finish-pain" options={painOptions} bind:value={finishPain} />
 									</Field.Field>
 									<Field.Field>
 										<Field.FieldLabel for="finish-weight">Body weight (kg)</Field.FieldLabel>
