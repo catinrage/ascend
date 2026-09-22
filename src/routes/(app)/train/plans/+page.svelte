@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -12,6 +13,7 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { getExercises } from '$lib/features/library/library.remote';
 	import {
+		addPlanDay,
 		addExerciseToPlan,
 		createPlan,
 		getActivePlanBuilderData,
@@ -29,6 +31,16 @@
 	let setCount = $state('3');
 	let exerciseSaving = $state(false);
 	let exerciseMessage = $state('');
+	let selectedPlanDayId = $state('');
+	let newDayName = $state('');
+	let daySaving = $state(false);
+	let dayMessage = $state('');
+
+	$effect(() => {
+		if (builder && !builder.days.some((day) => day.id === selectedPlanDayId)) {
+			selectedPlanDayId = builder.days[0]?.id ?? '';
+		}
+	});
 
 	async function save() {
 		message = '';
@@ -51,16 +63,16 @@
 
 	async function addExercise() {
 		exerciseMessage = '';
-		const firstDay = builder?.days[0];
+		const selectedDay = builder?.days.find((day) => day.id === selectedPlanDayId);
 		const count = Number(setCount);
-		if (!firstDay || !selectedExerciseId || !Number.isInteger(count) || count < 1) {
+		if (!selectedDay || !selectedExerciseId || !Number.isInteger(count) || count < 1) {
 			exerciseMessage = 'Choose an exercise and a valid set count.';
 			return;
 		}
 		exerciseSaving = true;
 		try {
 			await addExerciseToPlan({
-				planDayId: firstDay.id,
+				planDayId: selectedDay.id,
 				exerciseId: selectedExerciseId,
 				setCount: count,
 				restSeconds: 90
@@ -71,6 +83,25 @@
 			exerciseMessage = error instanceof Error ? error.message : 'Could not add exercise.';
 		} finally {
 			exerciseSaving = false;
+		}
+	}
+
+	async function addDay() {
+		dayMessage = '';
+		if (!newDayName.trim()) {
+			dayMessage = 'Name the training day first.';
+			return;
+		}
+		daySaving = true;
+		try {
+			const day = await addPlanDay({ name: newDayName });
+			newDayName = '';
+			selectedPlanDayId = day.id;
+			await invalidateAll();
+		} catch (error) {
+			dayMessage = error instanceof Error ? error.message : 'Could not add training day.';
+		} finally {
+			daySaving = false;
 		}
 	}
 </script>
@@ -118,15 +149,33 @@
 			<Card.Root>
 				<Card.Header>
 					<div class="flex items-center justify-between gap-3">
-						<Card.Title>{builder.days[0]?.name ?? builder.plan.name}</Card.Title>
+						<Card.Title>{builder.plan.name}</Card.Title>
 						<Badge>Active plan</Badge>
 					</div>
-					<Card.Description
-						>Add the movements and working-set count for this workout.</Card.Description
-					>
+					<Card.Description>Add workout days and their movements.</Card.Description>
 				</Card.Header>
 				<Card.Content>
 					<Field.FieldGroup>
+						<Field.Field>
+							<Field.FieldLabel for="new-plan-day">New training day</Field.FieldLabel>
+							<div class="flex gap-2">
+								<Input id="new-plan-day" bind:value={newDayName} placeholder="e.g. Lower B" />
+								<Button disabled={daySaving} onclick={addDay}>
+									{#if daySaving}<Spinner data-icon="inline-start" />{/if}<PlusIcon
+										data-icon="inline-start"
+									/>Add day
+								</Button>
+							</div>
+						</Field.Field>
+						{#if dayMessage}<p class="text-destructive text-sm">{dayMessage}</p>{/if}
+						<Field.Field>
+							<Field.FieldLabel for="plan-day-select">Training day</Field.FieldLabel>
+							<NativeSelect.Root id="plan-day-select" bind:value={selectedPlanDayId} class="w-full">
+								{#each builder.days as day}<NativeSelect.Option value={day.id}
+										>{day.name}</NativeSelect.Option
+									>{/each}
+							</NativeSelect.Root>
+						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="plan-exercise">Exercise</Field.FieldLabel>
 							<NativeSelect.Root id="plan-exercise" bind:value={selectedExerciseId} class="w-full">
@@ -165,15 +214,21 @@
 				</Card.Content>
 				<Card.Footer class="flex-col items-stretch gap-2">
 					{#each builder.days as day}
-						{#each day.exercises as exercise}<div
-								class="flex items-center justify-between gap-4 text-sm"
-							>
-								<span class="font-medium">{exercise.name}</span><span class="text-muted-foreground"
-									>{exercise.setCount} sets · {exercise.restSeconds ?? 90}s rest</span
+						<div class="border-border flex flex-col gap-2 rounded-md border p-3">
+							<div class="flex items-center justify-between gap-3">
+								<span class="font-medium">{day.name}</span>
+								<Badge variant="secondary">{day.exercises.length} movements</Badge>
+							</div>
+							{#each day.exercises as exercise}<div
+									class="text-muted-foreground flex items-center justify-between gap-4 text-sm"
 								>
-							</div>{:else}<p class="text-muted-foreground text-sm">
-								No movements added yet.
-							</p>{/each}
+									<span>{exercise.name}</span><span
+										>{exercise.setCount} sets · {exercise.restSeconds ?? 90}s</span
+									>
+								</div>{:else}<p class="text-muted-foreground text-sm">
+									No movements added yet.
+								</p>{/each}
+						</div>
 					{/each}
 				</Card.Footer>
 			</Card.Root>

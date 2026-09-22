@@ -10,6 +10,7 @@ import {
 } from '$lib/server/db/schema';
 import { newId, nowMs } from '$lib/schemas/common';
 import type {
+	addPlanDaySchema,
 	addPlanExerciseSchema,
 	createPlanSchema,
 	savePlanScheduleSchema
@@ -143,6 +144,32 @@ export async function addPlanExercise(input: typeof addPlanExerciseSchema._outpu
 		);
 	});
 	return plannedExercise;
+}
+
+export async function addActivePlanDay(input: typeof addPlanDaySchema._output) {
+	const plan =
+		(await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active')))[0] ?? null;
+	if (!plan) throw new Error('Create an active plan before adding a training day.');
+	const lastDay = await db
+		.select({ position: trainingPlanDays.position })
+		.from(trainingPlanDays)
+		.where(eq(trainingPlanDays.planId, plan.id))
+		.orderBy(desc(trainingPlanDays.position))
+		.limit(1);
+	const day = {
+		id: newId(),
+		planId: plan.id,
+		name: input.name,
+		title: null,
+		position: (lastDay[0]?.position ?? -1) + 1,
+		description: null,
+		notes: null
+	};
+	await db.transaction(async (tx) => {
+		await tx.insert(trainingPlanDays).values(day);
+		await tx.update(trainingPlans).set({ updatedAt: nowMs() }).where(eq(trainingPlans.id, plan.id));
+	});
+	return day;
 }
 
 export async function getActivePlanSchedule() {

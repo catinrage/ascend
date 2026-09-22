@@ -13,6 +13,10 @@ export const addPlanExerciseSchema = z.object({
 	restSeconds: z.number().int().min(0).max(3600).default(90)
 });
 
+export const addPlanDaySchema = z.object({
+	name: z.string().trim().min(1).max(120)
+});
+
 export const logWorkoutSetSchema = z.object({
 	sessionExerciseId: z.uuid(),
 	reps: z.number().int().min(1).max(1000),
