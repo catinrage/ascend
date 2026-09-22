@@ -47,7 +47,9 @@ export const logWorkoutSetSchema = z.object({
 	type: setTypeSchema.default('working'),
 	rir: z.number().int().min(0).max(10).nullable().default(null),
 	rpeX10: z.number().int().min(10).max(100).nullable().default(null),
-	notes: z.string().trim().max(500).nullable().default(null)
+	notes: z.string().trim().max(500).nullable().default(null),
+	barId: z.uuid().nullable().default(null),
+	platesPerSideG: z.array(z.number().int().positive().max(100_000)).max(20).nullable().default(null)
 });
 
 export const updateWorkoutSetSchema = z.object({
@@ -57,7 +59,9 @@ export const updateWorkoutSetSchema = z.object({
 	type: setTypeSchema,
 	rir: z.number().int().min(0).max(10).nullable(),
 	rpeX10: z.number().int().min(10).max(100).nullable(),
-	notes: z.string().trim().max(500).nullable()
+	notes: z.string().trim().max(500).nullable(),
+	barId: z.uuid().nullable(),
+	platesPerSideG: z.array(z.number().int().positive().max(100_000)).max(20).nullable()
 });
 
 export const deleteWorkoutSetSchema = z.object({ id: z.uuid() });

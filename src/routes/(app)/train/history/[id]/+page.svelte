@@ -15,6 +15,18 @@
 			? Math.max(1, Math.round((session.endedAt - session.startedAt) / 60_000))
 			: null
 	);
+
+	function plateLabel(configuration: string | null) {
+		if (!configuration) return null;
+		try {
+			const plates = JSON.parse(configuration) as number[];
+			return plates.length
+				? `Each side ${plates.map((plate) => `${(plate / 1000).toFixed(2)} kg`).join(' + ')}`
+				: 'Bar only';
+		} catch {
+			return null;
+		}
+	}
 </script>
 
 <svelte:boundary>
@@ -111,12 +123,19 @@
 								<div class="flex items-center justify-between gap-3 text-sm">
 									<span class="text-muted-foreground capitalize">{set.type} {set.position + 1}</span
 									>
-									<span class="font-medium tabular-nums"
-										>{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}{set.rir !==
-										null
-											? ` · ${set.rir} RIR`
-											: ''}</span
-									>
+									<div class="text-right">
+										<p class="font-medium tabular-nums">
+											{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}{set.rir !==
+											null
+												? ` · ${set.rir} RIR`
+												: ''}
+										</p>
+										{#if plateLabel(set.plateConfigurationJson)}
+											<p class="text-muted-foreground text-xs">
+												{plateLabel(set.plateConfigurationJson)}
+											</p>
+										{/if}
+									</div>
 								</div>
 							{:else}
 								<p class="text-muted-foreground text-sm">No sets were logged.</p>

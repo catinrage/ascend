@@ -2,6 +2,7 @@ import { desc, eq, and, asc, gte, lte } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import {
 	bodyWeightEntries,
+	bars,
 	goals,
 	nutritionEntries,
 	nutritionTargets,
@@ -142,7 +143,9 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 						displayWeightG: workoutSets.displayWeightG,
 						rir: workoutSets.rir,
 						rpeX10: workoutSets.rpeX10,
-						notes: workoutSets.notes
+						notes: workoutSets.notes,
+						barId: workoutSets.barId,
+						plateConfigurationJson: workoutSets.plateConfigurationJson
 					})
 					.from(workoutSets)
 					.where(eq(workoutSets.sessionExerciseId, exercise.id))
@@ -238,7 +241,9 @@ export async function getExerciseProgress(exerciseId: string) {
 			displayWeightG: workoutSets.displayWeightG,
 			rir: workoutSets.rir,
 			rpeX10: workoutSets.rpeX10,
-			notes: workoutSets.notes
+			notes: workoutSets.notes,
+			barId: workoutSets.barId,
+			plateConfigurationJson: workoutSets.plateConfigurationJson
 		})
 		.from(workoutSessionExercises)
 		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
@@ -471,7 +476,9 @@ export async function getActiveWorkoutDetail() {
 					displayWeightG: workoutSets.displayWeightG,
 					rir: workoutSets.rir,
 					rpeX10: workoutSets.rpeX10,
-					notes: workoutSets.notes
+					notes: workoutSets.notes,
+					barId: workoutSets.barId,
+					plateConfigurationJson: workoutSets.plateConfigurationJson
 				};
 				return {
 					...exercise,
@@ -526,6 +533,19 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 			)
 	)[0];
 	if (!row) throw new Error('Exercise not found in this workout.');
+	const bar = input.barId
+		? (
+				await db
+					.select({ id: bars.id, weightG: bars.weightG })
+					.from(bars)
+					.where(and(eq(bars.id, input.barId), eq(bars.active, 1)))
+					.limit(1)
+			)[0]
+		: null;
+	if (input.barId && !bar) throw new Error('Selected bar is not available.');
+	if (bar && input.displayWeightG < bar.weightG) {
+		throw new Error('Total weight cannot be lighter than the selected bar.');
+	}
 	const current = await db
 		.select({ position: workoutSets.position })
 		.from(workoutSets)
@@ -561,14 +581,14 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		loadType: row.loadType,
 		displayWeightG: input.displayWeightG,
 		normalizedExternalWeightG: input.displayWeightG,
-		barId: null,
-		barWeightGSnapshot: null,
+		barId: bar?.id ?? null,
+		barWeightGSnapshot: bar?.weightG ?? null,
 		bodyWeightGSnapshot: null,
 		addedWeightG: null,
 		assistanceWeightG: null,
 		equipmentId: null,
 		equipmentNameSnapshot: null,
-		plateConfigurationJson: null,
+		plateConfigurationJson: input.platesPerSideG ? JSON.stringify(input.platesPerSideG) : null,
 		loadDetailsJson: null,
 		rir: input.rir,
 		rpeX10: input.rpeX10,
@@ -600,6 +620,19 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 			.limit(1)
 	)[0];
 	if (!existing) throw new Error('Set not found in this workout.');
+	const bar = input.barId
+		? (
+				await db
+					.select({ id: bars.id, weightG: bars.weightG })
+					.from(bars)
+					.where(and(eq(bars.id, input.barId), eq(bars.active, 1)))
+					.limit(1)
+			)[0]
+		: null;
+	if (input.barId && !bar) throw new Error('Selected bar is not available.');
+	if (bar && input.displayWeightG < bar.weightG) {
+		throw new Error('Total weight cannot be lighter than the selected bar.');
+	}
 	const updatedAt = Date.now();
 	await db
 		.update(workoutSets)
@@ -612,6 +645,9 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 			rpeX10: input.rpeX10,
 			isFailure: input.type === 'failure' ? 1 : 0,
 			notes: input.notes,
+			barId: bar?.id ?? null,
+			barWeightGSnapshot: bar?.weightG ?? null,
+			plateConfigurationJson: input.platesPerSideG ? JSON.stringify(input.platesPerSideG) : null,
 			updatedAt
 		})
 		.where(eq(workoutSets.id, input.id));
@@ -632,7 +668,9 @@ export async function deleteLatestWorkoutSet(id: string) {
 				displayWeightG: workoutSets.displayWeightG,
 				rir: workoutSets.rir,
 				rpeX10: workoutSets.rpeX10,
-				notes: workoutSets.notes
+				notes: workoutSets.notes,
+				barId: workoutSets.barId,
+				plateConfigurationJson: workoutSets.plateConfigurationJson
 			})
 			.from(workoutSets)
 			.innerJoin(
@@ -663,7 +701,11 @@ export async function deleteLatestWorkoutSet(id: string) {
 		type: setTypeSchema.parse(existing.type),
 		rir: existing.rir,
 		rpeX10: existing.rpeX10,
-		notes: existing.notes
+		notes: existing.notes,
+		barId: existing.barId,
+		platesPerSideG: existing.plateConfigurationJson
+			? (JSON.parse(existing.plateConfigurationJson) as number[])
+			: null
 	};
 }
 

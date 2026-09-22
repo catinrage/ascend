@@ -13,6 +13,7 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
+	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
 	import {
 		clearActiveWorkoutSnapshot,
@@ -53,6 +54,8 @@
 	let offlineWorkout = $state<ActiveWorkout | null>(null);
 	const workout = $derived(serverWorkout ?? offlineWorkout);
 	const settings = $derived(await getSettings().catch(() => null));
+	const bars = $derived(await getBars().catch(() => []));
+	const plates = $derived(await getPlateInventory().catch(() => []));
 	const restTimerStorageKey = 'ascend:rest-timer';
 	let busy = $state(false);
 	let message = $state('');
@@ -71,6 +74,8 @@
 		rir: number | null;
 		rpeX10: number | null;
 		notes: string | null;
+		barId: string | null;
+		platesPerSideG: number[] | null;
 	} | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
@@ -130,7 +135,9 @@
 					type: queued.type,
 					rir: queued.rir,
 					rpeX10: queued.rpeX10,
-					notes: queued.notes
+					notes: queued.notes,
+					barId: queued.barId,
+					platesPerSideG: queued.platesPerSideG
 				});
 				await removeQueuedWorkoutSet(queued.id);
 				synced += 1;
@@ -189,6 +196,8 @@
 		rir: number | null;
 		rpeX10: number | null;
 		notes: string | null;
+		barId: string | null;
+		platesPerSideG: number[] | null;
 	}) {
 		if (!workout) throw new Error('No active workout was found.');
 		lastDeletedSet = null;
@@ -249,6 +258,8 @@
 		rir: number | null;
 		rpeX10: number | null;
 		notes: string | null;
+		barId: string | null;
+		platesPerSideG: number[] | null;
 	}) {
 		await editWorkoutSet(input);
 		await invalidateAll();
@@ -369,6 +380,8 @@
 				</Card.Root>
 				{#each workout.exercises as exercise}<WorkoutExerciseCard
 						{exercise}
+						{bars}
+						{plates}
 						substitutionOptions={workout.substitutionOptions}
 						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)}
 						onLog={saveSet}

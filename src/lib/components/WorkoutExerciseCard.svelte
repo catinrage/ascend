@@ -16,6 +16,7 @@
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import type { QueuedWorkoutSet } from '$lib/client/offline/workoutQueue';
+	import { calculatePlatesWithInventory } from '$lib/domain/plates';
 
 	type SetType =
 		'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
@@ -30,10 +31,14 @@
 		rir: number | null;
 		rpeX10: number | null;
 		notes: string | null;
+		barId: string | null;
+		plateConfigurationJson: string | null;
 	};
 
 	let {
 		exercise,
+		bars,
+		plates,
 		substitutionOptions,
 		pendingSets,
 		onLog,
@@ -47,6 +52,7 @@
 			id: string;
 			exerciseId: string;
 			name: string;
+			loadType: string;
 			originalName: string | null;
 			substitutionReason: string | null;
 			restSeconds: number | null;
@@ -55,6 +61,8 @@
 			sets: WorkoutSet[];
 			previousSets: WorkoutSet[];
 		};
+		bars: { id: string; name: string; weightG: number }[];
+		plates: { weightG: number; availableCount: number }[];
 		substitutionOptions: { id: string; name: string }[];
 		pendingSets: QueuedWorkoutSet[];
 		onLog: (input: {
@@ -65,6 +73,8 @@
 			rir: number | null;
 			rpeX10: number | null;
 			notes: string | null;
+			barId: string | null;
+			platesPerSideG: number[] | null;
 		}) => Promise<void>;
 		onUpdate: (input: {
 			id: string;
@@ -74,6 +84,8 @@
 			rir: number | null;
 			rpeX10: number | null;
 			notes: string | null;
+			barId: string | null;
+			platesPerSideG: number[] | null;
 		}) => Promise<void>;
 		onDelete: (id: string) => Promise<void>;
 		onSubstitute: (
@@ -105,6 +117,27 @@
 	let substituteExerciseId = $state('');
 	let substitutionReason = $state('');
 	let substituteSaving = $state(false);
+	let selectedBarId = $state('');
+	const plateCalculation = $derived.by(() => {
+		if (exercise.loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
+		const bar = bars.find((item) => item.id === selectedBarId);
+		const targetG = Math.round(Number(weightKg.replace(',', '.')) * 1000);
+		if (!bar || !Number.isFinite(targetG)) return null;
+		return calculatePlatesWithInventory(
+			targetG,
+			bar.weightG,
+			plates.map((plate) => ({
+				weightG: plate.weightG,
+				availablePairs: Math.floor(plate.availableCount / 2)
+			}))
+		);
+	});
+
+	$effect(() => {
+		if (exercise.loadType === 'barbell' && !selectedBarId && bars[0]) {
+			selectedBarId = bars[0].id;
+		}
+	});
 
 	function clearForm() {
 		reps = '';
@@ -124,6 +157,7 @@
 		rir = set.rir?.toString() ?? '';
 		rpe = set.rpeX10 === null ? '' : (set.rpeX10 / 10).toString();
 		notes = set.notes ?? '';
+		selectedBarId = set.barId ?? '';
 		message = '';
 	}
 
@@ -210,7 +244,9 @@
 				type: setType,
 				rir: parsedRir,
 				rpeX10: parsedRpeX10,
-				notes: notes.trim() || null
+				notes: notes.trim() || null,
+				barId: selectedBarId || null,
+				platesPerSideG: plateCalculation?.achievable ? plateCalculation.perSide : null
 			};
 			if (editingId) {
 				await onUpdate({ id: editingId, ...values });
@@ -371,6 +407,35 @@
 					/>
 				</Field.Field>
 			</Field.FieldGroup>
+			{#if exercise.loadType === 'barbell'}
+				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-bar`}>Bar</Field.FieldLabel>
+						<NativeSelect.Root id={`${exercise.id}-bar`} bind:value={selectedBarId}>
+							<NativeSelect.Option value="">No bar snapshot</NativeSelect.Option>
+							{#each bars as bar}<NativeSelect.Option value={bar.id}
+									>{bar.name} · {(bar.weightG / 1000).toFixed(1)} kg</NativeSelect.Option
+								>{/each}
+						</NativeSelect.Root>
+					</Field.Field>
+					{#if plateCalculation}
+						{#if plateCalculation.achievable}
+							<div class="flex flex-wrap items-center gap-1.5">
+								<span class="text-muted-foreground mr-1 text-xs">Each side</span>
+								{#each plateCalculation.perSide as plate}
+									<Badge variant="secondary">{(plate / 1000).toFixed(2)} kg</Badge>
+								{:else}
+									<Badge variant="secondary">Bar only</Badge>
+								{/each}
+							</div>
+						{:else}
+							<p class="text-destructive text-xs">
+								That total is not possible with your plate inventory.
+							</p>
+						{/if}
+					{/if}
+				</div>
+			{/if}
 			<Field.FieldGroup class="grid grid-cols-3 gap-3">
 				<Field.Field>
 					<Field.FieldLabel for={`${exercise.id}-type`}>Set type</Field.FieldLabel>

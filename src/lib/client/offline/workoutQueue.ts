@@ -8,6 +8,8 @@ export type QueuedWorkoutSet = {
 	rir: number | null;
 	rpeX10: number | null;
 	notes: string | null;
+	barId: string | null;
+	platesPerSideG: number[] | null;
 	queuedAt: number;
 };
 
