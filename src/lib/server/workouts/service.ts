@@ -158,10 +158,12 @@ export async function getActiveWorkoutDetail() {
 			position: workoutSessionExercises.position,
 			name: exercises.name,
 			loadType: exercises.loadType,
+			restSeconds: plannedExercises.restSeconds,
 			isSkipped: workoutSessionExercises.isSkipped
 		})
 		.from(workoutSessionExercises)
 		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.leftJoin(plannedExercises, eq(workoutSessionExercises.plannedExerciseId, plannedExercises.id))
 		.where(eq(workoutSessionExercises.sessionId, session.id))
 		.orderBy(asc(workoutSessionExercises.position));
 	return {
@@ -200,7 +202,12 @@ export async function logWorkoutSet(input: {
 			})
 			.from(workoutSessionExercises)
 			.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
-			.where(eq(workoutSessionExercises.id, input.sessionExerciseId))
+			.where(
+				and(
+					eq(workoutSessionExercises.id, input.sessionExerciseId),
+					eq(workoutSessionExercises.sessionId, session.id)
+				)
+			)
 	)[0];
 	if (!row) throw new Error('Exercise not found in this workout.');
 	const current = await db

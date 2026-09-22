@@ -1,14 +1,23 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import PlayIcon from '@lucide/svelte/icons/play';
+	import TimerIcon from '@lucide/svelte/icons/timer';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
+	import {
+		extendTimer,
+		formatClock,
+		remainingMs,
+		startTimer,
+		type TimerState
+	} from '$lib/domain/timer';
 	import {
 		finishWorkout,
 		getActiveWorkoutDetailData,
@@ -17,8 +26,28 @@
 	} from '$lib/features/workouts/workouts.remote';
 
 	const workout = $derived(await getActiveWorkoutDetailData());
+	const restTimerStorageKey = 'ascend:rest-timer';
 	let busy = $state(false);
 	let message = $state('');
+	let restTimer = $state<TimerState | null>(null);
+	let now = $state(Date.now());
+	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
+
+	onMount(() => {
+		const stored = localStorage.getItem(restTimerStorageKey);
+		if (stored) {
+			try {
+				const parsed = JSON.parse(stored) as TimerState;
+				if (Number.isFinite(parsed.endsAt) && Number.isFinite(parsed.durationMs)) {
+					restTimer = parsed;
+				}
+			} catch {
+				localStorage.removeItem(restTimerStorageKey);
+			}
+		}
+		const interval = window.setInterval(() => (now = Date.now()), 250);
+		return () => window.clearInterval(interval);
+	});
 
 	async function start() {
 		busy = true;
@@ -38,6 +67,7 @@
 		message = '';
 		try {
 			await finishWorkout({});
+			localStorage.removeItem(restTimerStorageKey);
 			await goto('/today');
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not finish workout.';
@@ -53,6 +83,16 @@
 	}) {
 		await logSet(input);
 		await invalidateAll();
+	}
+
+	function startRest(seconds: number) {
+		now = Date.now();
+		saveRestTimer(startTimer(seconds * 1000, now));
+	}
+
+	function saveRestTimer(next: TimerState) {
+		restTimer = next;
+		localStorage.setItem(restTimerStorageKey, JSON.stringify(next));
 	}
 </script>
 
@@ -70,6 +110,29 @@
 				</p>
 			</header>
 			<div class="flex flex-col gap-3">
+				{#if restTimer && restRemaining > 0}
+					<Card.Root size="sm">
+						<Card.Content class="flex items-center justify-between gap-3 py-4">
+							<div class="flex items-center gap-3">
+								<TimerIcon />
+								<div class="flex flex-col gap-0.5">
+									<span class="font-medium">Rest</span><span class="text-muted-foreground text-sm"
+										>Take a breath, then get after it.</span
+									>
+								</div>
+							</div>
+							<div class="flex items-center gap-2">
+								<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
+								><Button
+									size="sm"
+									variant="outline"
+									onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
+									>+30s</Button
+								>
+							</div>
+						</Card.Content>
+					</Card.Root>
+				{/if}
 				<Card.Root>
 					<Card.Header
 						><Card.Title>Today’s exercises</Card.Title><Card.Description
@@ -92,6 +155,7 @@
 				{#each workout.exercises as exercise}<WorkoutExerciseCard
 						{exercise}
 						onLog={saveSet}
+						onRest={startRest}
 					/>{:else}<p class="text-muted-foreground text-sm">
 						This plan day has no exercises yet. Add them from the plan editor next.
 					</p>{/each}

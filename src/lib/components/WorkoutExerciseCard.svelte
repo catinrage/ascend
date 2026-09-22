@@ -9,11 +9,13 @@
 
 	let {
 		exercise,
-		onLog
+		onLog,
+		onRest
 	}: {
 		exercise: {
 			id: string;
 			name: string;
+			restSeconds: number | null;
 			sets: { id: string; position: number; reps: number | null; displayWeightG: number | null }[];
 		};
 		onLog: (input: {
@@ -21,6 +23,7 @@
 			reps: number;
 			displayWeightG: number;
 		}) => Promise<void>;
+		onRest: (seconds: number) => void;
 	} = $props();
 	let reps = $state('');
 	let weightKg = $state('');
@@ -43,6 +46,7 @@
 		saving = true;
 		try {
 			await onLog({ sessionExerciseId: exercise.id, reps: parsedReps, displayWeightG });
+			onRest(exercise.restSeconds ?? 90);
 			reps = '';
 			weightKg = '';
 		} catch (error) {
