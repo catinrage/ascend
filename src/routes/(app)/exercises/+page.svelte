@@ -1,14 +1,24 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
-	import { addExercise, getExercises } from '$lib/features/library/library.remote';
+	import {
+		addExercise,
+		addMuscle,
+		getExerciseMuscles,
+		getExercises,
+		getMuscles,
+		setExerciseMuscle
+	} from '$lib/features/library/library.remote';
 
 	const exercises = $derived(await getExercises());
+	const muscles = $derived(await getMuscles());
+	const exerciseMuscles = $derived(await getExerciseMuscles());
 	const loadTypes = [
 		['barbell', 'Barbell'],
 		['dumbbell_per_hand', 'Dumbbell per hand'],
@@ -29,6 +39,13 @@
 	let notes = $state('');
 	let saving = $state(false);
 	let message = $state('');
+	let muscleName = $state('');
+	let selectedExerciseId = $state('');
+	let selectedMuscleId = $state('');
+	let muscleRole = $state<'primary' | 'secondary' | 'stabilizer'>('primary');
+	let muscleContribution = $state('1');
+	let muscleSaving = $state(false);
+	let muscleMessage = $state('');
 
 	async function save() {
 		message = '';
@@ -54,6 +71,54 @@
 			message = error instanceof Error ? error.message : 'Could not add exercise.';
 		} finally {
 			saving = false;
+		}
+	}
+
+	async function saveMuscle() {
+		if (!muscleName.trim()) {
+			muscleMessage = 'Name the muscle first.';
+			return;
+		}
+		muscleSaving = true;
+		try {
+			const muscle = await addMuscle({ name: muscleName });
+			muscleName = '';
+			selectedMuscleId = muscle.id;
+			muscleMessage = 'Muscle saved.';
+			await invalidateAll();
+		} catch (error) {
+			muscleMessage = error instanceof Error ? error.message : 'Could not save muscle.';
+		} finally {
+			muscleSaving = false;
+		}
+	}
+
+	async function assignMuscle() {
+		const contribution = Number(muscleContribution);
+		if (
+			!selectedExerciseId ||
+			!selectedMuscleId ||
+			!Number.isFinite(contribution) ||
+			contribution < 0 ||
+			contribution > 1
+		) {
+			muscleMessage = 'Choose an exercise, muscle, role, and contribution from 0 to 1.';
+			return;
+		}
+		muscleSaving = true;
+		try {
+			await setExerciseMuscle({
+				exerciseId: selectedExerciseId,
+				muscleId: selectedMuscleId,
+				role: muscleRole,
+				contribution
+			});
+			muscleMessage = 'Exercise anatomy updated.';
+			await invalidateAll();
+		} catch (error) {
+			muscleMessage = error instanceof Error ? error.message : 'Could not assign muscle.';
+		} finally {
+			muscleSaving = false;
 		}
 	}
 </script>
@@ -119,6 +184,76 @@
 
 		<Card.Root>
 			<Card.Header>
+				<div class="flex items-center gap-2">
+					<ActivityIcon /><Card.Title>Muscle map</Card.Title>
+				</div>
+				<Card.Description>Describe what each movement trains for volume analytics.</Card.Description
+				>
+			</Card.Header>
+			<Card.Content>
+				<Field.FieldGroup>
+					<Field.Field>
+						<Field.FieldLabel for="muscle-name">Add muscle</Field.FieldLabel>
+						<div class="flex gap-2">
+							<Input id="muscle-name" bind:value={muscleName} placeholder="e.g. Rear delts" />
+							<Button variant="outline" disabled={muscleSaving} onclick={saveMuscle}>Add</Button>
+						</div>
+					</Field.Field>
+					<Field.FieldGroup class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.FieldLabel for="muscle-exercise">Exercise</Field.FieldLabel>
+							<NativeSelect.Root id="muscle-exercise" bind:value={selectedExerciseId}>
+								<NativeSelect.Option value="">Choose</NativeSelect.Option>
+								{#each exercises as exercise}<NativeSelect.Option value={exercise.id}
+										>{exercise.name}</NativeSelect.Option
+									>{/each}
+							</NativeSelect.Root>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="muscle-select">Muscle</Field.FieldLabel>
+							<NativeSelect.Root id="muscle-select" bind:value={selectedMuscleId}>
+								<NativeSelect.Option value="">Choose</NativeSelect.Option>
+								{#each muscles as muscle}<NativeSelect.Option value={muscle.id}
+										>{muscle.name}</NativeSelect.Option
+									>{/each}
+							</NativeSelect.Root>
+						</Field.Field>
+					</Field.FieldGroup>
+					<Field.FieldGroup class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.FieldLabel for="muscle-role">Role</Field.FieldLabel>
+							<NativeSelect.Root id="muscle-role" bind:value={muscleRole}>
+								<NativeSelect.Option value="primary">Primary</NativeSelect.Option>
+								<NativeSelect.Option value="secondary">Secondary</NativeSelect.Option>
+								<NativeSelect.Option value="stabilizer">Stabilizer</NativeSelect.Option>
+							</NativeSelect.Root>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="muscle-contribution">Contribution</Field.FieldLabel>
+							<Input
+								id="muscle-contribution"
+								bind:value={muscleContribution}
+								min="0"
+								max="1"
+								step="0.1"
+								type="number"
+							/>
+						</Field.Field>
+					</Field.FieldGroup>
+					<Button
+						class="w-full"
+						disabled={muscleSaving || exercises.length === 0 || muscles.length === 0}
+						onclick={assignMuscle}
+					>
+						{#if muscleSaving}<Spinner data-icon="inline-start" />{/if}Assign muscle
+					</Button>
+				</Field.FieldGroup>
+				{#if muscleMessage}<p class="text-muted-foreground mt-3 text-sm">{muscleMessage}</p>{/if}
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
 				<Card.Title>Your exercises</Card.Title>
 				<Card.Description>{exercises.length} active</Card.Description>
 			</Card.Header>
@@ -131,6 +266,16 @@
 								{loadTypes.find(([value]) => value === exercise.loadType)?.[1] ?? exercise.loadType}
 								· {exercise.defaultRestSeconds}s rest
 							</span>
+							{#if exerciseMuscles.some((assignment) => assignment.exerciseId === exercise.id)}
+								<div class="mt-1 flex flex-wrap gap-1">
+									{#each exerciseMuscles.filter((assignment) => assignment.exerciseId === exercise.id) as assignment}
+										<span
+											class="bg-secondary text-secondary-foreground rounded-md px-2 py-0.5 text-xs capitalize"
+											>{assignment.muscleName} · {assignment.role}</span
+										>
+									{/each}
+								</div>
+							{/if}
 						</li>
 					{:else}
 						<li class="text-muted-foreground px-6 py-5 text-sm">

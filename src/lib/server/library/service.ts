@@ -1,11 +1,20 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { bars, equipment, exercises, plateInventory } from '$lib/server/db/schema';
+import {
+	bars,
+	equipment,
+	exerciseMuscles,
+	exercises,
+	muscles,
+	plateInventory
+} from '$lib/server/db/schema';
 import { newId, nowMs } from '$lib/schemas/common';
 import type {
 	createBarSchema,
 	createEquipmentSchema,
 	createExerciseSchema,
+	createMuscleSchema,
+	assignExerciseMuscleSchema,
 	savePlateInventorySchema
 } from '$lib/schemas/library';
 
@@ -79,4 +88,70 @@ export async function savePlateInventory(input: typeof savePlateInventorySchema.
 	const plate = { id: newId(), ...input, active: 1 };
 	await db.insert(plateInventory).values(plate);
 	return plate;
+}
+
+export async function listMuscles() {
+	return db.select().from(muscles).orderBy(asc(muscles.name));
+}
+
+export async function createMuscle(input: typeof createMuscleSchema._output) {
+	const existing = (
+		await db.select().from(muscles).where(eq(muscles.name, input.name)).limit(1)
+	)[0];
+	if (existing) return existing;
+	const muscle = { id: newId(), name: input.name };
+	await db.insert(muscles).values(muscle);
+	return muscle;
+}
+
+export async function listExerciseMuscles() {
+	return db
+		.select({
+			exerciseId: exerciseMuscles.exerciseId,
+			muscleId: exerciseMuscles.muscleId,
+			muscleName: muscles.name,
+			role: exerciseMuscles.role,
+			contribution: exerciseMuscles.contribution
+		})
+		.from(exerciseMuscles)
+		.innerJoin(muscles, eq(exerciseMuscles.muscleId, muscles.id))
+		.orderBy(asc(muscles.name));
+}
+
+export async function assignExerciseMuscle(input: typeof assignExerciseMuscleSchema._output) {
+	const [exercise, muscle] = await Promise.all([
+		db
+			.select({ id: exercises.id })
+			.from(exercises)
+			.where(eq(exercises.id, input.exerciseId))
+			.limit(1),
+		db.select({ id: muscles.id }).from(muscles).where(eq(muscles.id, input.muscleId)).limit(1)
+	]);
+	if (!exercise[0] || !muscle[0]) throw new Error('Choose a valid exercise and muscle.');
+	const existing = (
+		await db
+			.select({ exerciseId: exerciseMuscles.exerciseId })
+			.from(exerciseMuscles)
+			.where(
+				and(
+					eq(exerciseMuscles.exerciseId, input.exerciseId),
+					eq(exerciseMuscles.muscleId, input.muscleId)
+				)
+			)
+			.limit(1)
+	)[0];
+	if (existing) {
+		await db
+			.update(exerciseMuscles)
+			.set({ role: input.role, contribution: input.contribution })
+			.where(
+				and(
+					eq(exerciseMuscles.exerciseId, input.exerciseId),
+					eq(exerciseMuscles.muscleId, input.muscleId)
+				)
+			);
+	} else {
+		await db.insert(exerciseMuscles).values(input);
+	}
+	return input;
 }

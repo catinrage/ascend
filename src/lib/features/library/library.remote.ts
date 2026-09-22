@@ -3,6 +3,8 @@ import {
 	createBarSchema,
 	createEquipmentSchema,
 	createExerciseSchema,
+	createMuscleSchema,
+	assignExerciseMuscleSchema,
 	savePlateInventorySchema
 } from '$lib/schemas/library';
 import * as library from '$lib/server/library/service';
@@ -28,4 +30,10 @@ export const addBar = command(createBarSchema, async (input) => {
 export const getPlateInventory = query(async () => library.listPlateInventory());
 export const savePlate = command(savePlateInventorySchema, async (input) =>
 	library.savePlateInventory(input)
+);
+export const getMuscles = query(async () => library.listMuscles());
+export const getExerciseMuscles = query(async () => library.listExerciseMuscles());
+export const addMuscle = command(createMuscleSchema, async (input) => library.createMuscle(input));
+export const setExerciseMuscle = command(assignExerciseMuscleSchema, async (input) =>
+	library.assignExerciseMuscle(input)
 );

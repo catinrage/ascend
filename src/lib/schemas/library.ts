@@ -39,3 +39,12 @@ export const savePlateInventorySchema = z.object({
 	weightG: weightGSchema.positive(),
 	availableCount: z.number().int().min(0).max(100)
 });
+
+export const createMuscleSchema = z.object({ name: nameSchema });
+
+export const assignExerciseMuscleSchema = z.object({
+	exerciseId: z.uuid(),
+	muscleId: z.uuid(),
+	role: z.enum(['primary', 'secondary', 'stabilizer']),
+	contribution: z.number().min(0).max(1)
+});
