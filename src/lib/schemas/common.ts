@@ -6,8 +6,6 @@ export const weightGSchema = z.number().int().min(0).max(1_000_000);
 export const repsSchema = z.number().int().min(0).max(1000);
 export const rirSchema = z.number().int().min(0).max(10);
 export const rpeX10Schema = z.number().int().min(10).max(100);
-export const pinSchema = z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits');
-
 export const loadTypeSchema = z.enum([
 	'barbell',
 	'dumbbell_per_hand',
