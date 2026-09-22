@@ -6,11 +6,13 @@ import {
 	getActiveWorkoutDetail,
 	getLastCompletedSession,
 	getWorkoutHistory,
+	getWorkoutSessionDetail,
 	getToday,
 	logWorkoutSet,
 	startWorkout
 } from '$lib/server/workouts/service';
 import { logWorkoutSetSchema } from '$lib/schemas/training';
+import { uuidSchema } from '$lib/schemas/common';
 
 export const getTodayData = query(async () => {
 	return getToday();
@@ -25,6 +27,9 @@ export const getLastSession = query(async () => {
 });
 
 export const getWorkoutHistoryData = query(async () => getWorkoutHistory());
+export const getWorkoutSessionDetailData = query(uuidSchema, async (sessionId) =>
+	getWorkoutSessionDetail(sessionId)
+);
 
 export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDetail());
 export const startActiveWorkout = command(z.object({}), async () => startWorkout());

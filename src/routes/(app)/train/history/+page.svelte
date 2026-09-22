@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
@@ -32,25 +33,31 @@
 				>
 				<Card.Content class="p-0"
 					><ol class="divide-border divide-y">
-						{#each history as session}<li class="flex items-center gap-3 px-6 py-4">
-								<div
-									class="bg-secondary text-secondary-foreground flex size-10 items-center justify-center rounded-xl"
-								>
-									<DumbbellIcon />
-								</div>
-								<div class="min-w-0 flex-1">
-									<p class="truncate font-medium">{session.name}</p>
-									<p class="text-muted-foreground text-xs">
-										{new Date(session.endedAt ?? session.startedAt).toLocaleDateString(undefined, {
-											month: 'short',
-											day: 'numeric'
-										})} · {duration(session.startedAt, session.endedAt)}
-									</p>
-								</div>
-								<div class="text-right text-xs tabular-nums">
-									<p>{session.setCount} sets</p>
-									<p class="text-muted-foreground">{(session.volumeG / 1000).toFixed(0)} kg</p>
-								</div>
+						{#each history as session}<li>
+								<a href={`/train/history/${session.id}`} class="flex items-center gap-3 px-6 py-4">
+									<div
+										class="bg-secondary text-secondary-foreground flex size-10 items-center justify-center rounded-xl"
+									>
+										<DumbbellIcon />
+									</div>
+									<div class="min-w-0 flex-1">
+										<p class="truncate font-medium">{session.name}</p>
+										<p class="text-muted-foreground text-xs">
+											{new Date(session.endedAt ?? session.startedAt).toLocaleDateString(
+												undefined,
+												{
+													month: 'short',
+													day: 'numeric'
+												}
+											)} · {duration(session.startedAt, session.endedAt)}
+										</p>
+									</div>
+									<div class="text-right text-xs tabular-nums">
+										<p>{session.setCount} sets</p>
+										<p class="text-muted-foreground">{(session.volumeG / 1000).toFixed(0)} kg</p>
+									</div>
+									<ChevronRightIcon class="text-muted-foreground" />
+								</a>
 							</li>{/each}
 					</ol></Card.Content
 				>

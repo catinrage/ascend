@@ -66,9 +66,9 @@
 		busy = true;
 		message = '';
 		try {
-			await finishWorkout({});
+			const completed = await finishWorkout({});
 			localStorage.removeItem(restTimerStorageKey);
-			await goto('/today');
+			await goto(`/train/history/${completed.id}`);
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not finish workout.';
 		} finally {

@@ -78,6 +78,65 @@ export async function getWorkoutHistory(limit = 50) {
 	);
 }
 
+export async function getWorkoutSessionDetail(sessionId: string) {
+	const result = (
+		await db
+			.select({
+				session: workoutSessions,
+				dayName: trainingPlanDays.name,
+				dayTitle: trainingPlanDays.title,
+				planName: trainingPlans.name
+			})
+			.from(workoutSessions)
+			.leftJoin(trainingPlanDays, eq(workoutSessions.trainingPlanDayId, trainingPlanDays.id))
+			.leftJoin(trainingPlans, eq(workoutSessions.trainingPlanId, trainingPlans.id))
+			.where(eq(workoutSessions.id, sessionId))
+			.limit(1)
+	)[0];
+	if (!result) return null;
+	const exerciseRows = await db
+		.select({
+			id: workoutSessionExercises.id,
+			position: workoutSessionExercises.position,
+			name: exercises.name,
+			isSkipped: workoutSessionExercises.isSkipped,
+			skipReason: workoutSessionExercises.skipReason,
+			notes: workoutSessionExercises.notes
+		})
+		.from(workoutSessionExercises)
+		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.where(eq(workoutSessionExercises.sessionId, sessionId))
+		.orderBy(asc(workoutSessionExercises.position));
+	const sessionExercises = await Promise.all(
+		exerciseRows.map(async (exercise) => ({
+			...exercise,
+			sets: await db
+				.select({
+					id: workoutSets.id,
+					position: workoutSets.position,
+					type: workoutSets.type,
+					reps: workoutSets.reps,
+					displayWeightG: workoutSets.displayWeightG,
+					rir: workoutSets.rir,
+					rpeX10: workoutSets.rpeX10,
+					notes: workoutSets.notes
+				})
+				.from(workoutSets)
+				.where(eq(workoutSets.sessionExerciseId, exercise.id))
+				.orderBy(asc(workoutSets.position))
+		}))
+	);
+	const allSets = sessionExercises.flatMap((exercise) => exercise.sets);
+	return {
+		...result.session,
+		name: result.dayTitle ?? result.dayName ?? 'Workout',
+		planName: result.planName,
+		exercises: sessionExercises,
+		setCount: allSets.length,
+		volumeG: allSets.reduce((total, set) => total + (set.reps ?? 0) * (set.displayWeightG ?? 0), 0)
+	};
+}
+
 export async function getActiveWorkout() {
 	const rows = await db
 		.select()

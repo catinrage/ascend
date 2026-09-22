@@ -1,0 +1,112 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import CheckCircleIcon from '@lucide/svelte/icons/circle-check';
+	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import { Badge } from '$lib/components/ui/badge';
+	import { Button } from '$lib/components/ui/button';
+	import * as Card from '$lib/components/ui/card';
+	import * as Empty from '$lib/components/ui/empty';
+	import { getWorkoutSessionDetailData } from '$lib/features/workouts/workouts.remote';
+
+	const session = $derived(await getWorkoutSessionDetailData(page.params.id!));
+	const duration = $derived(
+		session?.endedAt
+			? Math.max(1, Math.round((session.endedAt - session.startedAt) / 60_000))
+			: null
+	);
+</script>
+
+<svelte:boundary>
+	<main class="flex flex-col gap-5 p-4">
+		<Button href="/train/history" variant="ghost" size="sm" class="self-start">
+			<ArrowLeftIcon data-icon="inline-start" />History
+		</Button>
+		{#if session}
+			<header class="flex flex-col gap-1">
+				<Badge
+					>{session.status === 'completed'
+						? 'WORKOUT COMPLETE'
+						: session.status.toUpperCase()}</Badge
+				>
+				<h1 class="text-3xl font-semibold tracking-tight">{session.name}</h1>
+				<p class="text-muted-foreground text-sm">
+					{new Date(session.startedAt).toLocaleDateString(undefined, {
+						weekday: 'long',
+						month: 'long',
+						day: 'numeric'
+					})}{session.planName ? ` · ${session.planName}` : ''}
+				</p>
+			</header>
+			<div class="grid grid-cols-3 gap-2">
+				<Card.Root size="sm"
+					><Card.Content class="py-4 text-center"
+						><p class="text-2xl font-semibold tabular-nums">{duration ?? '—'}</p>
+						<p class="text-muted-foreground text-xs">minutes</p></Card.Content
+					></Card.Root
+				>
+				<Card.Root size="sm"
+					><Card.Content class="py-4 text-center"
+						><p class="text-2xl font-semibold tabular-nums">{session.setCount}</p>
+						<p class="text-muted-foreground text-xs">sets</p></Card.Content
+					></Card.Root
+				>
+				<Card.Root size="sm"
+					><Card.Content class="py-4 text-center"
+						><p class="text-2xl font-semibold tabular-nums">
+							{(session.volumeG / 1000).toFixed(0)}
+						</p>
+						<p class="text-muted-foreground text-xs">kg volume</p></Card.Content
+					></Card.Root
+				>
+			</div>
+			<div class="flex flex-col gap-3">
+				{#each session.exercises as exercise}
+					<Card.Root size="sm">
+						<Card.Header>
+							<div class="flex items-center justify-between gap-3">
+								<div class="flex items-center gap-2">
+									<DumbbellIcon /><Card.Title class="text-base">{exercise.name}</Card.Title>
+								</div>
+								<Badge variant="secondary">{exercise.sets.length} sets</Badge>
+							</div>
+						</Card.Header>
+						<Card.Content class="flex flex-col gap-2">
+							{#each exercise.sets as set}
+								<div class="flex items-center justify-between gap-3 text-sm">
+									<span class="text-muted-foreground capitalize">{set.type} {set.position + 1}</span
+									>
+									<span class="font-medium tabular-nums"
+										>{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}{set.rir !==
+										null
+											? ` · ${set.rir} RIR`
+											: ''}</span
+									>
+								</div>
+							{:else}
+								<p class="text-muted-foreground text-sm">No sets were logged.</p>
+							{/each}
+						</Card.Content>
+					</Card.Root>
+				{/each}
+			</div>
+			{#if session.status === 'completed'}
+				<div class="text-muted-foreground flex items-center justify-center gap-2 py-2 text-sm">
+					<CheckCircleIcon />Saved safely in your history
+				</div>
+			{/if}
+		{:else}
+			<Empty.Root class="border-border border">
+				<Empty.Header
+					><Empty.Title>Workout not found</Empty.Title><Empty.Description
+						>This session may have been removed during a restore.</Empty.Description
+					></Empty.Header
+				>
+				<Empty.Content><Button href="/train/history">Back to history</Button></Empty.Content>
+			</Empty.Root>
+		{/if}
+	</main>
+	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
+			Loading workout summary…
+		</div>{/snippet}
+</svelte:boundary>
