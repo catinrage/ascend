@@ -6,14 +6,17 @@ import {
 	plannedSets,
 	planScheduleSlots,
 	trainingPlanDays,
-	trainingPlans
+	trainingPlans,
+	workoutSessions
 } from '$lib/server/db/schema';
 import { newId, nowMs } from '$lib/schemas/common';
 import type {
 	addPlanDaySchema,
 	addPlanExerciseSchema,
 	createPlanSchema,
+	movePlanDaySchema,
 	movePlannedExerciseSchema,
+	updatePlanDaySchema,
 	updateActivePlanSchema,
 	savePlanScheduleSchema
 } from '$lib/schemas/training';
@@ -271,6 +274,89 @@ export async function removePlannedExercise(id: string) {
 	await db.transaction(async (tx) => {
 		for (const [position, item] of remaining.entries()) {
 			await tx.update(plannedExercises).set({ position }).where(eq(plannedExercises.id, item.id));
+		}
+	});
+	return { id };
+}
+
+async function getActivePlanDay(id: string) {
+	return (
+		await db
+			.select({
+				id: trainingPlanDays.id,
+				planId: trainingPlanDays.planId,
+				position: trainingPlanDays.position
+			})
+			.from(trainingPlanDays)
+			.innerJoin(trainingPlans, eq(trainingPlanDays.planId, trainingPlans.id))
+			.where(and(eq(trainingPlanDays.id, id), eq(trainingPlans.status, 'active')))
+			.limit(1)
+	)[0];
+}
+
+export async function updatePlanDay(input: typeof updatePlanDaySchema._output) {
+	const day = await getActivePlanDay(input.id);
+	if (!day) throw new Error('Training day not found in the active plan.');
+	await db
+		.update(trainingPlanDays)
+		.set({ name: input.name, title: input.title, notes: input.notes })
+		.where(eq(trainingPlanDays.id, day.id));
+	await db
+		.update(trainingPlans)
+		.set({ updatedAt: nowMs() })
+		.where(eq(trainingPlans.id, day.planId));
+	return input;
+}
+
+export async function movePlanDay(input: typeof movePlanDaySchema._output) {
+	const day = await getActivePlanDay(input.id);
+	if (!day) throw new Error('Training day not found in the active plan.');
+	const ordered = await db
+		.select({ id: trainingPlanDays.id, position: trainingPlanDays.position })
+		.from(trainingPlanDays)
+		.where(eq(trainingPlanDays.planId, day.planId))
+		.orderBy(asc(trainingPlanDays.position));
+	const currentIndex = ordered.findIndex((item) => item.id === day.id);
+	const adjacent = ordered[input.direction === 'up' ? currentIndex - 1 : currentIndex + 1];
+	if (!adjacent) return day;
+	await db.transaction(async (tx) => {
+		await tx
+			.update(trainingPlanDays)
+			.set({ position: adjacent.position })
+			.where(eq(trainingPlanDays.id, day.id));
+		await tx
+			.update(trainingPlanDays)
+			.set({ position: day.position })
+			.where(eq(trainingPlanDays.id, adjacent.id));
+	});
+	return { ...day, position: adjacent.position };
+}
+
+export async function removePlanDay(id: string) {
+	const day = await getActivePlanDay(id);
+	if (!day) throw new Error('Training day not found in the active plan.');
+	const used = (
+		await db
+			.select({ id: workoutSessions.id })
+			.from(workoutSessions)
+			.where(eq(workoutSessions.trainingPlanDayId, day.id))
+			.limit(1)
+	)[0];
+	if (used) throw new Error('This day already has workout history and cannot be removed.');
+	const days = await db
+		.select({ id: trainingPlanDays.id })
+		.from(trainingPlanDays)
+		.where(eq(trainingPlanDays.planId, day.planId));
+	if (days.length <= 1) throw new Error('An active plan must keep at least one training day.');
+	await db.delete(trainingPlanDays).where(eq(trainingPlanDays.id, day.id));
+	const remaining = await db
+		.select({ id: trainingPlanDays.id })
+		.from(trainingPlanDays)
+		.where(eq(trainingPlanDays.planId, day.planId))
+		.orderBy(asc(trainingPlanDays.position));
+	await db.transaction(async (tx) => {
+		for (const [position, item] of remaining.entries()) {
+			await tx.update(trainingPlanDays).set({ position }).where(eq(trainingPlanDays.id, item.id));
 		}
 	});
 	return { id };

@@ -39,6 +39,18 @@ export const movePlannedExerciseSchema = z.object({
 	direction: z.enum(['up', 'down'])
 });
 
+export const updatePlanDaySchema = z.object({
+	id: z.uuid(),
+	name: z.string().trim().min(1).max(120),
+	title: z.string().trim().max(160).nullable(),
+	notes: z.string().trim().max(2000).nullable()
+});
+
+export const movePlanDaySchema = z.object({
+	id: z.uuid(),
+	direction: z.enum(['up', 'down'])
+});
+
 export const logWorkoutSetSchema = z.object({
 	id: z.uuid(),
 	sessionExerciseId: z.uuid(),

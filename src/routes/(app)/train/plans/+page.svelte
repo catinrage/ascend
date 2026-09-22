@@ -25,9 +25,12 @@
 		createPlan,
 		getActivePlanBuilderData,
 		getPlans,
+		moveDayInPlan,
 		moveExerciseInPlan,
+		removeDayFromPlan,
 		removeExerciseFromPlan,
-		saveActivePlan
+		saveActivePlan,
+		savePlanDay
 	} from '$lib/features/training/training.remote';
 
 	const plans = $derived(await getPlans());
@@ -57,6 +60,11 @@
 	let planSaving = $state(false);
 	let planMessage = $state('');
 	let planActionId = $state('');
+	let initializedDayId = $state('');
+	let selectedDayName = $state('');
+	let selectedDayTitle = $state('');
+	let selectedDayNotes = $state('');
+	let dayEditSaving = $state(false);
 
 	$effect(() => {
 		if (builder && !builder.days.some((day) => day.id === selectedPlanDayId)) {
@@ -67,6 +75,13 @@
 			activePlanName = builder.plan.name;
 			activePlanDescription = builder.plan.description ?? '';
 			activePlanCoachNotes = builder.plan.coachNotes ?? '';
+		}
+		const selectedDay = builder?.days.find((day) => day.id === selectedPlanDayId);
+		if (selectedDay && initializedDayId !== selectedDay.id) {
+			initializedDayId = selectedDay.id;
+			selectedDayName = selectedDay.name;
+			selectedDayTitle = selectedDay.title ?? '';
+			selectedDayNotes = selectedDay.notes ?? '';
 		}
 	});
 
@@ -130,6 +145,51 @@
 		try {
 			await removeExerciseFromPlan({ id });
 			await invalidateAll();
+		} finally {
+			planActionId = '';
+		}
+	}
+
+	async function saveDayDetails() {
+		if (!selectedPlanDayId || !selectedDayName.trim()) return;
+		dayEditSaving = true;
+		dayMessage = '';
+		try {
+			await savePlanDay({
+				id: selectedPlanDayId,
+				name: selectedDayName,
+				title: selectedDayTitle.trim() || null,
+				notes: selectedDayNotes.trim() || null
+			});
+			dayMessage = 'Training day updated.';
+			await invalidateAll();
+		} catch (error) {
+			dayMessage = error instanceof Error ? error.message : 'Could not update training day.';
+		} finally {
+			dayEditSaving = false;
+		}
+	}
+
+	async function moveDay(id: string, direction: 'up' | 'down') {
+		planActionId = id;
+		try {
+			await moveDayInPlan({ id, direction });
+			await invalidateAll();
+		} finally {
+			planActionId = '';
+		}
+	}
+
+	async function removeDay(id: string) {
+		planActionId = id;
+		dayMessage = '';
+		try {
+			await removeDayFromPlan({ id });
+			initializedDayId = '';
+			selectedPlanDayId = '';
+			await invalidateAll();
+		} catch (error) {
+			dayMessage = error instanceof Error ? error.message : 'Could not remove training day.';
 		} finally {
 			planActionId = '';
 		}
@@ -327,6 +387,35 @@
 									>{/each}
 							</NativeSelect.Root>
 						</Field.Field>
+						<Field.FieldGroup class="grid grid-cols-2 gap-3">
+							<Field.Field>
+								<Field.FieldLabel for="selected-day-name">Day label</Field.FieldLabel>
+								<Input id="selected-day-name" bind:value={selectedDayName} maxlength={120} />
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="selected-day-title">Workout title</Field.FieldLabel>
+								<Input
+									id="selected-day-title"
+									bind:value={selectedDayTitle}
+									maxlength={160}
+									placeholder="Back + Biceps"
+								/>
+							</Field.Field>
+						</Field.FieldGroup>
+						<Field.Field>
+							<Field.FieldLabel for="selected-day-notes">Day notes</Field.FieldLabel>
+							<Input
+								id="selected-day-notes"
+								bind:value={selectedDayNotes}
+								maxlength={2000}
+								placeholder="Session-specific coach guidance"
+							/>
+						</Field.Field>
+						<Button variant="outline" disabled={dayEditSaving} onclick={saveDayDetails}>
+							{#if dayEditSaving}<Spinner data-icon="inline-start" />{:else}<SaveIcon
+									data-icon="inline-start"
+								/>{/if}Save day details
+						</Button>
 						<Field.Field>
 							<Field.FieldLabel for="plan-exercise">Exercise</Field.FieldLabel>
 							<NativeSelect.Root id="plan-exercise" bind:value={selectedExerciseId} class="w-full">
@@ -389,8 +478,37 @@
 					{#each builder.days as day}
 						<div class="border-border flex flex-col gap-2 rounded-md border p-3">
 							<div class="flex items-center justify-between gap-3">
-								<span class="font-medium">{day.name}</span>
-								<Badge variant="secondary">{day.exercises.length} movements</Badge>
+								<div class="min-w-0">
+									<p class="font-medium">{day.name}</p>
+									{#if day.title}<p class="text-muted-foreground truncate text-xs">
+											{day.title}
+										</p>{/if}
+								</div>
+								<div class="flex items-center gap-1">
+									<Badge variant="secondary">{day.exercises.length}</Badge>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										disabled={day.position === 0 || planActionId === day.id}
+										aria-label={`Move ${day.name} up`}
+										onclick={() => moveDay(day.id, 'up')}><ChevronUpIcon /></Button
+									>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										disabled={day.position === builder.days.length - 1 || planActionId === day.id}
+										aria-label={`Move ${day.name} down`}
+										onclick={() => moveDay(day.id, 'down')}><ChevronDownIcon /></Button
+									>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										class="text-destructive"
+										disabled={builder.days.length <= 1 || planActionId === day.id}
+										aria-label={`Remove ${day.name}`}
+										onclick={() => removeDay(day.id)}><TrashIcon /></Button
+									>
+								</div>
 							</div>
 							{#each day.exercises as exercise, exerciseIndex}<div
 									class="text-muted-foreground flex items-center justify-between gap-4 text-sm"
