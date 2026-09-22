@@ -334,6 +334,10 @@ export async function getActiveWorkoutDetail() {
 }
 
 export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
+	const existing = (
+		await db.select().from(workoutSets).where(eq(workoutSets.id, input.id)).limit(1)
+	)[0];
+	if (existing) return existing;
 	const session = await getActiveWorkout();
 	if (!session) throw new Error('Start a workout before logging sets.');
 	const row = (
@@ -382,7 +386,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 			)[0]
 		: null;
 	const set = {
-		id: crypto.randomUUID(),
+		id: input.id,
 		sessionExerciseId: row.id,
 		plannedSetId: plannedSet?.id ?? null,
 		position,

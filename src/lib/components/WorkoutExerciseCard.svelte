@@ -11,6 +11,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import type { QueuedWorkoutSet } from '$lib/client/offline/workoutQueue';
 
 	type SetType =
 		'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
@@ -27,6 +28,7 @@
 
 	let {
 		exercise,
+		pendingSets,
 		onLog,
 		onRest,
 		onToggleSkip
@@ -39,6 +41,7 @@
 			sets: WorkoutSet[];
 			previousSets: WorkoutSet[];
 		};
+		pendingSets: QueuedWorkoutSet[];
 		onLog: (input: {
 			sessionExerciseId: string;
 			reps: number;
@@ -164,6 +167,22 @@
 								? ` · ${set.rir} RIR`
 								: ''}</span
 						>
+					{/each}
+				</div>
+			{/if}
+			{#if pendingSets.length}
+				<div class="border-border/70 flex flex-col gap-2 rounded-md border border-dashed p-3">
+					<div class="flex items-center justify-between gap-3">
+						<span class="text-muted-foreground text-xs font-medium">SAVED ON THIS DEVICE</span>
+						<Badge variant="outline">Waiting to sync</Badge>
+					</div>
+					{#each pendingSets as set}
+						<div class="text-muted-foreground flex items-center justify-between gap-3 text-xs">
+							<span class="capitalize">{set.type}</span>
+							<span class="tabular-nums"
+								>{set.reps} reps · {(set.displayWeightG / 1000).toFixed(1)} kg</span
+							>
+						</div>
 					{/each}
 				</div>
 			{/if}

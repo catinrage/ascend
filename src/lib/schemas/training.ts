@@ -18,6 +18,7 @@ export const addPlanDaySchema = z.object({
 });
 
 export const logWorkoutSetSchema = z.object({
+	id: z.uuid(),
 	sessionExerciseId: z.uuid(),
 	reps: z.number().int().min(1).max(1000),
 	displayWeightG: z.number().int().min(0).max(1_000_000),

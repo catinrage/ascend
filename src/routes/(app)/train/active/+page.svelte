@@ -12,6 +12,12 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import {
+		listQueuedWorkoutSets,
+		queueWorkoutSet,
+		removeQueuedWorkoutSet,
+		type QueuedWorkoutSet
+	} from '$lib/client/offline/workoutQueue';
+	import {
 		extendTimer,
 		formatClock,
 		remainingMs,
@@ -32,8 +38,14 @@
 	let message = $state('');
 	let restTimer = $state<TimerState | null>(null);
 	let now = $state(Date.now());
+	let pendingSets = $state<QueuedWorkoutSet[]>([]);
+	let syncing = $state(false);
+	let syncMessage = $state('');
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
+	const currentPendingSets = $derived(
+		workout ? pendingSets.filter((set) => set.sessionId === workout.id) : []
+	);
 
 	onMount(() => {
 		const stored = localStorage.getItem(restTimerStorageKey);
@@ -48,8 +60,50 @@
 			}
 		}
 		const interval = window.setInterval(() => (now = Date.now()), 250);
-		return () => window.clearInterval(interval);
+		const handleOnline = () => void syncQueuedSets();
+		window.addEventListener('online', handleOnline);
+		void refreshPendingSets().then(() => syncQueuedSets());
+		return () => {
+			window.clearInterval(interval);
+			window.removeEventListener('online', handleOnline);
+		};
 	});
+
+	async function refreshPendingSets() {
+		pendingSets = await listQueuedWorkoutSets();
+	}
+
+	async function syncQueuedSets() {
+		if (syncing || !navigator.onLine) return;
+		syncing = true;
+		let synced = 0;
+		try {
+			for (const queued of await listQueuedWorkoutSets()) {
+				await logSet({
+					id: queued.id,
+					sessionExerciseId: queued.sessionExerciseId,
+					reps: queued.reps,
+					displayWeightG: queued.displayWeightG,
+					type: queued.type,
+					rir: queued.rir,
+					rpeX10: queued.rpeX10,
+					notes: queued.notes
+				});
+				await removeQueuedWorkoutSet(queued.id);
+				synced += 1;
+			}
+			await refreshPendingSets();
+			if (synced > 0) {
+				syncMessage = `${synced} locally saved ${synced === 1 ? 'set' : 'sets'} synced.`;
+				await invalidateAll();
+			}
+		} catch {
+			await refreshPendingSets();
+			syncMessage = 'Sets are saved locally and will retry automatically.';
+		} finally {
+			syncing = false;
+		}
+	}
 
 	async function start() {
 		busy = true;
@@ -68,6 +122,11 @@
 		busy = true;
 		message = '';
 		try {
+			await syncQueuedSets();
+			if (currentPendingSets.length > 0) {
+				message = 'Reconnect so locally saved sets can sync before finishing this workout.';
+				return;
+			}
 			const completed = await finishWorkout({});
 			localStorage.removeItem(restTimerStorageKey);
 			await goto(`/train/history/${completed.id}`);
@@ -87,8 +146,24 @@
 		rpeX10: number | null;
 		notes: string | null;
 	}) {
-		await logSet(input);
-		await invalidateAll();
+		if (!workout) throw new Error('No active workout was found.');
+		const queued = {
+			id: crypto.randomUUID(),
+			sessionId: workout.id,
+			...input,
+			queuedAt: Date.now()
+		};
+		await queueWorkoutSet(queued);
+		pendingSets = [...pendingSets, queued];
+		try {
+			await logSet({ id: queued.id, ...input });
+			await removeQueuedWorkoutSet(queued.id);
+			await refreshPendingSets();
+			syncMessage = 'Set synced.';
+			await invalidateAll();
+		} catch {
+			syncMessage = 'Set saved locally. It will sync when connection returns.';
+		}
 	}
 
 	function startRest(seconds: number) {
@@ -111,7 +186,12 @@
 	<main class="flex flex-col gap-5 p-4">
 		{#if workout}
 			<header class="flex flex-col gap-1">
-				<Badge>ACTIVE SESSION</Badge>
+				<div class="flex items-center justify-between gap-3">
+					<Badge>ACTIVE SESSION</Badge>
+					{#if currentPendingSets.length}<Badge variant="secondary"
+							>{currentPendingSets.length} queued</Badge
+						>{/if}
+				</div>
 				<h1 class="text-3xl font-semibold tracking-tight">Train</h1>
 				<p class="text-muted-foreground text-sm tabular-nums">
 					Started {new Date(workout.startedAt).toLocaleTimeString([], {
@@ -165,6 +245,7 @@
 				</Card.Root>
 				{#each workout.exercises as exercise}<WorkoutExerciseCard
 						{exercise}
+						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)}
 						onLog={saveSet}
 						onRest={startRest}
 						onToggleSkip={toggleSkip}
@@ -190,6 +271,7 @@
 			>
 		{/if}
 		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
+		{#if syncMessage}<p class="text-muted-foreground text-center text-xs">{syncMessage}</p>{/if}
 	</main>
 	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
 			Loading workout…
