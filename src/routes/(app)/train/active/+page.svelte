@@ -80,6 +80,10 @@
 		sessionExerciseId: string;
 		reps: number;
 		displayWeightG: number;
+		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
+		rir: number | null;
+		rpeX10: number | null;
+		notes: string | null;
 	}) {
 		await logSet(input);
 		await invalidateAll();

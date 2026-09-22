@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { scheduleModeSchema, uuidSchema } from '$lib/schemas/common';
+import { scheduleModeSchema, setTypeSchema, uuidSchema } from '$lib/schemas/common';
 
 export const createPlanSchema = z.object({
 	name: z.string().trim().min(1).max(120),
@@ -20,7 +20,11 @@ export const addPlanDaySchema = z.object({
 export const logWorkoutSetSchema = z.object({
 	sessionExerciseId: z.uuid(),
 	reps: z.number().int().min(1).max(1000),
-	displayWeightG: z.number().int().min(0).max(1_000_000)
+	displayWeightG: z.number().int().min(0).max(1_000_000),
+	type: setTypeSchema.default('working'),
+	rir: z.number().int().min(0).max(10).nullable().default(null),
+	rpeX10: z.number().int().min(10).max(100).nullable().default(null),
+	notes: z.string().trim().max(500).nullable().default(null)
 });
 
 export const savePlanScheduleSchema = z

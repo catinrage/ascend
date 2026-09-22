@@ -9,12 +9,14 @@ import {
 	trainingPlans,
 	workoutSessions,
 	plannedExercises,
+	plannedSets,
 	workoutSessionExercises,
 	exercises,
 	workoutSets
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
+import type { logWorkoutSetSchema } from '$lib/schemas/training';
 
 export async function getActivePlan() {
 	const rows = await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active'));
@@ -155,6 +157,7 @@ export async function getActiveWorkoutDetail() {
 	const rows = await db
 		.select({
 			id: workoutSessionExercises.id,
+			exerciseId: workoutSessionExercises.exerciseId,
 			position: workoutSessionExercises.position,
 			name: exercises.name,
 			loadType: exercises.loadType,
@@ -169,28 +172,54 @@ export async function getActiveWorkoutDetail() {
 	return {
 		...session,
 		exercises: await Promise.all(
-			rows.map(async (exercise) => ({
-				...exercise,
-				sets: await db
-					.select({
-						id: workoutSets.id,
-						position: workoutSets.position,
-						reps: workoutSets.reps,
-						displayWeightG: workoutSets.displayWeightG
-					})
-					.from(workoutSets)
-					.where(eq(workoutSets.sessionExerciseId, exercise.id))
-					.orderBy(asc(workoutSets.position))
-			}))
+			rows.map(async (exercise) => {
+				const previousExercise = (
+					await db
+						.select({ id: workoutSessionExercises.id })
+						.from(workoutSessionExercises)
+						.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+						.where(
+							and(
+								eq(workoutSessionExercises.exerciseId, exercise.exerciseId),
+								eq(workoutSessions.status, 'completed')
+							)
+						)
+						.orderBy(desc(workoutSessions.endedAt))
+						.limit(1)
+				)[0];
+				const setSelection = {
+					id: workoutSets.id,
+					position: workoutSets.position,
+					type: workoutSets.type,
+					reps: workoutSets.reps,
+					displayWeightG: workoutSets.displayWeightG,
+					rir: workoutSets.rir,
+					rpeX10: workoutSets.rpeX10,
+					notes: workoutSets.notes
+				};
+				return {
+					...exercise,
+					sets: await db
+						.select({
+							...setSelection
+						})
+						.from(workoutSets)
+						.where(eq(workoutSets.sessionExerciseId, exercise.id))
+						.orderBy(asc(workoutSets.position)),
+					previousSets: previousExercise
+						? await db
+								.select({ ...setSelection })
+								.from(workoutSets)
+								.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
+								.orderBy(asc(workoutSets.position))
+						: []
+				};
+			})
 		)
 	};
 }
 
-export async function logWorkoutSet(input: {
-	sessionExerciseId: string;
-	reps: number;
-	displayWeightG: number;
-}) {
+export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 	const session = await getActiveWorkout();
 	if (!session) throw new Error('Start a workout before logging sets.');
 	const row = (
@@ -198,10 +227,16 @@ export async function logWorkoutSet(input: {
 			.select({
 				id: workoutSessionExercises.id,
 				exerciseId: workoutSessionExercises.exerciseId,
-				loadType: exercises.loadType
+				loadType: exercises.loadType,
+				plannedExerciseId: workoutSessionExercises.plannedExerciseId,
+				restSeconds: plannedExercises.restSeconds
 			})
 			.from(workoutSessionExercises)
 			.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+			.leftJoin(
+				plannedExercises,
+				eq(workoutSessionExercises.plannedExerciseId, plannedExercises.id)
+			)
 			.where(
 				and(
 					eq(workoutSessionExercises.id, input.sessionExerciseId),
@@ -217,12 +252,27 @@ export async function logWorkoutSet(input: {
 		.orderBy(desc(workoutSets.position))
 		.limit(1);
 	const timestamp = Date.now();
+	const position = (current[0]?.position ?? -1) + 1;
+	const plannedSet = row.plannedExerciseId
+		? (
+				await db
+					.select({ id: plannedSets.id })
+					.from(plannedSets)
+					.where(
+						and(
+							eq(plannedSets.plannedExerciseId, row.plannedExerciseId),
+							eq(plannedSets.position, position)
+						)
+					)
+					.limit(1)
+			)[0]
+		: null;
 	const set = {
 		id: crypto.randomUUID(),
 		sessionExerciseId: row.id,
-		plannedSetId: null,
-		position: (current[0]?.position ?? -1) + 1,
-		type: 'working',
+		plannedSetId: plannedSet?.id ?? null,
+		position,
+		type: input.type,
 		status: 'completed',
 		reps: input.reps,
 		repsLeft: null,
@@ -239,14 +289,14 @@ export async function logWorkoutSet(input: {
 		equipmentNameSnapshot: null,
 		plateConfigurationJson: null,
 		loadDetailsJson: null,
-		rir: null,
-		rpeX10: null,
-		isFailure: 0,
+		rir: input.rir,
+		rpeX10: input.rpeX10,
+		isFailure: input.type === 'failure' ? 1 : 0,
 		partialReps: null,
-		targetRestSeconds: null,
+		targetRestSeconds: row.restSeconds,
 		startedAt: timestamp,
 		completedAt: timestamp,
-		notes: null,
+		notes: input.notes,
 		createdAt: timestamp,
 		updatedAt: timestamp
 	};

@@ -1,11 +1,27 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import HistoryIcon from '@lucide/svelte/icons/history';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
+	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
+
+	type SetType =
+		'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
+	type WorkoutSet = {
+		id: string;
+		position: number;
+		type: string;
+		reps: number | null;
+		displayWeightG: number | null;
+		rir: number | null;
+		rpeX10: number | null;
+		notes: string | null;
+	};
 
 	let {
 		exercise,
@@ -16,17 +32,26 @@
 			id: string;
 			name: string;
 			restSeconds: number | null;
-			sets: { id: string; position: number; reps: number | null; displayWeightG: number | null }[];
+			sets: WorkoutSet[];
+			previousSets: WorkoutSet[];
 		};
 		onLog: (input: {
 			sessionExerciseId: string;
 			reps: number;
 			displayWeightG: number;
+			type: SetType;
+			rir: number | null;
+			rpeX10: number | null;
+			notes: string | null;
 		}) => Promise<void>;
 		onRest: (seconds: number) => void;
 	} = $props();
 	let reps = $state('');
 	let weightKg = $state('');
+	let setType = $state<SetType>('working');
+	let rir = $state('');
+	let rpe = $state('');
+	let notes = $state('');
 	let saving = $state(false);
 	let message = $state('');
 
@@ -34,21 +59,37 @@
 		message = '';
 		const parsedReps = Number(reps);
 		const displayWeightG = Math.round(Number(weightKg.replace(',', '.')) * 1000);
+		const parsedRir = rir === '' ? null : Number(rir);
+		const parsedRpeX10 = rpe === '' ? null : Math.round(Number(rpe.replace(',', '.')) * 10);
 		if (
 			!Number.isInteger(parsedReps) ||
 			parsedReps < 1 ||
 			!Number.isFinite(displayWeightG) ||
-			displayWeightG < 0
+			displayWeightG < 0 ||
+			(parsedRir !== null && (!Number.isInteger(parsedRir) || parsedRir < 0 || parsedRir > 10)) ||
+			(parsedRpeX10 !== null &&
+				(!Number.isInteger(parsedRpeX10) || parsedRpeX10 < 10 || parsedRpeX10 > 100))
 		) {
-			message = 'Enter valid reps and weight.';
+			message = 'Check the reps, weight, RIR, and RPE values.';
 			return;
 		}
 		saving = true;
 		try {
-			await onLog({ sessionExerciseId: exercise.id, reps: parsedReps, displayWeightG });
+			await onLog({
+				sessionExerciseId: exercise.id,
+				reps: parsedReps,
+				displayWeightG,
+				type: setType,
+				rir: parsedRir,
+				rpeX10: parsedRpeX10,
+				notes: notes.trim() || null
+			});
 			onRest(exercise.restSeconds ?? 90);
 			reps = '';
 			weightKg = '';
+			rir = '';
+			rpe = '';
+			notes = '';
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not save set.';
 		} finally {
@@ -67,42 +108,109 @@
 			</div>
 			<Card.Title class="text-base">{exercise.name}</Card.Title>
 		</div>
-		<Card.Description>{exercise.sets.length} completed sets</Card.Description>
+		<Card.Description
+			>{exercise.sets.length} completed sets · {exercise.restSeconds ?? 90}s rest</Card.Description
+		>
 	</Card.Header>
-	<Card.Content class="flex flex-col gap-3">
-		{#if exercise.sets.length}<div
-				class="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs"
-			>
-				{#each exercise.sets as set}<span
-						>Set {set.position + 1}: {set.reps} reps · {((set.displayWeightG ?? 0) / 1000).toFixed(
-							1
-						)} kg</span
-					>{/each}
-			</div>{/if}
-		<Field.FieldGroup class="grid grid-cols-2 gap-3"
-			><Field.Field
-				><Field.FieldLabel for={`${exercise.id}-reps`}>Reps</Field.FieldLabel><Input
+	<Card.Content class="flex flex-col gap-4">
+		{#if exercise.previousSets.length}
+			<div class="bg-muted/50 flex flex-col gap-2 rounded-md p-3">
+				<div class="text-muted-foreground flex items-center gap-2 text-xs font-medium">
+					<HistoryIcon />LAST SESSION
+				</div>
+				<div class="flex flex-wrap gap-2">
+					{#each exercise.previousSets as set}
+						<Badge variant="secondary"
+							>{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}</Badge
+						>
+					{/each}
+				</div>
+			</div>
+		{/if}
+		{#if exercise.sets.length}
+			<div class="text-muted-foreground flex flex-col gap-1 text-xs">
+				{#each exercise.sets as set}
+					<span
+						>{set.type}
+						{set.position + 1}: {set.reps} reps · {((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg{set.rir !==
+						null
+							? ` · ${set.rir} RIR`
+							: ''}</span
+					>
+				{/each}
+			</div>
+		{/if}
+		<Field.FieldGroup class="grid grid-cols-2 gap-3">
+			<Field.Field>
+				<Field.FieldLabel for={`${exercise.id}-reps`}>Reps</Field.FieldLabel>
+				<Input
 					id={`${exercise.id}-reps`}
 					bind:value={reps}
 					inputmode="numeric"
 					min="1"
 					type="number"
-				/></Field.Field
-			><Field.Field
-				><Field.FieldLabel for={`${exercise.id}-weight`}>Weight kg</Field.FieldLabel><Input
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for={`${exercise.id}-weight`}>Weight kg</Field.FieldLabel>
+				<Input
 					id={`${exercise.id}-weight`}
 					bind:value={weightKg}
 					inputmode="decimal"
 					min="0"
 					type="number"
-				/></Field.Field
-			></Field.FieldGroup
-		>
-		<Button class="w-full" disabled={saving} onclick={save}
-			>{#if saving}<Spinner data-icon="inline-start" />{/if}<CheckIcon
-				data-icon="inline-start"
-			/>Log set</Button
-		>
+				/>
+			</Field.Field>
+		</Field.FieldGroup>
+		<Field.FieldGroup class="grid grid-cols-3 gap-3">
+			<Field.Field>
+				<Field.FieldLabel for={`${exercise.id}-type`}>Set type</Field.FieldLabel>
+				<NativeSelect.Root id={`${exercise.id}-type`} bind:value={setType}>
+					<NativeSelect.Option value="working">Working</NativeSelect.Option>
+					<NativeSelect.Option value="warmup">Warm-up</NativeSelect.Option>
+					<NativeSelect.Option value="backoff">Back-off</NativeSelect.Option>
+					<NativeSelect.Option value="drop">Drop</NativeSelect.Option>
+					<NativeSelect.Option value="failure">Failure</NativeSelect.Option>
+					<NativeSelect.Option value="amrap">AMRAP</NativeSelect.Option>
+				</NativeSelect.Root>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for={`${exercise.id}-rir`}>RIR</Field.FieldLabel>
+				<Input
+					id={`${exercise.id}-rir`}
+					bind:value={rir}
+					inputmode="numeric"
+					min="0"
+					max="10"
+					type="number"
+				/>
+			</Field.Field>
+			<Field.Field>
+				<Field.FieldLabel for={`${exercise.id}-rpe`}>RPE</Field.FieldLabel>
+				<Input
+					id={`${exercise.id}-rpe`}
+					bind:value={rpe}
+					inputmode="decimal"
+					min="1"
+					max="10"
+					step="0.5"
+					type="number"
+				/>
+			</Field.Field>
+		</Field.FieldGroup>
+		<Field.Field>
+			<Field.FieldLabel for={`${exercise.id}-notes`}>Set note</Field.FieldLabel>
+			<Input
+				id={`${exercise.id}-notes`}
+				bind:value={notes}
+				maxlength={500}
+				placeholder="Optional cue or pain note"
+			/>
+		</Field.Field>
+		<Button class="w-full" disabled={saving} onclick={save}>
+			{#if saving}<Spinner data-icon="inline-start" />{/if}<CheckIcon data-icon="inline-start" />Log
+			set
+		</Button>
 		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
 	</Card.Content>
 </Card.Root>
