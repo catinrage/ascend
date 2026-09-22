@@ -5,6 +5,7 @@ import {
 	getActiveWorkout,
 	getActiveWorkoutDetail,
 	getLastCompletedSession,
+	getPersonalRecords,
 	getWorkoutHistory,
 	getWorkoutSessionDetail,
 	getToday,
@@ -28,6 +29,7 @@ export const getLastSession = query(async () => {
 });
 
 export const getWorkoutHistoryData = query(async () => getWorkoutHistory());
+export const getPersonalRecordsData = query(async () => getPersonalRecords());
 export const getWorkoutSessionDetailData = query(uuidSchema, async (sessionId) =>
 	getWorkoutSessionDetail(sessionId)
 );

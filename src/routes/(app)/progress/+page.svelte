@@ -1,11 +1,19 @@
 <script lang="ts">
 	import BarChart3Icon from '@lucide/svelte/icons/bar-chart-3';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
+	import { scaleBand } from 'd3-scale';
+	import { BarChart } from 'layerchart';
+	import { SvelteDate } from 'svelte/reactivity';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Card from '$lib/components/ui/card';
+	import * as Chart from '$lib/components/ui/chart';
 	import * as Empty from '$lib/components/ui/empty';
-	import { getWorkoutHistoryData } from '$lib/features/workouts/workouts.remote';
+	import {
+		getPersonalRecordsData,
+		getWorkoutHistoryData
+	} from '$lib/features/workouts/workouts.remote';
 	const sessions = $derived(await getWorkoutHistoryData());
+	const records = $derived(await getPersonalRecordsData());
 	const volume = $derived(sessions.reduce((total, session) => total + session.volumeG, 0));
 	const sets = $derived(sessions.reduce((total, session) => total + session.setCount, 0));
 	const best = $derived(
@@ -14,6 +22,33 @@
 			null
 		)
 	);
+	const chartConfig = {
+		volumeKg: { label: 'Volume (kg)', color: 'var(--chart-1)' }
+	} satisfies Chart.ChartConfig;
+	const weeklyVolume = $derived.by(() => {
+		const weeks = Array.from({ length: 8 }, (_, index) => {
+			const date = new SvelteDate();
+			date.setHours(0, 0, 0, 0);
+			date.setDate(date.getDate() - ((date.getDay() + 6) % 7) - (7 - index) * 7);
+			return {
+				startsAt: date.getTime(),
+				label: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+				volumeKg: 0,
+				sessions: 0
+			};
+		});
+		for (const session of sessions) {
+			const week = weeks.find(
+				(item) =>
+					session.startedAt >= item.startsAt && session.startedAt < item.startsAt + 604_800_000
+			);
+			if (week) {
+				week.volumeKg += Math.round(session.volumeG / 1000);
+				week.sessions += 1;
+			}
+		}
+		return weeks;
+	});
 </script>
 
 <svelte:boundary>
@@ -50,7 +85,35 @@
 						{(volume / 1000).toFixed(0)} <span class="text-muted-foreground text-lg">kg</span>
 					</p></Card.Content
 				></Card.Root
-			>{#if best}<Card.Root
+			>
+			<Card.Root>
+				<Card.Header>
+					<Card.Title>8-week volume</Card.Title>
+					<Card.Description>Completed training load by week</Card.Description>
+				</Card.Header>
+				<Card.Content>
+					<Chart.Container config={chartConfig} class="min-h-56 w-full">
+						<BarChart
+							data={weeklyVolume}
+							xScale={scaleBand().padding(0.28)}
+							x="label"
+							axis="x"
+							seriesLayout="group"
+							series={[
+								{
+									key: 'volumeKg',
+									label: chartConfig.volumeKg.label,
+									color: chartConfig.volumeKg.color
+								}
+							]}
+							props={{ xAxis: { format: (value) => String(value).split(' ')[0] } }}
+						>
+							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
+						</BarChart>
+					</Chart.Container>
+				</Card.Content>
+			</Card.Root>
+			{#if best}<Card.Root
 					><Card.Header
 						><div class="flex items-center gap-3">
 							<div
@@ -69,7 +132,29 @@
 							{(best.volumeG / 1000).toFixed(0)} kg across {best.setCount} sets
 						</p></Card.Content
 					></Card.Root
-				>{/if}{:else}<Empty.Root class="border-border border"
+				>{/if}
+			{#if records.length}
+				<Card.Root>
+					<Card.Header>
+						<Card.Title>Strength records</Card.Title>
+						<Card.Description>Estimated one-rep max from sets of 12 reps or fewer</Card.Description>
+					</Card.Header>
+					<Card.Content class="flex flex-col gap-3">
+						{#each records.slice(0, 8) as record}
+							<div class="flex items-center justify-between gap-3 text-sm">
+								<span class="truncate font-medium">{record.name}</span>
+								<div class="text-right tabular-nums">
+									<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
+									<p class="text-muted-foreground text-xs">
+										Best load {(record.maxWeightG / 1000).toFixed(1)} kg
+									</p>
+								</div>
+							</div>
+						{/each}
+					</Card.Content>
+				</Card.Root>
+			{/if}
+		{:else}<Empty.Root class="border-border border"
 				><Empty.Header
 					><Empty.Media variant="icon"><BarChart3Icon /></Empty.Media><Empty.Title
 						>Progress starts with one completed workout</Empty.Title

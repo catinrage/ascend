@@ -15,6 +15,7 @@ import {
 	workoutSets
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
+import { epley1RM } from '$lib/domain/oneRM';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
 import type { logWorkoutSetSchema, setWorkoutExerciseSkippedSchema } from '$lib/schemas/training';
 
@@ -135,6 +136,60 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 		setCount: allSets.length,
 		volumeG: allSets.reduce((total, set) => total + (set.reps ?? 0) * (set.displayWeightG ?? 0), 0)
 	};
+}
+
+export async function getPersonalRecords() {
+	const sets = await db
+		.select({
+			exerciseId: workoutSessionExercises.exerciseId,
+			name: exercises.name,
+			weightG: workoutSets.displayWeightG,
+			reps: workoutSets.reps,
+			completedAt: workoutSets.completedAt
+		})
+		.from(workoutSets)
+		.innerJoin(
+			workoutSessionExercises,
+			eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+		)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.where(eq(workoutSessions.status, 'completed'));
+	const records = new Map<
+		string,
+		{
+			exerciseId: string;
+			name: string;
+			maxWeightG: number;
+			maxReps: number;
+			estimated1rmG: number;
+			achievedAt: number | null;
+		}
+	>();
+	for (const set of sets) {
+		const weightG = set.weightG ?? 0;
+		const reps = set.reps ?? 0;
+		const estimate = epley1RM(weightG, reps) ?? weightG;
+		const current = records.get(set.exerciseId);
+		if (!current) {
+			records.set(set.exerciseId, {
+				exerciseId: set.exerciseId,
+				name: set.name,
+				maxWeightG: weightG,
+				maxReps: reps,
+				estimated1rmG: estimate,
+				achievedAt: set.completedAt
+			});
+			continue;
+		}
+		current.maxWeightG = Math.max(current.maxWeightG, weightG);
+		current.maxReps = Math.max(current.maxReps, reps);
+		if (estimate > current.estimated1rmG) {
+			current.estimated1rmG = estimate;
+			current.achievedAt = set.completedAt;
+		}
+	}
+	return [...records.values()].sort((a, b) => b.estimated1rmG - a.estimated1rmG);
 }
 
 export async function getActiveWorkout() {
