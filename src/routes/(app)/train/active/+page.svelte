@@ -15,9 +15,12 @@
 	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
 	import { getSettings } from '$lib/features/settings/settings.remote';
 	import {
+		clearActiveWorkoutSnapshot,
+		getActiveWorkoutSnapshot,
 		listQueuedWorkoutSets,
 		queueWorkoutSet,
 		removeQueuedWorkoutSet,
+		saveActiveWorkoutSnapshot,
 		type QueuedWorkoutSet
 	} from '$lib/client/offline/workoutQueue';
 	import {
@@ -39,8 +42,17 @@
 		toggleExerciseSkipped
 	} from '$lib/features/workouts/workouts.remote';
 
-	const workout = $derived(await getActiveWorkoutDetailData());
-	const settings = $derived(await getSettings());
+	const serverResult = $derived(
+		await getActiveWorkoutDetailData().then(
+			(value) => ({ reachable: true as const, value }),
+			() => ({ reachable: false as const, value: null })
+		)
+	);
+	const serverWorkout = $derived(serverResult.value);
+	type ActiveWorkout = NonNullable<typeof serverWorkout>;
+	let offlineWorkout = $state<ActiveWorkout | null>(null);
+	const workout = $derived(serverWorkout ?? offlineWorkout);
+	const settings = $derived(await getSettings().catch(() => null));
 	const restTimerStorageKey = 'ascend:rest-timer';
 	let busy = $state(false);
 	let message = $state('');
@@ -66,6 +78,15 @@
 		workout ? pendingSets.filter((set) => set.sessionId === workout.id) : []
 	);
 
+	$effect(() => {
+		if (!serverResult.reachable) return;
+		if (serverWorkout) void saveActiveWorkoutSnapshot(serverWorkout);
+		else {
+			offlineWorkout = null;
+			void clearActiveWorkoutSnapshot();
+		}
+	});
+
 	onMount(() => {
 		const stored = localStorage.getItem(restTimerStorageKey);
 		if (stored) {
@@ -81,6 +102,9 @@
 		const interval = window.setInterval(() => (now = Date.now()), 250);
 		const handleOnline = () => void syncQueuedSets();
 		window.addEventListener('online', handleOnline);
+		void getActiveWorkoutSnapshot<ActiveWorkout>().then((snapshot) => {
+			if (!serverResult.reachable && snapshot) offlineWorkout = snapshot;
+		});
 		void refreshPendingSets().then(() => syncQueuedSets());
 		return () => {
 			window.clearInterval(interval);
@@ -148,6 +172,7 @@
 			}
 			const completed = await finishWorkout({});
 			localStorage.removeItem(restTimerStorageKey);
+			await clearActiveWorkoutSnapshot();
 			await goto(`/train/history/${completed.id}`);
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not finish workout.';
@@ -187,7 +212,7 @@
 	}
 
 	function startRest(seconds: number) {
-		if (settings.autoStartRestTimer !== 1) return;
+		if (settings?.autoStartRestTimer === 0) return;
 		now = Date.now();
 		saveRestTimer(startTimer(seconds * 1000, now));
 	}
@@ -263,7 +288,7 @@
 		{#if workout}
 			<header class="flex flex-col gap-1">
 				<div class="flex items-center justify-between gap-3">
-					<Badge>ACTIVE SESSION</Badge>
+					<Badge>{serverResult.reachable ? 'ACTIVE SESSION' : 'OFFLINE MIRROR'}</Badge>
 					{#if currentPendingSets.length}<Badge variant="secondary"
 							>{currentPendingSets.length} queued</Badge
 						>{/if}

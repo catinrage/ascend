@@ -12,14 +12,18 @@ export type QueuedWorkoutSet = {
 };
 
 const databaseName = 'ascend-offline';
-const storeName = 'pending-workout-sets';
+const pendingSetStoreName = 'pending-workout-sets';
+const activeWorkoutStoreName = 'active-workout';
 
 function openDatabase(): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
-		const request = indexedDB.open(databaseName, 1);
+		const request = indexedDB.open(databaseName, 2);
 		request.onupgradeneeded = () => {
-			if (!request.result.objectStoreNames.contains(storeName)) {
-				request.result.createObjectStore(storeName, { keyPath: 'id' });
+			if (!request.result.objectStoreNames.contains(pendingSetStoreName)) {
+				request.result.createObjectStore(pendingSetStoreName, { keyPath: 'id' });
+			}
+			if (!request.result.objectStoreNames.contains(activeWorkoutStoreName)) {
+				request.result.createObjectStore(activeWorkoutStoreName, { keyPath: 'id' });
 			}
 		};
 		request.onsuccess = () => resolve(request.result);
@@ -28,6 +32,7 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 async function transact<T>(
+	storeName: string,
 	mode: IDBTransactionMode,
 	operation: (store: IDBObjectStore) => IDBRequest<T>
 ): Promise<T> {
@@ -53,13 +58,32 @@ async function transact<T>(
 }
 
 export async function queueWorkoutSet(input: QueuedWorkoutSet) {
-	await transact('readwrite', (store) => store.put(input));
+	await transact(pendingSetStoreName, 'readwrite', (store) => store.put(input));
 }
 
 export async function removeQueuedWorkoutSet(id: string) {
-	await transact('readwrite', (store) => store.delete(id));
+	await transact(pendingSetStoreName, 'readwrite', (store) => store.delete(id));
 }
 
 export async function listQueuedWorkoutSets(): Promise<QueuedWorkoutSet[]> {
-	return transact('readonly', (store) => store.getAll());
+	return transact(pendingSetStoreName, 'readonly', (store) => store.getAll());
+}
+
+export async function saveActiveWorkoutSnapshot<T>(workout: T) {
+	await transact(activeWorkoutStoreName, 'readwrite', (store) =>
+		store.put({ id: 'active', workout, savedAt: Date.now() })
+	);
+}
+
+export async function getActiveWorkoutSnapshot<T>(): Promise<T | null> {
+	const snapshot = await transact<{ id: string; workout: T; savedAt: number } | undefined>(
+		activeWorkoutStoreName,
+		'readonly',
+		(store) => store.get('active')
+	);
+	return snapshot?.workout ?? null;
+}
+
+export async function clearActiveWorkoutSnapshot() {
+	await transact(activeWorkoutStoreName, 'readwrite', (store) => store.delete('active'));
 }
