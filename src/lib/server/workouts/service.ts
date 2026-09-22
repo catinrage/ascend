@@ -418,6 +418,22 @@ export async function startWorkout() {
 export async function getActiveWorkoutDetail() {
 	const session = await getActiveWorkout();
 	if (!session) return null;
+	const [plan, day] = await Promise.all([
+		session.trainingPlanId
+			? db
+					.select({ name: trainingPlans.name })
+					.from(trainingPlans)
+					.where(eq(trainingPlans.id, session.trainingPlanId))
+					.limit(1)
+			: Promise.resolve([]),
+		session.trainingPlanDayId
+			? db
+					.select({ name: trainingPlanDays.name, title: trainingPlanDays.title })
+					.from(trainingPlanDays)
+					.where(eq(trainingPlanDays.id, session.trainingPlanDayId))
+					.limit(1)
+			: Promise.resolve([])
+	]);
 	const rows = await db
 		.select({
 			id: workoutSessionExercises.id,
@@ -443,6 +459,8 @@ export async function getActiveWorkoutDetail() {
 		.orderBy(asc(exercises.name));
 	return {
 		...session,
+		planName: plan[0]?.name ?? null,
+		dayName: day[0]?.title ?? day[0]?.name ?? null,
 		substitutionOptions,
 		exercises: await Promise.all(
 			rows.map(async (exercise) => {

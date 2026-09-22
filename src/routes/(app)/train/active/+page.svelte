@@ -2,7 +2,9 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
@@ -68,6 +70,7 @@
 	let syncing = $state(false);
 	let syncMessage = $state('');
 	let undoing = $state(false);
+	let readinessOpen = $state(false);
 	let finishReviewOpen = $state(false);
 	let finishEnergy = $state('');
 	let finishDifficulty = $state('');
@@ -327,9 +330,11 @@
 							>{currentPendingSets.length} queued</Badge
 						>{/if}
 				</div>
-				<h1 class="text-3xl font-semibold tracking-tight">Train</h1>
+				<h1 class="text-3xl font-semibold tracking-tight">{workout.dayName ?? 'Workout'}</h1>
 				<p class="text-muted-foreground text-sm tabular-nums">
-					Started {new Date(workout.startedAt).toLocaleTimeString([], {
+					{workout.planName ? `${workout.planName} · ` : ''}Started {new Date(
+						workout.startedAt
+					).toLocaleTimeString([], {
 						hour: 'numeric',
 						minute: '2-digit'
 					})} · {formatClock(sessionElapsed)} elapsed
@@ -349,16 +354,42 @@
 						</Button>
 					</div>
 				{/if}
-				<WorkoutReadinessCard
-					values={{
-						energyBefore: workout.energyBefore,
-						sleepHours: workout.sleepHours,
-						soreness: workout.soreness,
-						motivation: workout.motivation,
-						notes: workout.notes
-					}}
-					onSave={saveSessionDetails}
-				/>
+				<Button
+					class="bg-card h-auto w-full justify-between rounded-xl border px-4 py-3 text-left"
+					variant="ghost"
+					aria-expanded={readinessOpen}
+					onclick={() => (readinessOpen = !readinessOpen)}
+				>
+					<span class="flex items-center gap-3">
+						<span
+							class="bg-secondary text-secondary-foreground flex size-9 items-center justify-center rounded-lg"
+							><ActivityIcon /></span
+						>
+						<span class="flex flex-col gap-0.5">
+							<span>Session check-in</span>
+							<span class="text-muted-foreground text-xs font-normal">
+								{workout.energyBefore
+									? `Energy ${workout.energyBefore}/5`
+									: 'Energy, sleep, and focus'}
+							</span>
+						</span>
+					</span>
+					<ChevronDownIcon
+						class={readinessOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
+					/>
+				</Button>
+				{#if readinessOpen}
+					<WorkoutReadinessCard
+						values={{
+							energyBefore: workout.energyBefore,
+							sleepHours: workout.sleepHours,
+							soreness: workout.soreness,
+							motivation: workout.motivation,
+							notes: workout.notes
+						}}
+						onSave={saveSessionDetails}
+					/>
+				{/if}
 				{#if restTimer && restRemaining > 0}
 					<Card.Root size="sm">
 						<Card.Content class="flex items-center justify-between gap-3 py-4">
@@ -394,11 +425,14 @@
 							>{workout.exercises.length} movements</Card.Description
 						></Card.Header
 					>
-					<Card.Content
-						><p class="text-muted-foreground text-sm">
-							Log each working set as you complete it.
-						</p></Card.Content
-					>
+					<Card.Content>
+						<p class="text-muted-foreground text-sm">Log each set as you complete it.</p>
+						{#if workout.exercises.length === 0}
+							<Button href="/train/plans" variant="outline" size="sm" class="mt-3"
+								>Add exercises to the plan</Button
+							>
+						{/if}
+					</Card.Content>
 					<Card.Footer
 						><Button class="w-full" disabled={busy} onclick={() => (finishReviewOpen = true)}
 							><CheckIcon data-icon="inline-start" />Finish workout</Button
