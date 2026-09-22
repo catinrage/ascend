@@ -8,14 +8,27 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
+	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
-	import { createPlan, getPlans } from '$lib/features/training/training.remote';
+	import { getExercises } from '$lib/features/library/library.remote';
+	import {
+		addExerciseToPlan,
+		createPlan,
+		getActivePlanBuilderData,
+		getPlans
+	} from '$lib/features/training/training.remote';
 
 	const plans = $derived(await getPlans());
+	const builder = $derived(await getActivePlanBuilderData());
+	const exercises = $derived(await getExercises());
 	let name = $state('');
 	let dayName = $state('Day 1');
 	let saving = $state(false);
 	let message = $state('');
+	let selectedExerciseId = $state('');
+	let setCount = $state('3');
+	let exerciseSaving = $state(false);
+	let exerciseMessage = $state('');
 
 	async function save() {
 		message = '';
@@ -33,6 +46,31 @@
 			message = error instanceof Error ? error.message : 'Could not create plan.';
 		} finally {
 			saving = false;
+		}
+	}
+
+	async function addExercise() {
+		exerciseMessage = '';
+		const firstDay = builder?.days[0];
+		const count = Number(setCount);
+		if (!firstDay || !selectedExerciseId || !Number.isInteger(count) || count < 1) {
+			exerciseMessage = 'Choose an exercise and a valid set count.';
+			return;
+		}
+		exerciseSaving = true;
+		try {
+			await addExerciseToPlan({
+				planDayId: firstDay.id,
+				exerciseId: selectedExerciseId,
+				setCount: count,
+				restSeconds: 90
+			});
+			selectedExerciseId = '';
+			await invalidateAll();
+		} catch (error) {
+			exerciseMessage = error instanceof Error ? error.message : 'Could not add exercise.';
+		} finally {
+			exerciseSaving = false;
 		}
 	}
 </script>
@@ -75,6 +113,71 @@
 				{#if message}<p class="text-muted-foreground mt-3 text-sm">{message}</p>{/if}
 			</Card.Content>
 		</Card.Root>
+
+		{#if builder}
+			<Card.Root>
+				<Card.Header>
+					<div class="flex items-center justify-between gap-3">
+						<Card.Title>{builder.days[0]?.name ?? builder.plan.name}</Card.Title>
+						<Badge>Active plan</Badge>
+					</div>
+					<Card.Description
+						>Add the movements and working-set count for this workout.</Card.Description
+					>
+				</Card.Header>
+				<Card.Content>
+					<Field.FieldGroup>
+						<Field.Field>
+							<Field.FieldLabel for="plan-exercise">Exercise</Field.FieldLabel>
+							<NativeSelect.Root id="plan-exercise" bind:value={selectedExerciseId} class="w-full">
+								<NativeSelect.Option value="">Choose an exercise</NativeSelect.Option>
+								{#each exercises as exercise}<NativeSelect.Option value={exercise.id}
+										>{exercise.name}</NativeSelect.Option
+									>{/each}
+							</NativeSelect.Root>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="plan-set-count">Working sets</Field.FieldLabel>
+							<Input
+								id="plan-set-count"
+								bind:value={setCount}
+								inputmode="numeric"
+								min="1"
+								max="12"
+								type="number"
+							/>
+						</Field.Field>
+						<Field.Field
+							><Button
+								class="w-full"
+								disabled={exerciseSaving || exercises.length === 0}
+								onclick={addExercise}
+								>{#if exerciseSaving}<Spinner data-icon="inline-start" />{/if}{exerciseSaving
+									? 'Adding…'
+									: 'Add to workout'}</Button
+							></Field.Field
+						>
+					</Field.FieldGroup>
+					{#if exercises.length === 0}<p class="text-muted-foreground mt-3 text-sm">
+							Create exercises first in More → Exercises.
+						</p>{/if}
+					{#if exerciseMessage}<p class="text-destructive mt-3 text-sm">{exerciseMessage}</p>{/if}
+				</Card.Content>
+				<Card.Footer class="flex-col items-stretch gap-2">
+					{#each builder.days as day}
+						{#each day.exercises as exercise}<div
+								class="flex items-center justify-between gap-4 text-sm"
+							>
+								<span class="font-medium">{exercise.name}</span><span class="text-muted-foreground"
+									>{exercise.setCount} sets · {exercise.restSeconds ?? 90}s rest</span
+								>
+							</div>{:else}<p class="text-muted-foreground text-sm">
+								No movements added yet.
+							</p>{/each}
+					{/each}
+				</Card.Footer>
+			</Card.Root>
+		{/if}
 
 		{#if plans.length}
 			<Card.Root>
