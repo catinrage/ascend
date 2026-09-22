@@ -27,6 +27,11 @@ export const logWorkoutSetSchema = z.object({
 	notes: z.string().trim().max(500).nullable().default(null)
 });
 
+export const setWorkoutExerciseSkippedSchema = z.object({
+	sessionExerciseId: z.uuid(),
+	skipped: z.boolean()
+});
+
 export const savePlanScheduleSchema = z
 	.object({
 		scheduleMode: scheduleModeSchema,

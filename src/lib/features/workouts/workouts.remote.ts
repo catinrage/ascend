@@ -9,9 +9,10 @@ import {
 	getWorkoutSessionDetail,
 	getToday,
 	logWorkoutSet,
+	setWorkoutExerciseSkipped,
 	startWorkout
 } from '$lib/server/workouts/service';
-import { logWorkoutSetSchema } from '$lib/schemas/training';
+import { logWorkoutSetSchema, setWorkoutExerciseSkippedSchema } from '$lib/schemas/training';
 import { uuidSchema } from '$lib/schemas/common';
 
 export const getTodayData = query(async () => {
@@ -35,3 +36,6 @@ export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDeta
 export const startActiveWorkout = command(z.object({}), async () => startWorkout());
 export const finishWorkout = command(z.object({}), async () => finishActiveWorkout());
 export const logSet = command(logWorkoutSetSchema, async (input) => logWorkoutSet(input));
+export const toggleExerciseSkipped = command(setWorkoutExerciseSkippedSchema, async (input) =>
+	setWorkoutExerciseSkipped(input)
+);

@@ -16,7 +16,7 @@ import {
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
-import type { logWorkoutSetSchema } from '$lib/schemas/training';
+import type { logWorkoutSetSchema, setWorkoutExerciseSkippedSchema } from '$lib/schemas/training';
 
 export async function getActivePlan() {
 	const rows = await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active'));
@@ -361,6 +361,35 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 	};
 	await db.insert(workoutSets).values(set);
 	return set;
+}
+
+export async function setWorkoutExerciseSkipped(
+	input: typeof setWorkoutExerciseSkippedSchema._output
+) {
+	const session = await getActiveWorkout();
+	if (!session) throw new Error('Start a workout before changing exercises.');
+	const exercise = (
+		await db
+			.select({ id: workoutSessionExercises.id })
+			.from(workoutSessionExercises)
+			.where(
+				and(
+					eq(workoutSessionExercises.id, input.sessionExerciseId),
+					eq(workoutSessionExercises.sessionId, session.id)
+				)
+			)
+			.limit(1)
+	)[0];
+	if (!exercise) throw new Error('Exercise not found in this workout.');
+	await db
+		.update(workoutSessionExercises)
+		.set({
+			isSkipped: input.skipped ? 1 : 0,
+			skipReason: input.skipped ? 'Skipped during workout' : null,
+			endedAt: input.skipped ? Date.now() : null
+		})
+		.where(eq(workoutSessionExercises.id, exercise.id));
+	return { id: exercise.id, skipped: input.skipped };
 }
 
 export async function finishActiveWorkout() {

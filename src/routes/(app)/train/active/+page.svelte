@@ -22,7 +22,8 @@
 		finishWorkout,
 		getActiveWorkoutDetailData,
 		logSet,
-		startActiveWorkout
+		startActiveWorkout,
+		toggleExerciseSkipped
 	} from '$lib/features/workouts/workouts.remote';
 
 	const workout = $derived(await getActiveWorkoutDetailData());
@@ -32,6 +33,7 @@
 	let restTimer = $state<TimerState | null>(null);
 	let now = $state(Date.now());
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
+	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
 
 	onMount(() => {
 		const stored = localStorage.getItem(restTimerStorageKey);
@@ -98,6 +100,11 @@
 		restTimer = next;
 		localStorage.setItem(restTimerStorageKey, JSON.stringify(next));
 	}
+
+	async function toggleSkip(sessionExerciseId: string, skipped: boolean) {
+		await toggleExerciseSkipped({ sessionExerciseId, skipped });
+		await invalidateAll();
+	}
 </script>
 
 <svelte:boundary>
@@ -106,11 +113,11 @@
 			<header class="flex flex-col gap-1">
 				<Badge>ACTIVE SESSION</Badge>
 				<h1 class="text-3xl font-semibold tracking-tight">Train</h1>
-				<p class="text-muted-foreground text-sm">
+				<p class="text-muted-foreground text-sm tabular-nums">
 					Started {new Date(workout.startedAt).toLocaleTimeString([], {
 						hour: 'numeric',
 						minute: '2-digit'
-					})}
+					})} · {formatClock(sessionElapsed)} elapsed
 				</p>
 			</header>
 			<div class="flex flex-col gap-3">
@@ -160,6 +167,7 @@
 						{exercise}
 						onLog={saveSet}
 						onRest={startRest}
+						onToggleSkip={toggleSkip}
 					/>{:else}<p class="text-muted-foreground text-sm">
 						This plan day has no exercises yet. Add them from the plan editor next.
 					</p>{/each}
