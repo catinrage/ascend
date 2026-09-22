@@ -1,135 +1,197 @@
 <script lang="ts">
+	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
+	import Clock3Icon from '@lucide/svelte/icons/clock-3';
+	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import ScaleIcon from '@lucide/svelte/icons/scale';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
+	import * as Empty from '$lib/components/ui/empty';
+	import { Separator } from '$lib/components/ui/separator';
 	import { getTodayData } from '$lib/features/workouts/workouts.remote';
+	import { fly } from 'svelte/transition';
 
 	const today = $derived(await getTodayData());
 
 	const greeting = $derived.by(() => {
-		const h = new Date().getHours();
-		if (h < 12) return 'Good morning';
-		if (h < 18) return 'Good afternoon';
+		const hour = new Date().getHours();
+		if (hour < 12) return 'Good morning';
+		if (hour < 18) return 'Good afternoon';
 		return 'Good evening';
 	});
 
 	const dateLabel = $derived(
 		new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
+
+	const lastSessionLabel = $derived.by(() => {
+		if (!today.lastSession?.endedAt) return null;
+		const days = Math.max(0, Math.round((Date.now() - today.lastSession.endedAt) / 86400000));
+		return days === 0
+			? 'trained today'
+			: days === 1
+				? 'trained yesterday'
+				: `trained ${days} days ago`;
+	});
 </script>
 
 <svelte:boundary>
-	<div class="flex flex-col gap-4 p-4">
-		<header class="flex flex-col gap-1">
-			<h1 class="text-xl font-semibold">{greeting}</h1>
-			<p class="text-muted-foreground text-sm">{dateLabel}</p>
+	<main class="relative isolate flex flex-col gap-5 overflow-hidden px-4 pt-6 pb-6">
+		<div
+			class="bg-primary/15 pointer-events-none absolute -top-20 -right-24 -z-10 size-64 rounded-full blur-3xl"
+		></div>
+
+		<header in:fly={{ y: 12, duration: 280 }} class="flex items-end justify-between gap-4">
+			<div class="flex flex-col gap-1">
+				<Badge variant="outline">TODAY</Badge>
+				<h1 class="text-3xl font-semibold tracking-tight">{greeting}</h1>
+				<p class="text-muted-foreground text-sm">{dateLabel}</p>
+			</div>
+			<img src="/brand/ascend-icon.png" alt="Ascend" class="size-11 rounded-2xl shadow-sm" />
 		</header>
 
-		{#if today.activeWorkout}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title>Workout in progress</Card.Title>
-				</Card.Header>
-				<Card.Content class="flex flex-col gap-4">
-					<p class="text-muted-foreground text-sm">
-						Started {new Date(today.activeWorkout.startedAt).toLocaleTimeString()}
-					</p>
-					<Button href="/train/active" class="w-full">Resume Workout</Button>
-				</Card.Content>
-			</Card.Root>
-		{:else if today.plan && today.nextDay}
-			<Card.Root>
-				<Card.Header>
-					<Card.Description class="font-semibold tracking-widest uppercase">
-						{today.plan.name}
-					</Card.Description>
-					<Card.Title class="text-2xl">{today.nextDay.title ?? today.nextDay.name}</Card.Title>
-					<Card.Description>{today.nextDay.exerciseCount} exercises</Card.Description>
-				</Card.Header>
-				<Card.Content class="flex flex-col gap-4">
-					{#if today.lastSession?.endedAt}
-						<p class="text-muted-foreground text-xs">
-							Last trained {Math.max(
-								0,
-								Math.round((Date.now() - today.lastSession.endedAt) / 86400000)
-							)} days ago
-						</p>
-					{/if}
-					<Button href="/train/active" class="w-full">Start Workout</Button>
-				</Card.Content>
-			</Card.Root>
-		{:else}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title>No active plan</Card.Title>
-				</Card.Header>
-				<Card.Content class="flex flex-col gap-4">
-					<p class="text-muted-foreground text-sm">
-						Create your coach's plan under Train → Plans to see today's workout here.
-					</p>
-					<Button href="/train" class="w-full">Open Train</Button>
-				</Card.Content>
-			</Card.Root>
-		{/if}
+		<div in:fly={{ y: 16, duration: 340, delay: 70 }}>
+			{#if today.activeWorkout}
+				<Card.Root>
+					<Card.Header>
+						<div class="flex items-center justify-between gap-3">
+							<Card.Title>Workout in progress</Card.Title>
+							<Badge>Active</Badge>
+						</div>
+						<Card.Description>
+							Started {new Date(today.activeWorkout.startedAt).toLocaleTimeString([], {
+								hour: 'numeric',
+								minute: '2-digit'
+							})}
+						</Card.Description>
+					</Card.Header>
+					<Card.Footer>
+						<Button href="/train/active" class="w-full">
+							<DumbbellIcon data-icon="inline-start" />
+							Resume workout
+							<ArrowRightIcon data-icon="inline-end" />
+						</Button>
+					</Card.Footer>
+				</Card.Root>
+			{:else if today.plan && today.nextDay}
+				<Card.Root>
+					<Card.Header>
+						<div class="flex items-center justify-between gap-3">
+							<Card.Description class="font-medium uppercase">{today.plan.name}</Card.Description>
+							<Badge variant="secondary">Up next</Badge>
+						</div>
+						<Card.Title class="text-2xl tracking-tight"
+							>{today.nextDay.title ?? today.nextDay.name}</Card.Title
+						>
+						<Card.Description>{today.nextDay.exerciseCount} exercises</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						{#if lastSessionLabel}
+							<div class="text-muted-foreground flex items-center gap-2 text-sm">
+								<Clock3Icon />
+								<span>You {lastSessionLabel}</span>
+							</div>
+						{/if}
+					</Card.Content>
+					<Card.Footer>
+						<Button href="/train/active" class="w-full">
+							Start workout
+							<ArrowRightIcon data-icon="inline-end" />
+						</Button>
+					</Card.Footer>
+				</Card.Root>
+			{:else}
+				<Empty.Root class="border-border bg-card border">
+					<Empty.Header>
+						<Empty.Media variant="icon"><CalendarPlusIcon /></Empty.Media>
+						<Empty.Title>Your next workout starts with a plan</Empty.Title>
+						<Empty.Description
+							>Create a plan from your coach's program, then Ascend will keep your next session
+							ready.</Empty.Description
+						>
+					</Empty.Header>
+					<Empty.Content>
+						<Button href="/train/plans">
+							Create a plan
+							<ArrowRightIcon data-icon="inline-end" />
+						</Button>
+					</Empty.Content>
+				</Empty.Root>
+			{/if}
+		</div>
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Body weight</Card.Title>
-			</Card.Header>
-			<Card.Content class="flex flex-col gap-1">
-				{#if today.body.latest}
-					<p class="text-3xl font-bold tabular-nums">
-						{(today.body.latest.weightG / 1000).toFixed(1)} kg
-					</p>
+		<div in:fly={{ y: 16, duration: 340, delay: 120 }} class="grid grid-cols-2 gap-3">
+			<Card.Root size="sm">
+				<Card.Header>
+					<Card.Description>Body weight</Card.Description>
+					<Card.Title class="text-2xl tabular-nums">
+						{#if today.body.latest}{(today.body.latest.weightG / 1000).toFixed(1)} kg{:else}—{/if}
+					</Card.Title>
+				</Card.Header>
+				<Card.Content>
 					{#if today.body.avg7}
-						<p class="text-muted-foreground text-sm">
+						<p class="text-muted-foreground text-xs">
 							7-day avg {(today.body.avg7 / 1000).toFixed(1)} kg
 						</p>
+					{:else}
+						<Button href="/body" variant="ghost" size="sm">Log weight</Button>
 					{/if}
-					{#if today.body.goal}
-						<p class="text-muted-foreground text-sm">
-							Goal {(today.body.goal.targetValue / 1000).toFixed(1)}
-							{today.body.goal.unit}
-						</p>
-					{/if}
-				{:else}
-					<p class="text-muted-foreground text-sm">No weigh-ins yet.</p>
-					<Button href="/body" variant="secondary" class="mt-3 w-full">Log weight</Button>
-				{/if}
-			</Card.Content>
-		</Card.Root>
-
-		{#if today.lastSession}
-			<Card.Root>
-				<Card.Header><Card.Title>Last session</Card.Title></Card.Header>
-				<Card.Content>
-					<p class="text-muted-foreground text-sm">
-						{new Date(today.lastSession.endedAt ?? Date.now()).toLocaleDateString()}
-					</p>
 				</Card.Content>
 			</Card.Root>
-		{/if}
 
-		<Card.Root>
-			<Card.Header><Card.Title>Today's nutrition</Card.Title></Card.Header>
-			<Card.Content class="flex flex-col gap-1">
-				<p class="text-sm tabular-nums">
-					{today.nutrition.totals.calories} kcal
-					{#if today.nutrition.target?.calories}
-						<span class="text-muted-foreground">/ {today.nutrition.target.calories}</span>
-					{/if}
-				</p>
-				<p class="text-muted-foreground text-sm tabular-nums">
-					{(today.nutrition.totals.proteinX10 / 10).toFixed(0)} g protein
-				</p>
-			</Card.Content>
-		</Card.Root>
-	</div>
+			<Card.Root size="sm">
+				<Card.Header>
+					<Card.Description>Protein</Card.Description>
+					<Card.Title class="text-2xl tabular-nums"
+						>{(today.nutrition.totals.proteinX10 / 10).toFixed(0)} g</Card.Title
+					>
+				</Card.Header>
+				<Card.Content
+					><p class="text-muted-foreground text-xs">
+						{today.nutrition.totals.calories} kcal today
+					</p></Card.Content
+				>
+			</Card.Root>
+		</div>
+
+		<div in:fly={{ y: 16, duration: 340, delay: 170 }}>
+			<Card.Root size="sm">
+				<Card.Header><Card.Title class="text-base">At a glance</Card.Title></Card.Header>
+				<Card.Content class="flex flex-col gap-3">
+					<div class="flex items-center gap-3 text-sm">
+						<div
+							class="bg-secondary text-secondary-foreground flex size-9 items-center justify-center rounded-xl"
+						>
+							<ScaleIcon />
+						</div>
+						<div class="flex flex-col gap-0.5">
+							<span class="font-medium"
+								>{today.body.goal ? today.body.goal.name : 'No body goal set'}</span
+							>
+							<span class="text-muted-foreground text-xs">
+								{today.body.goal
+									? `Target ${(today.body.goal.targetValue / 1000).toFixed(1)} ${today.body.goal.unit}`
+									: 'Set one from Goals when you are ready.'}
+							</span>
+						</div>
+					</div>
+					<Separator />
+					<Button href="/body" variant="ghost" class="justify-between"
+						>Open body metrics <ArrowRightIcon data-icon="inline-end" /></Button
+					>
+				</Card.Content>
+			</Card.Root>
+		</div>
+	</main>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground p-4 text-sm">Loading today…</div>
+		<div class="text-muted-foreground flex min-h-dvh items-center justify-center p-4 text-sm">
+			Loading your day…
+		</div>
 	{/snippet}
 
 	{#snippet failed(error)}
-		<div class="text-destructive p-4 text-sm">Failed to load: {String(error)}</div>
+		<div class="text-destructive p-4 text-sm">Could not load today: {String(error)}</div>
 	{/snippet}
 </svelte:boundary>
