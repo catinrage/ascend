@@ -1,10 +1,30 @@
-import { drizzle } from 'drizzle-orm/better-sqlite3';
+import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import Database from 'better-sqlite3';
-import * as schema from './schema';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { env } from '$env/dynamic/private';
+import * as schema from './schema';
 
-if (!env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+function resolveDbPath(): string {
+	return env.DATABASE_URL ?? process.env.DATABASE_URL ?? 'data/ascend.db';
+}
 
-const client = new Database(env.DATABASE_URL);
+function createClient(dbPath: string): Database.Database {
+	const dir = dirname(dbPath);
+	if (dir !== '.' && dir !== '' && !existsSync(dir)) {
+		mkdirSync(dir, { recursive: true });
+	}
+	const client = new Database(dbPath);
+	client.pragma('journal_mode = WAL');
+	client.pragma('foreign_keys = ON');
+	client.pragma('busy_timeout = 5000');
+	client.pragma('synchronous = NORMAL');
+	return client;
+}
 
-export const db = drizzle(client, { schema });
+const dbPath = resolveDbPath();
+const client = createClient(dbPath);
+
+export const db: BetterSQLite3Database<typeof schema> = drizzle(client, { schema });
+export { client as sqlite };
+export type Db = typeof db;
