@@ -1,5 +1,6 @@
-import { query } from '$app/server';
-import { getAppSettings } from '$lib/server/settings/service';
+import { command, query } from '$app/server';
+import { updateWorkoutSettingsSchema } from '$lib/schemas/settings';
+import { getAppSettings, updateWorkoutSettings } from '$lib/server/settings/service';
 
 export const getSettings = query(async () => {
 	const settings = await getAppSettings();
@@ -19,3 +20,7 @@ export const getSettings = query(async () => {
 		updatedAt: settings.updatedAt
 	};
 });
+
+export const saveWorkoutSettings = command(updateWorkoutSettingsSchema, async (input) =>
+	updateWorkoutSettings(input)
+);

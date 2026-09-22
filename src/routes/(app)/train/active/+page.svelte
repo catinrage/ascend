@@ -13,6 +13,7 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
+	import { getSettings } from '$lib/features/settings/settings.remote';
 	import {
 		listQueuedWorkoutSets,
 		queueWorkoutSet,
@@ -39,6 +40,7 @@
 	} from '$lib/features/workouts/workouts.remote';
 
 	const workout = $derived(await getActiveWorkoutDetailData());
+	const settings = $derived(await getSettings());
 	const restTimerStorageKey = 'ascend:rest-timer';
 	let busy = $state(false);
 	let message = $state('');
@@ -185,6 +187,7 @@
 	}
 
 	function startRest(seconds: number) {
+		if (settings.autoStartRestTimer !== 1) return;
 		now = Date.now();
 		saveRestTimer(startTimer(seconds * 1000, now));
 	}
