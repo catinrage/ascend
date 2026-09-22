@@ -8,4 +8,23 @@ export const logBodyWeightSchema = z.object({
 	notes: z.string().max(500).optional()
 });
 
+export const logBodyMeasurementSchema = z
+	.object({
+		type: z.enum(['waist', 'chest', 'hips', 'neck', 'arm', 'thigh', 'calf', 'custom']),
+		customName: z.string().trim().min(1).max(80).nullable().default(null),
+		valueMm: z.number().int().min(10).max(3000),
+		measuredAt: timestampMsSchema.optional(),
+		notes: z.string().trim().max(500).nullable().default(null)
+	})
+	.superRefine((input, context) => {
+		if (input.type === 'custom' && !input.customName) {
+			context.addIssue({
+				code: 'custom',
+				path: ['customName'],
+				message: 'Name the custom measurement.'
+			});
+		}
+	});
+
 export type LogBodyWeightInput = z.infer<typeof logBodyWeightSchema>;
+export type LogBodyMeasurementInput = z.infer<typeof logBodyMeasurementSchema>;
