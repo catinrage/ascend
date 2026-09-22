@@ -1,7 +1,21 @@
 import { desc, eq, isNull } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { bodyMeasurements, bodyPhases, bodyWeightEntries } from '$lib/server/db/schema';
-import type { LogBodyMeasurementInput, StartBodyPhaseInput } from '$lib/schemas/body';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
+import { databasePath, db } from '$lib/server/db';
+import {
+	bodyMeasurements,
+	bodyPhases,
+	bodyWeightEntries,
+	progressPhotos
+} from '$lib/server/db/schema';
+import type {
+	LogBodyMeasurementInput,
+	SaveProgressPhotoInput,
+	StartBodyPhaseInput
+} from '$lib/schemas/body';
+import { decodeProgressPhoto } from './photo-file';
+
+const photoDirectory = join(dirname(databasePath), 'progress-photos');
 
 export async function logBodyWeight(input: {
 	weightG: number;
@@ -78,4 +92,62 @@ export async function endBodyPhase(id: string) {
 	if (!phase) throw new Error('Body phase not found.');
 	await db.update(bodyPhases).set({ endsAt: Date.now() }).where(eq(bodyPhases.id, id));
 	return { id };
+}
+
+export async function listProgressPhotos(limit = 60) {
+	return db.select().from(progressPhotos).orderBy(desc(progressPhotos.capturedAt)).limit(limit);
+}
+
+export async function saveProgressPhoto(input: SaveProgressPhotoInput) {
+	const decoded = decodeProgressPhoto(input.dataUrl);
+	const id = crypto.randomUUID();
+	const filename = `${id}.${decoded.extension}`;
+	const row = {
+		id,
+		capturedAt: input.capturedAt ?? Date.now(),
+		type: input.type,
+		filePath: filename,
+		bodyWeightG: input.bodyWeightG,
+		notes: input.notes
+	};
+
+	await mkdir(photoDirectory, { recursive: true });
+	await writeFile(join(photoDirectory, filename), decoded.buffer, { flag: 'wx' });
+	try {
+		await db.insert(progressPhotos).values(row);
+	} catch (error) {
+		await rm(join(photoDirectory, filename), { force: true });
+		throw error;
+	}
+	return row;
+}
+
+export async function deleteProgressPhoto(id: string) {
+	const row = (await db.select().from(progressPhotos).where(eq(progressPhotos.id, id)).limit(1))[0];
+	if (!row) throw new Error('Progress photo not found.');
+
+	await db.delete(progressPhotos).where(eq(progressPhotos.id, id));
+	await rm(photoFilePath(row.filePath), { force: true });
+	return { id };
+}
+
+export async function getProgressPhotoFile(id: string) {
+	const row = (await db.select().from(progressPhotos).where(eq(progressPhotos.id, id)).limit(1))[0];
+	if (!row) return null;
+
+	return {
+		buffer: await readFile(photoFilePath(row.filePath)),
+		contentType: contentTypeForFilename(row.filePath)
+	};
+}
+
+function photoFilePath(filePath: string) {
+	if (basename(filePath) !== filePath) throw new Error('Invalid progress photo path.');
+	return join(photoDirectory, filePath);
+}
+
+function contentTypeForFilename(filename: string) {
+	if (filename.endsWith('.png')) return 'image/png';
+	if (filename.endsWith('.webp')) return 'image/webp';
+	return 'image/jpeg';
 }

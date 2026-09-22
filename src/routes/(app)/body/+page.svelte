@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
+	import CameraIcon from '@lucide/svelte/icons/camera';
 	import FlagIcon from '@lucide/svelte/icons/flag';
 	import RulerIcon from '@lucide/svelte/icons/ruler';
+	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import { LineChart } from 'layerchart';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -13,13 +15,16 @@
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
+		addProgressPhoto,
 		finishPhase,
 		getBodyPhasesData,
 		getBodyOverviewData,
 		getMeasurementHistoryData,
+		getProgressPhotosData,
 		getWeightHistoryData,
 		logMeasurement,
 		logWeight,
+		removeProgressPhoto,
 		startPhase
 	} from '$lib/features/body/body.remote';
 
@@ -27,6 +32,7 @@
 	const history = $derived(await getWeightHistoryData());
 	const measurements = $derived(await getMeasurementHistoryData());
 	const phases = $derived(await getBodyPhasesData());
+	const photos = $derived(await getProgressPhotosData());
 	const activePhase = $derived(phases.find((phase) => phase.endsAt === null) ?? null);
 	const chartConfig = {
 		weightKg: { label: 'Weight (kg)', color: 'var(--chart-1)' }
@@ -59,6 +65,13 @@
 	let phaseNotes = $state('');
 	let phaseSaving = $state(false);
 	let phaseMessage = $state('');
+	let photoType = $state<'front' | 'side' | 'back' | 'other'>('front');
+	let photoDataUrl = $state('');
+	let photoWeightKg = $state('');
+	let photoNotes = $state('');
+	let photoSaving = $state(false);
+	let photoMessage = $state('');
+	let photoInput = $state<HTMLInputElement>();
 
 	async function save() {
 		message = '';
@@ -146,6 +159,75 @@
 			phaseSaving = false;
 		}
 	}
+
+	async function selectPhoto(event: Event) {
+		photoMessage = '';
+		const file = (event.currentTarget as HTMLInputElement).files?.[0];
+		if (!file) {
+			photoDataUrl = '';
+			return;
+		}
+		if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+			photoMessage = 'Choose a JPEG, PNG, or WebP photo.';
+			photoDataUrl = '';
+			return;
+		}
+		if (file.size > 8 * 1024 * 1024) {
+			photoMessage = 'Progress photos must be smaller than 8 MB.';
+			photoDataUrl = '';
+			return;
+		}
+		photoDataUrl = await fileAsDataUrl(file);
+	}
+
+	async function savePhoto() {
+		if (!photoDataUrl) return;
+		const weight = photoWeightKg === '' ? null : Number(photoWeightKg.replace(',', '.'));
+		if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > 500)) {
+			photoMessage = 'Enter a valid body weight or leave it blank.';
+			return;
+		}
+		photoSaving = true;
+		photoMessage = '';
+		try {
+			await addProgressPhoto({
+				type: photoType,
+				dataUrl: photoDataUrl,
+				bodyWeightG: weight === null ? null : Math.round(weight * 1000),
+				notes: photoNotes.trim() || null
+			});
+			photoDataUrl = '';
+			photoWeightKg = '';
+			photoNotes = '';
+			if (photoInput) photoInput.value = '';
+			photoMessage = 'Progress photo saved.';
+			await invalidateAll();
+		} catch (error) {
+			photoMessage = error instanceof Error ? error.message : 'Could not save the photo.';
+		} finally {
+			photoSaving = false;
+		}
+	}
+
+	async function deletePhoto(id: string) {
+		if (!window.confirm('Delete this progress photo? This cannot be undone.')) return;
+		try {
+			await removeProgressPhoto(id);
+			photoMessage = 'Progress photo deleted.';
+			await invalidateAll();
+		} catch (error) {
+			photoMessage = error instanceof Error ? error.message : 'Could not delete the photo.';
+		}
+	}
+
+	function fileAsDataUrl(file: File) {
+		return new Promise<string>((resolve, reject) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result));
+			reader.onerror = () => reject(new Error('Could not read the selected photo.'));
+			reader.readAsDataURL(file);
+		});
+	}
 </script>
 
 <svelte:boundary>
@@ -223,6 +305,112 @@
 				</Card.Content>
 			</Card.Root>
 		{/if}
+
+		<Card.Root class="overflow-hidden">
+			<Card.Header>
+				<div class="flex items-center gap-2">
+					<CameraIcon /><Card.Title>Progress photos</Card.Title>
+				</div>
+				<Card.Description
+					>Use the same light, distance, and pose for honest comparisons.</Card.Description
+				>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-4">
+				{#if photos.length > 0}
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+						{#each photos.slice(0, 12) as photo}
+							<figure class="group bg-muted relative overflow-hidden rounded-xl border">
+								<img
+									class="aspect-[3/4] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+									src={`/progress-photos/${photo.id}`}
+									alt={`${photo.type} progress view from ${new Date(photo.capturedAt).toLocaleDateString()}`}
+									loading="lazy"
+								/>
+								<figcaption
+									class="from-background/95 absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t to-transparent p-2 pt-8"
+								>
+									<div class="min-w-0">
+										<p class="truncate text-xs font-semibold capitalize">{photo.type}</p>
+										<p class="text-muted-foreground text-[0.65rem]">
+											{new Date(photo.capturedAt).toLocaleDateString()}{photo.bodyWeightG
+												? ` · ${(photo.bodyWeightG / 1000).toFixed(1)} kg`
+												: ''}
+										</p>
+									</div>
+									<Button
+										class="size-8 shrink-0"
+										variant="ghost"
+										size="icon"
+										aria-label="Delete progress photo"
+										onclick={() => deletePhoto(photo.id)}><TrashIcon /></Button
+									>
+								</figcaption>
+							</figure>
+						{/each}
+					</div>
+				{/if}
+
+				<Field.FieldGroup>
+					<Field.Field>
+						<Field.FieldLabel for="progress-photo">New photo</Field.FieldLabel>
+						<Input
+							bind:ref={photoInput}
+							id="progress-photo"
+							type="file"
+							accept="image/jpeg,image/png,image/webp"
+							capture="environment"
+							onchange={selectPhoto}
+						/>
+					</Field.Field>
+					{#if photoDataUrl}
+						<img
+							class="bg-muted aspect-video w-full rounded-xl border object-cover"
+							src={photoDataUrl}
+							alt="Selected progress preview"
+						/>
+					{/if}
+					<Field.FieldGroup class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.FieldLabel for="photo-type">View</Field.FieldLabel>
+							<NativeSelect.Root id="photo-type" bind:value={photoType}>
+								<NativeSelect.Option value="front">Front</NativeSelect.Option>
+								<NativeSelect.Option value="side">Side</NativeSelect.Option>
+								<NativeSelect.Option value="back">Back</NativeSelect.Option>
+								<NativeSelect.Option value="other">Other</NativeSelect.Option>
+							</NativeSelect.Root>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="photo-weight">Body weight (kg)</Field.FieldLabel>
+							<Input
+								id="photo-weight"
+								bind:value={photoWeightKg}
+								min="1"
+								max="500"
+								type="number"
+								placeholder={overview.latest
+									? (overview.latest.weightG / 1000).toFixed(1)
+									: 'Optional'}
+							/>
+						</Field.Field>
+					</Field.FieldGroup>
+					<Field.Field>
+						<Field.FieldLabel for="photo-notes">Notes</Field.FieldLabel>
+						<Input
+							id="photo-notes"
+							bind:value={photoNotes}
+							maxlength={500}
+							placeholder="Lighting, pose, or phase context…"
+						/>
+					</Field.Field>
+					<Button class="w-full" disabled={photoSaving || !photoDataUrl} onclick={savePhoto}>
+						{#if photoSaving}<Spinner data-icon="inline-start" />{:else}<CameraIcon
+								data-icon="inline-start"
+							/>{/if}Save progress photo
+					</Button>
+				</Field.FieldGroup>
+				{#if photoMessage}<p class="text-muted-foreground text-sm">{photoMessage}</p>{/if}
+			</Card.Content>
+		</Card.Root>
 
 		<Card.Root>
 			<Card.Header>

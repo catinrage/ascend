@@ -32,6 +32,15 @@ export const startBodyPhaseSchema = z.object({
 	notes: z.string().trim().max(1000).nullable()
 });
 
+export const saveProgressPhotoSchema = z.object({
+	type: z.enum(['front', 'side', 'back', 'other']),
+	dataUrl: z.string().max(12_000_000),
+	capturedAt: timestampMsSchema.optional(),
+	bodyWeightG: weightGSchema.nullable(),
+	notes: z.string().trim().max(500).nullable()
+});
+
 export type LogBodyWeightInput = z.infer<typeof logBodyWeightSchema>;
 export type LogBodyMeasurementInput = z.infer<typeof logBodyMeasurementSchema>;
 export type StartBodyPhaseInput = z.infer<typeof startBodyPhaseSchema>;
+export type SaveProgressPhotoInput = z.infer<typeof saveProgressPhotoSchema>;

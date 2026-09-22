@@ -22,8 +22,8 @@ function createClient(dbPath: string): Database.Database {
 	return client;
 }
 
-const dbPath = resolveDbPath();
-const client = createClient(dbPath);
+export const databasePath = resolveDbPath();
+const client = createClient(databasePath);
 
 export const db: BetterSQLite3Database<typeof schema> = drizzle(client, { schema });
 export { client as sqlite };
