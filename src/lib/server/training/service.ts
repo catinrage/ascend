@@ -72,6 +72,8 @@ export async function getActivePlanBuilder() {
 					id: plannedExercises.id,
 					position: plannedExercises.position,
 					restSeconds: plannedExercises.restSeconds,
+					notes: plannedExercises.notes,
+					targetRir: plannedExercises.targetRir,
 					name: exercises.name
 				})
 				.from(plannedExercises)
@@ -81,15 +83,14 @@ export async function getActivePlanBuilder() {
 			return {
 				...day,
 				exercises: await Promise.all(
-					rows.map(async (exercise) => ({
-						...exercise,
-						setCount: (
-							await db
-								.select()
-								.from(plannedSets)
-								.where(eq(plannedSets.plannedExerciseId, exercise.id))
-						).length
-					}))
+					rows.map(async (exercise) => {
+						const sets = await db
+							.select()
+							.from(plannedSets)
+							.where(eq(plannedSets.plannedExerciseId, exercise.id))
+							.orderBy(asc(plannedSets.position));
+						return { ...exercise, setCount: sets.length, sets };
+					})
 				)
 			};
 		})
@@ -113,9 +114,9 @@ export async function addPlanExercise(input: typeof addPlanExerciseSchema._outpu
 		exerciseVariantId: null,
 		position: (existing[0]?.position ?? -1) + 1,
 		restSeconds: input.restSeconds,
-		notes: null,
+		notes: input.notes,
 		supersetGroup: null,
-		targetRir: null,
+		targetRir: input.targetRir,
 		targetRpeX10: null,
 		targetTempo: null,
 		isAmrap: 0,
@@ -133,11 +134,11 @@ export async function addPlanExercise(input: typeof addPlanExerciseSchema._outpu
 				plannedExerciseId: plannedExercise.id,
 				position,
 				type: 'working',
-				minReps: null,
-				maxReps: null,
+				minReps: input.minReps,
+				maxReps: input.maxReps,
 				targetWeightG: null,
 				targetDurationSeconds: null,
-				rir: null,
+				rir: input.targetRir,
 				rpeX10: null,
 				notes: null
 			}))

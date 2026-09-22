@@ -29,6 +29,11 @@
 	let message = $state('');
 	let selectedExerciseId = $state('');
 	let setCount = $state('3');
+	let restSeconds = $state('90');
+	let minReps = $state('8');
+	let maxReps = $state('12');
+	let targetRir = $state('2');
+	let exerciseNotes = $state('');
 	let exerciseSaving = $state(false);
 	let exerciseMessage = $state('');
 	let selectedPlanDayId = $state('');
@@ -65,8 +70,24 @@
 		exerciseMessage = '';
 		const selectedDay = builder?.days.find((day) => day.id === selectedPlanDayId);
 		const count = Number(setCount);
-		if (!selectedDay || !selectedExerciseId || !Number.isInteger(count) || count < 1) {
-			exerciseMessage = 'Choose an exercise and a valid set count.';
+		const rest = Number(restSeconds);
+		const minimum = Number(minReps);
+		const maximum = Number(maxReps);
+		const rir = targetRir === '' ? null : Number(targetRir);
+		if (
+			!selectedDay ||
+			!selectedExerciseId ||
+			!Number.isInteger(count) ||
+			count < 1 ||
+			!Number.isInteger(rest) ||
+			rest < 0 ||
+			!Number.isInteger(minimum) ||
+			minimum < 1 ||
+			!Number.isInteger(maximum) ||
+			maximum < minimum ||
+			(rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10))
+		) {
+			exerciseMessage = 'Check the exercise, set target, rep range, rest, and RIR.';
 			return;
 		}
 		exerciseSaving = true;
@@ -75,9 +96,14 @@
 				planDayId: selectedDay.id,
 				exerciseId: selectedExerciseId,
 				setCount: count,
-				restSeconds: 90
+				restSeconds: rest,
+				minReps: minimum,
+				maxReps: maximum,
+				targetRir: rir,
+				notes: exerciseNotes.trim() || null
 			});
 			selectedExerciseId = '';
+			exerciseNotes = '';
 			await invalidateAll();
 		} catch (error) {
 			exerciseMessage = error instanceof Error ? error.message : 'Could not add exercise.';
@@ -185,15 +211,37 @@
 									>{/each}
 							</NativeSelect.Root>
 						</Field.Field>
+						<Field.FieldGroup class="grid grid-cols-2 gap-3">
+							<Field.Field>
+								<Field.FieldLabel for="plan-set-count">Working sets</Field.FieldLabel>
+								<Input id="plan-set-count" bind:value={setCount} min="1" max="12" type="number" />
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="plan-rest">Rest seconds</Field.FieldLabel>
+								<Input id="plan-rest" bind:value={restSeconds} min="0" max="3600" type="number" />
+							</Field.Field>
+						</Field.FieldGroup>
+						<Field.FieldGroup class="grid grid-cols-3 gap-3">
+							<Field.Field>
+								<Field.FieldLabel for="plan-min-reps">Min reps</Field.FieldLabel>
+								<Input id="plan-min-reps" bind:value={minReps} min="1" type="number" />
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="plan-max-reps">Max reps</Field.FieldLabel>
+								<Input id="plan-max-reps" bind:value={maxReps} min="1" type="number" />
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="plan-rir">Target RIR</Field.FieldLabel>
+								<Input id="plan-rir" bind:value={targetRir} min="0" max="10" type="number" />
+							</Field.Field>
+						</Field.FieldGroup>
 						<Field.Field>
-							<Field.FieldLabel for="plan-set-count">Working sets</Field.FieldLabel>
+							<Field.FieldLabel for="plan-exercise-notes">Coach cue</Field.FieldLabel>
 							<Input
-								id="plan-set-count"
-								bind:value={setCount}
-								inputmode="numeric"
-								min="1"
-								max="12"
-								type="number"
+								id="plan-exercise-notes"
+								bind:value={exerciseNotes}
+								maxlength={1000}
+								placeholder="Tempo, setup, technique…"
 							/>
 						</Field.Field>
 						<Field.Field
@@ -222,8 +270,14 @@
 							{#each day.exercises as exercise}<div
 									class="text-muted-foreground flex items-center justify-between gap-4 text-sm"
 								>
-									<span>{exercise.name}</span><span
-										>{exercise.setCount} sets · {exercise.restSeconds ?? 90}s</span
+									<div class="flex min-w-0 flex-col">
+										<span class="text-foreground font-medium">{exercise.name}</span>
+										{#if exercise.notes}<span class="truncate text-xs">{exercise.notes}</span>{/if}
+									</div>
+									<span class="shrink-0 text-right"
+										>{exercise.setCount} × {exercise.sets[0]?.minReps ?? '—'}–{exercise.sets[0]
+											?.maxReps ?? '—'}<br />{exercise.restSeconds ?? 90}s · RIR {exercise.targetRir ??
+											'—'}</span
 									>
 								</div>{:else}<p class="text-muted-foreground text-sm">
 									No movements added yet.

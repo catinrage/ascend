@@ -6,12 +6,21 @@ export const createPlanSchema = z.object({
 	dayName: z.string().trim().min(1).max(120)
 });
 
-export const addPlanExerciseSchema = z.object({
-	planDayId: z.uuid(),
-	exerciseId: z.uuid(),
-	setCount: z.number().int().min(1).max(12).default(3),
-	restSeconds: z.number().int().min(0).max(3600).default(90)
-});
+export const addPlanExerciseSchema = z
+	.object({
+		planDayId: z.uuid(),
+		exerciseId: z.uuid(),
+		setCount: z.number().int().min(1).max(12).default(3),
+		restSeconds: z.number().int().min(0).max(3600).default(90),
+		minReps: z.number().int().min(1).max(1000),
+		maxReps: z.number().int().min(1).max(1000),
+		targetRir: z.number().int().min(0).max(10).nullable(),
+		notes: z.string().trim().max(1000).nullable()
+	})
+	.refine((input) => input.maxReps >= input.minReps, {
+		path: ['maxReps'],
+		message: 'Maximum reps must be at least the minimum reps.'
+	});
 
 export const addPlanDaySchema = z.object({
 	name: z.string().trim().min(1).max(120)
