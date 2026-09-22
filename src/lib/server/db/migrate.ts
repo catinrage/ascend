@@ -1,6 +1,6 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { db } from '$lib/server/db';
-import { ensureAppInitialized } from '$lib/server/auth/init';
+import { ensureAppInitialized } from '$lib/server/settings/service';
 
 let initialized = false;
 

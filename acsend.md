@@ -10,6 +10,7 @@
 - Database migration is a startup prerequisite. Never catch and continue after a migration failure: fail startup with the original error so an incomplete schema cannot masquerade as an authentication failure.
 - Brand assets live in `static/brand/`: `ascend-logo.png` is the transparent in-app mark and `ascend-icon.png` is the PWA install icon. Use the icon for favicon and manifest references rather than duplicating or recoloring it.
 - Commit each completed, verified slice before beginning the next one. Commit messages must follow Conventional Commits (for example `feat(ui): add mobile training shell` or `fix(auth): rate limit PIN failures`).
+- The initial release has no authentication or PIN lock. Open directly into the training workspace; do not add session checks, lock screens, PIN controls, or default credentials.
 
 Ascend should not try to be a social fitness platform, a marketplace, or a general-purpose gym app. It is your personal training system.
 

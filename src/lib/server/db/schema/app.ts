@@ -1,10 +1,10 @@
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
 
 // Singleton application settings row. id is always 'app'.
-// pinHash stores scrypt hash, never the PIN itself.
+// legacyPinHash remains only to read existing local databases created before PIN removal.
 export const appSettings = sqliteTable('app_settings', {
 	id: text('id').primaryKey(),
-	pinHash: text('pin_hash').notNull(),
+	legacyPinHash: text('pin_hash').notNull(),
 	weightUnit: text('weight_unit').notNull().default('kg'),
 	measurementUnit: text('measurement_unit').notNull().default('metric'),
 	timezone: text('timezone').notNull().default('UTC'),

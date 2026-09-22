@@ -1,10 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { appSettings } from '$lib/server/db/schema';
-import { hashPin } from './pin';
 
 const APP_ID = 'app';
-const DEFAULT_PIN = '1234';
 
 export async function ensureAppInitialized(): Promise<void> {
 	const rows = await db.select().from(appSettings).where(eq(appSettings.id, APP_ID));
@@ -12,7 +10,7 @@ export async function ensureAppInitialized(): Promise<void> {
 	const now = Date.now();
 	await db.insert(appSettings).values({
 		id: APP_ID,
-		pinHash: await hashPin(DEFAULT_PIN),
+		legacyPinHash: 'authentication-disabled',
 		weightUnit: 'kg',
 		measurementUnit: 'metric',
 		timezone: 'UTC',

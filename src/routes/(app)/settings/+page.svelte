@@ -3,40 +3,13 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import { Spinner } from '$lib/components/ui/spinner';
-	import { changePin, getSettings, lock } from '$lib/features/auth/auth.remote';
+	import { getSettings } from '$lib/features/settings/settings.remote';
 	import { getBackup, getDbInfo, restoreBackup } from '$lib/features/backup/backup.remote';
-	import { goto } from '$app/navigation';
 
 	const settings = $derived(await getSettings());
 	const dbInfo = $derived(await getDbInfo());
 
-	let currentPin = $state('');
-	let newPin = $state('');
-	let pinMessage = $state('');
-	let busy = $state(false);
-
 	let backupMessage = $state('');
-
-	async function doChangePin() {
-		pinMessage = '';
-		busy = true;
-		try {
-			await changePin({ currentPin, newPin });
-			pinMessage = 'PIN changed';
-			currentPin = '';
-			newPin = '';
-		} catch (e) {
-			pinMessage = e instanceof Error ? e.message : 'Failed';
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function doLock() {
-		await lock();
-		await goto('/unlock');
-	}
 
 	async function doExport() {
 		backupMessage = '';
@@ -84,46 +57,6 @@
 				<p class="text-muted-foreground text-sm">
 					Theme: {settings.theme} · Rest: {settings.defaultRestSeconds}s
 				</p>
-			</Card.Content>
-		</Card.Root>
-
-		<Card.Root>
-			<Card.Header><Card.Title>Security</Card.Title></Card.Header>
-			<Card.Content class="flex flex-col gap-4">
-				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="current-pin">Current PIN</Field.FieldLabel>
-						<Input
-							id="current-pin"
-							bind:value={currentPin}
-							inputmode="numeric"
-							maxlength={4}
-							placeholder="••••"
-							type="password"
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="new-pin">New PIN</Field.FieldLabel>
-						<Input
-							id="new-pin"
-							bind:value={newPin}
-							inputmode="numeric"
-							maxlength={4}
-							placeholder="••••"
-							type="password"
-						/>
-					</Field.Field>
-				</Field.FieldGroup>
-				<Button
-					class="w-full"
-					disabled={busy || currentPin.length !== 4 || newPin.length !== 4}
-					onclick={doChangePin}
-				>
-					{#if busy}<Spinner data-icon="inline-start" />{/if}
-					{busy ? 'Changing…' : 'Change PIN'}
-				</Button>
-				{#if pinMessage}<p class="text-muted-foreground text-sm">{pinMessage}</p>{/if}
-				<Button class="w-full" variant="secondary" onclick={doLock}>Lock now</Button>
 			</Card.Content>
 		</Card.Root>
 

@@ -2,14 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 
-	onMount(async () => {
-		try {
-			const { getLockStatus } = await import('$lib/features/auth/auth.remote');
-			const { unlocked } = await getLockStatus();
-			await goto(unlocked ? '/today' : '/unlock', { replaceState: true });
-		} catch {
-			await goto('/unlock', { replaceState: true });
-		}
+	onMount(() => {
+		void goto('/today', { replaceState: true });
 	});
 </script>
 
