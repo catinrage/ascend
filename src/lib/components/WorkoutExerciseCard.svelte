@@ -8,12 +8,12 @@
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import XIcon from '@lucide/svelte/icons/x';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import type { QueuedWorkoutSet } from '$lib/client/offline/workoutQueue';
 	import { calculatePlatesWithInventory } from '$lib/domain/plates';
@@ -294,12 +294,16 @@
 				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
 					<Field.Field>
 						<Field.FieldLabel for={`${exercise.id}-replacement`}>Replacement</Field.FieldLabel>
-						<NativeSelect.Root id={`${exercise.id}-replacement`} bind:value={substituteExerciseId}>
-							<NativeSelect.Option value="">Choose exercise</NativeSelect.Option>
-							{#each substitutionOptions.filter((option) => option.id !== exercise.exerciseId) as option}
-								<NativeSelect.Option value={option.id}>{option.name}</NativeSelect.Option>
-							{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id={`${exercise.id}-replacement`}
+							bind:value={substituteExerciseId}
+							options={[
+								{ value: '', label: 'Choose exercise' },
+								...substitutionOptions
+									.filter((option) => option.id !== exercise.exerciseId)
+									.map((option) => ({ value: option.id, label: option.name }))
+							]}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for={`${exercise.id}-substitution-reason`}>Reason</Field.FieldLabel>
@@ -411,12 +415,17 @@
 				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
 					<Field.Field>
 						<Field.FieldLabel for={`${exercise.id}-bar`}>Bar</Field.FieldLabel>
-						<NativeSelect.Root id={`${exercise.id}-bar`} bind:value={selectedBarId}>
-							<NativeSelect.Option value="">No bar snapshot</NativeSelect.Option>
-							{#each bars as bar}<NativeSelect.Option value={bar.id}
-									>{bar.name} · {(bar.weightG / 1000).toFixed(1)} kg</NativeSelect.Option
-								>{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id={`${exercise.id}-bar`}
+							bind:value={selectedBarId}
+							options={[
+								{ value: '', label: 'No bar snapshot' },
+								...bars.map((bar) => ({
+									value: bar.id,
+									label: `${bar.name} · ${(bar.weightG / 1000).toFixed(1)} kg`
+								}))
+							]}
+						/>
 					</Field.Field>
 					{#if plateCalculation}
 						{#if plateCalculation.achievable}
@@ -439,14 +448,18 @@
 			<Field.FieldGroup class="grid grid-cols-3 gap-3">
 				<Field.Field>
 					<Field.FieldLabel for={`${exercise.id}-type`}>Set type</Field.FieldLabel>
-					<NativeSelect.Root id={`${exercise.id}-type`} bind:value={setType}>
-						<NativeSelect.Option value="working">Working</NativeSelect.Option>
-						<NativeSelect.Option value="warmup">Warm-up</NativeSelect.Option>
-						<NativeSelect.Option value="backoff">Back-off</NativeSelect.Option>
-						<NativeSelect.Option value="drop">Drop</NativeSelect.Option>
-						<NativeSelect.Option value="failure">Failure</NativeSelect.Option>
-						<NativeSelect.Option value="amrap">AMRAP</NativeSelect.Option>
-					</NativeSelect.Root>
+					<AppSelect
+						id={`${exercise.id}-type`}
+						bind:value={setType}
+						options={[
+							{ value: 'working', label: 'Working' },
+							{ value: 'warmup', label: 'Warm-up' },
+							{ value: 'backoff', label: 'Back-off' },
+							{ value: 'drop', label: 'Drop' },
+							{ value: 'failure', label: 'Failure' },
+							{ value: 'amrap', label: 'AMRAP' }
+						]}
+					/>
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for={`${exercise.id}-rir`}>RIR</Field.FieldLabel>
@@ -514,16 +527,18 @@
 						<Field.FieldLabel for={`${exercise.id}-skip-reason`}
 							>Why are you skipping?</Field.FieldLabel
 						>
-						<NativeSelect.Root id={`${exercise.id}-skip-reason`} bind:value={skipReason}>
-							<NativeSelect.Option value="pain">Pain</NativeSelect.Option>
-							<NativeSelect.Option value="equipment_unavailable"
-								>Equipment unavailable</NativeSelect.Option
-							>
-							<NativeSelect.Option value="time">Time</NativeSelect.Option>
-							<NativeSelect.Option value="coach_instruction">Coach instruction</NativeSelect.Option>
-							<NativeSelect.Option value="fatigue">Fatigue</NativeSelect.Option>
-							<NativeSelect.Option value="other">Other</NativeSelect.Option>
-						</NativeSelect.Root>
+						<AppSelect
+							id={`${exercise.id}-skip-reason`}
+							bind:value={skipReason}
+							options={[
+								{ value: 'pain', label: 'Pain' },
+								{ value: 'equipment_unavailable', label: 'Equipment unavailable' },
+								{ value: 'time', label: 'Time' },
+								{ value: 'coach_instruction', label: 'Coach instruction' },
+								{ value: 'fatigue', label: 'Fatigue' },
+								{ value: 'other', label: 'Other' }
+							]}
+						/>
 					</Field.Field>
 					<Button variant="destructive" disabled={skipSaving} onclick={confirmSkip}>
 						{#if skipSaving}<Spinner data-icon="inline-start" />{/if}Confirm skip

@@ -6,13 +6,14 @@
 	import RulerIcon from '@lucide/svelte/icons/ruler';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import { LineChart } from 'layerchart';
+	import AppSelect from '$lib/components/AppSelect.svelte';
+	import FilePicker from '$lib/components/FilePicker.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Chart from '$lib/components/ui/chart';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
 		addProgressPhoto,
@@ -353,12 +354,12 @@
 				<Field.FieldGroup>
 					<Field.Field>
 						<Field.FieldLabel for="progress-photo">New photo</Field.FieldLabel>
-						<Input
+						<FilePicker
 							bind:ref={photoInput}
 							id="progress-photo"
-							type="file"
 							accept="image/jpeg,image/png,image/webp"
 							capture="environment"
+							label="Choose photo"
 							onchange={selectPhoto}
 						/>
 					</Field.Field>
@@ -372,12 +373,16 @@
 					<Field.FieldGroup class="grid grid-cols-2 gap-3">
 						<Field.Field>
 							<Field.FieldLabel for="photo-type">View</Field.FieldLabel>
-							<NativeSelect.Root id="photo-type" bind:value={photoType}>
-								<NativeSelect.Option value="front">Front</NativeSelect.Option>
-								<NativeSelect.Option value="side">Side</NativeSelect.Option>
-								<NativeSelect.Option value="back">Back</NativeSelect.Option>
-								<NativeSelect.Option value="other">Other</NativeSelect.Option>
-							</NativeSelect.Root>
+							<AppSelect
+								id="photo-type"
+								bind:value={photoType}
+								options={[
+									{ value: 'front', label: 'Front' },
+									{ value: 'side', label: 'Side' },
+									{ value: 'back', label: 'Back' },
+									{ value: 'other', label: 'Other' }
+								]}
+							/>
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="photo-weight">Body weight (kg)</Field.FieldLabel>
@@ -441,12 +446,16 @@
 				<Field.FieldGroup class="grid grid-cols-2 gap-3">
 					<Field.Field>
 						<Field.FieldLabel for="phase-type">New phase</Field.FieldLabel>
-						<NativeSelect.Root id="phase-type" bind:value={phaseType}>
-							<NativeSelect.Option value="cut">Cut</NativeSelect.Option>
-							<NativeSelect.Option value="bulk">Bulk</NativeSelect.Option>
-							<NativeSelect.Option value="recomp">Recomp</NativeSelect.Option>
-							<NativeSelect.Option value="maintenance">Maintenance</NativeSelect.Option>
-						</NativeSelect.Root>
+						<AppSelect
+							id="phase-type"
+							bind:value={phaseType}
+							options={[
+								{ value: 'cut', label: 'Cut' },
+								{ value: 'bulk', label: 'Bulk' },
+								{ value: 'recomp', label: 'Recomp' },
+								{ value: 'maintenance', label: 'Maintenance' }
+							]}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="phase-target">Target kg</Field.FieldLabel>
@@ -485,16 +494,20 @@
 				<Field.FieldGroup>
 					<Field.Field>
 						<Field.FieldLabel for="measurement-type">Area</Field.FieldLabel>
-						<NativeSelect.Root id="measurement-type" bind:value={measurementType}>
-							<NativeSelect.Option value="waist">Waist</NativeSelect.Option>
-							<NativeSelect.Option value="chest">Chest</NativeSelect.Option>
-							<NativeSelect.Option value="hips">Hips</NativeSelect.Option>
-							<NativeSelect.Option value="neck">Neck</NativeSelect.Option>
-							<NativeSelect.Option value="arm">Arm</NativeSelect.Option>
-							<NativeSelect.Option value="thigh">Thigh</NativeSelect.Option>
-							<NativeSelect.Option value="calf">Calf</NativeSelect.Option>
-							<NativeSelect.Option value="custom">Custom</NativeSelect.Option>
-						</NativeSelect.Root>
+						<AppSelect
+							id="measurement-type"
+							bind:value={measurementType}
+							options={[
+								{ value: 'waist', label: 'Waist' },
+								{ value: 'chest', label: 'Chest' },
+								{ value: 'hips', label: 'Hips' },
+								{ value: 'neck', label: 'Neck' },
+								{ value: 'arm', label: 'Arm' },
+								{ value: 'thigh', label: 'Thigh' },
+								{ value: 'calf', label: 'Calf' },
+								{ value: 'custom', label: 'Custom' }
+							]}
+						/>
 					</Field.Field>
 					{#if measurementType === 'custom'}
 						<Field.Field>

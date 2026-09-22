@@ -2,12 +2,12 @@
 	import { invalidateAll } from '$app/navigation';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import TargetIcon from '@lucide/svelte/icons/target';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { getExercises } from '$lib/features/library/library.remote';
 	import { addGoal, getGoals, markGoalComplete } from '$lib/features/goals/goals.remote';
@@ -99,12 +99,16 @@
 				<Field.FieldGroup>
 					<Field.Field>
 						<Field.FieldLabel for="goal-type">Goal type</Field.FieldLabel>
-						<NativeSelect.Root id="goal-type" bind:value={type}>
-							<NativeSelect.Option value="bodyweight">Bodyweight</NativeSelect.Option>
-							<NativeSelect.Option value="strength">Strength</NativeSelect.Option>
-							<NativeSelect.Option value="reps">Rep target</NativeSelect.Option>
-							<NativeSelect.Option value="consistency">Consistency</NativeSelect.Option>
-						</NativeSelect.Root>
+						<AppSelect
+							id="goal-type"
+							bind:value={type}
+							options={[
+								{ value: 'bodyweight', label: 'Bodyweight' },
+								{ value: 'strength', label: 'Strength' },
+								{ value: 'reps', label: 'Rep target' },
+								{ value: 'consistency', label: 'Consistency' }
+							]}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="goal-name">Name</Field.FieldLabel>
@@ -113,12 +117,14 @@
 					{#if type === 'strength' || type === 'reps'}
 						<Field.Field>
 							<Field.FieldLabel for="goal-exercise">Exercise</Field.FieldLabel>
-							<NativeSelect.Root id="goal-exercise" bind:value={exerciseId}>
-								<NativeSelect.Option value="">Choose an exercise</NativeSelect.Option>
-								{#each exercises as exercise}<NativeSelect.Option value={exercise.id}
-										>{exercise.name}</NativeSelect.Option
-									>{/each}
-							</NativeSelect.Root>
+							<AppSelect
+								id="goal-exercise"
+								bind:value={exerciseId}
+								options={[
+									{ value: '', label: 'Choose an exercise' },
+									...exercises.map((exercise) => ({ value: exercise.id, label: exercise.name }))
+								]}
+							/>
 						</Field.Field>
 					{/if}
 					<Field.Field>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
@@ -8,7 +9,6 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
 		addFood,
@@ -391,12 +391,17 @@
 					<div class="border-border my-1 border-t"></div>
 					<Field.Field>
 						<Field.FieldLabel for="serving-food">Log from library</Field.FieldLabel>
-						<NativeSelect.Root id="serving-food" bind:value={selectedFoodId}>
-							<NativeSelect.Option value="">Choose food</NativeSelect.Option>
-							{#each foods as food}<NativeSelect.Option value={food.id}
-									>{food.name}{food.brand ? ` · ${food.brand}` : ''}</NativeSelect.Option
-								>{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id="serving-food"
+							bind:value={selectedFoodId}
+							options={[
+								{ value: '', label: 'Choose food' },
+								...foods.map((food) => ({
+									value: food.id,
+									label: `${food.name}${food.brand ? ` · ${food.brand}` : ''}`
+								}))
+							]}
+						/>
 					</Field.Field>
 					<Field.FieldGroup class="grid grid-cols-2 gap-3">
 						<Field.Field>

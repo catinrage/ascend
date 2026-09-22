@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { calculatePlatesWithInventory } from '$lib/domain/plates';
 	import {
@@ -159,11 +159,11 @@
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="equipment-type">Type</Field.FieldLabel>
-						<NativeSelect.Root id="equipment-type" bind:value={equipmentType} class="w-full">
-							{#each equipmentTypes as [value, label]}
-								<NativeSelect.Option {value}>{label}</NativeSelect.Option>
-							{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id="equipment-type"
+							bind:value={equipmentType}
+							options={equipmentTypes.map(([value, label]) => ({ value, label }))}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="equipment-base-weight">Base weight (kg)</Field.FieldLabel>
@@ -247,12 +247,17 @@
 				<Field.FieldGroup>
 					<Field.Field>
 						<Field.FieldLabel for="calculator-bar">Bar</Field.FieldLabel>
-						<NativeSelect.Root id="calculator-bar" bind:value={calculatorBarId}>
-							<NativeSelect.Option value="">Choose a bar</NativeSelect.Option>
-							{#each bars as bar}<NativeSelect.Option value={bar.id}
-									>{bar.name} · {(bar.weightG / 1000).toFixed(1)} kg</NativeSelect.Option
-								>{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id="calculator-bar"
+							bind:value={calculatorBarId}
+							options={[
+								{ value: '', label: 'Choose a bar' },
+								...bars.map((bar) => ({
+									value: bar.id,
+									label: `${bar.name} · ${(bar.weightG / 1000).toFixed(1)} kg`
+								}))
+							]}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="target-weight">Target total kg</Field.FieldLabel>
@@ -308,12 +313,14 @@
 							>Attached equipment <span class="text-muted-foreground">optional</span
 							></Field.FieldLabel
 						>
-						<NativeSelect.Root id="bar-equipment" bind:value={barEquipmentId} class="w-full">
-							<NativeSelect.Option value="">None</NativeSelect.Option>
-							{#each equipment as item}
-								<NativeSelect.Option value={item.id}>{item.name}</NativeSelect.Option>
-							{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id="bar-equipment"
+							bind:value={barEquipmentId}
+							options={[
+								{ value: '', label: 'None' },
+								...equipment.map((item) => ({ value: item.id, label: item.name }))
+							]}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Button class="w-full" disabled={barSaving} onclick={saveBar}>

@@ -2,11 +2,11 @@
 	import { untrack } from 'svelte';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import SaveIcon from '@lucide/svelte/icons/save';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 
 	type ReadinessInput = {
@@ -33,6 +33,10 @@
 	let notes = $state(initialValues.notes ?? '');
 	let saving = $state(false);
 	let message = $state('');
+	const scoreOptions = [
+		{ value: '', label: '—' },
+		...[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} / 5` }))
+	];
 
 	function optionalNumber(value: string) {
 		return value === '' ? null : Number(value);
@@ -76,30 +80,15 @@
 		<Field.FieldGroup class="grid grid-cols-3 gap-3">
 			<Field.Field>
 				<Field.FieldLabel for="readiness-energy">Energy</Field.FieldLabel>
-				<NativeSelect.Root id="readiness-energy" bind:value={energy}>
-					<NativeSelect.Option value="">—</NativeSelect.Option>
-					{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
-							>{value} / 5</NativeSelect.Option
-						>{/each}
-				</NativeSelect.Root>
+				<AppSelect id="readiness-energy" bind:value={energy} options={scoreOptions} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="readiness-soreness">Soreness</Field.FieldLabel>
-				<NativeSelect.Root id="readiness-soreness" bind:value={soreness}>
-					<NativeSelect.Option value="">—</NativeSelect.Option>
-					{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
-							>{value} / 5</NativeSelect.Option
-						>{/each}
-				</NativeSelect.Root>
+				<AppSelect id="readiness-soreness" bind:value={soreness} options={scoreOptions} />
 			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for="readiness-motivation">Drive</Field.FieldLabel>
-				<NativeSelect.Root id="readiness-motivation" bind:value={motivation}>
-					<NativeSelect.Option value="">—</NativeSelect.Option>
-					{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
-							>{value} / 5</NativeSelect.Option
-						>{/each}
-				</NativeSelect.Root>
+				<AppSelect id="readiness-motivation" bind:value={motivation} options={scoreOptions} />
 			</Field.Field>
 		</Field.FieldGroup>
 		<Field.FieldGroup class="grid grid-cols-[7rem_1fr] gap-3">

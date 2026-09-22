@@ -8,13 +8,13 @@
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { getExercises } from '$lib/features/library/library.remote';
 	import {
@@ -381,11 +381,11 @@
 						{#if dayMessage}<p class="text-destructive text-sm">{dayMessage}</p>{/if}
 						<Field.Field>
 							<Field.FieldLabel for="plan-day-select">Training day</Field.FieldLabel>
-							<NativeSelect.Root id="plan-day-select" bind:value={selectedPlanDayId} class="w-full">
-								{#each builder.days as day}<NativeSelect.Option value={day.id}
-										>{day.name}</NativeSelect.Option
-									>{/each}
-							</NativeSelect.Root>
+							<AppSelect
+								id="plan-day-select"
+								bind:value={selectedPlanDayId}
+								options={builder.days.map((day) => ({ value: day.id, label: day.name }))}
+							/>
 						</Field.Field>
 						<Field.FieldGroup class="grid grid-cols-2 gap-3">
 							<Field.Field>
@@ -418,12 +418,14 @@
 						</Button>
 						<Field.Field>
 							<Field.FieldLabel for="plan-exercise">Exercise</Field.FieldLabel>
-							<NativeSelect.Root id="plan-exercise" bind:value={selectedExerciseId} class="w-full">
-								<NativeSelect.Option value="">Choose an exercise</NativeSelect.Option>
-								{#each exercises as exercise}<NativeSelect.Option value={exercise.id}
-										>{exercise.name}</NativeSelect.Option
-									>{/each}
-							</NativeSelect.Root>
+							<AppSelect
+								id="plan-exercise"
+								bind:value={selectedExerciseId}
+								options={[
+									{ value: '', label: 'Choose an exercise' },
+									...exercises.map((exercise) => ({ value: exercise.id, label: exercise.name }))
+								]}
+							/>
 						</Field.Field>
 						<Field.FieldGroup class="grid grid-cols-2 gap-3">
 							<Field.Field>

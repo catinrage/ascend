@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
 		addExercise,
@@ -145,11 +145,11 @@
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="exercise-load-type">Load type</Field.FieldLabel>
-						<NativeSelect.Root id="exercise-load-type" bind:value={loadType} class="w-full">
-							{#each loadTypes as [value, label]}
-								<NativeSelect.Option {value}>{label}</NativeSelect.Option>
-							{/each}
-						</NativeSelect.Root>
+						<AppSelect
+							id="exercise-load-type"
+							bind:value={loadType}
+							options={loadTypes.map(([value, label]) => ({ value, label }))}
+						/>
 					</Field.Field>
 					<Field.Field>
 						<Field.FieldLabel for="exercise-rest">Default rest (seconds)</Field.FieldLabel>
@@ -202,31 +202,39 @@
 					<Field.FieldGroup class="grid grid-cols-2 gap-3">
 						<Field.Field>
 							<Field.FieldLabel for="muscle-exercise">Exercise</Field.FieldLabel>
-							<NativeSelect.Root id="muscle-exercise" bind:value={selectedExerciseId}>
-								<NativeSelect.Option value="">Choose</NativeSelect.Option>
-								{#each exercises as exercise}<NativeSelect.Option value={exercise.id}
-										>{exercise.name}</NativeSelect.Option
-									>{/each}
-							</NativeSelect.Root>
+							<AppSelect
+								id="muscle-exercise"
+								bind:value={selectedExerciseId}
+								options={[
+									{ value: '', label: 'Choose' },
+									...exercises.map((exercise) => ({ value: exercise.id, label: exercise.name }))
+								]}
+							/>
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="muscle-select">Muscle</Field.FieldLabel>
-							<NativeSelect.Root id="muscle-select" bind:value={selectedMuscleId}>
-								<NativeSelect.Option value="">Choose</NativeSelect.Option>
-								{#each muscles as muscle}<NativeSelect.Option value={muscle.id}
-										>{muscle.name}</NativeSelect.Option
-									>{/each}
-							</NativeSelect.Root>
+							<AppSelect
+								id="muscle-select"
+								bind:value={selectedMuscleId}
+								options={[
+									{ value: '', label: 'Choose' },
+									...muscles.map((muscle) => ({ value: muscle.id, label: muscle.name }))
+								]}
+							/>
 						</Field.Field>
 					</Field.FieldGroup>
 					<Field.FieldGroup class="grid grid-cols-2 gap-3">
 						<Field.Field>
 							<Field.FieldLabel for="muscle-role">Role</Field.FieldLabel>
-							<NativeSelect.Root id="muscle-role" bind:value={muscleRole}>
-								<NativeSelect.Option value="primary">Primary</NativeSelect.Option>
-								<NativeSelect.Option value="secondary">Secondary</NativeSelect.Option>
-								<NativeSelect.Option value="stabilizer">Stabilizer</NativeSelect.Option>
-							</NativeSelect.Root>
+							<AppSelect
+								id="muscle-role"
+								bind:value={muscleRole}
+								options={[
+									{ value: 'primary', label: 'Primary' },
+									{ value: 'secondary', label: 'Secondary' },
+									{ value: 'stabilizer', label: 'Stabilizer' }
+								]}
+							/>
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="muscle-contribution">Contribution</Field.FieldLabel>

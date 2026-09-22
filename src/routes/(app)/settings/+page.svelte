@@ -2,12 +2,14 @@
 	import { invalidateAll } from '$app/navigation';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import SaveIcon from '@lucide/svelte/icons/save';
+	import AppSelect from '$lib/components/AppSelect.svelte';
+	import FilePicker from '$lib/components/FilePicker.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import { Switch } from '$lib/components/ui/switch';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
 		getBackup,
@@ -25,10 +27,10 @@
 	>('workouts');
 	let csvExporting = $state(false);
 	let initialized = $state(false);
-	let autoRest = $state('on');
-	let timerSound = $state('on');
-	let timerVibration = $state('on');
-	let wakeLock = $state('on');
+	let autoRest = $state(true);
+	let timerSound = $state(true);
+	let timerVibration = $state(true);
+	let wakeLock = $state(true);
 	let defaultRestSeconds = $state('90');
 	let workoutSaving = $state(false);
 	let workoutMessage = $state('');
@@ -36,10 +38,10 @@
 	$effect(() => {
 		if (initialized) return;
 		initialized = true;
-		autoRest = settings.autoStartRestTimer === 1 ? 'on' : 'off';
-		timerSound = settings.timerSound === 1 ? 'on' : 'off';
-		timerVibration = settings.timerVibration === 1 ? 'on' : 'off';
-		wakeLock = settings.wakeLockDuringWorkout === 1 ? 'on' : 'off';
+		autoRest = settings.autoStartRestTimer === 1;
+		timerSound = settings.timerSound === 1;
+		timerVibration = settings.timerVibration === 1;
+		wakeLock = settings.wakeLockDuringWorkout === 1;
 		defaultRestSeconds = settings.defaultRestSeconds.toString();
 	});
 
@@ -53,10 +55,10 @@
 		workoutMessage = '';
 		try {
 			await saveWorkoutSettings({
-				autoStartRestTimer: autoRest === 'on',
-				timerSound: timerSound === 'on',
-				timerVibration: timerVibration === 'on',
-				wakeLockDuringWorkout: wakeLock === 'on',
+				autoStartRestTimer: autoRest,
+				timerSound,
+				timerVibration,
+				wakeLockDuringWorkout: wakeLock,
 				defaultRestSeconds: rest
 			});
 			workoutMessage = 'Workout preferences saved.';
@@ -147,10 +149,7 @@
 					<Field.FieldGroup class="grid grid-cols-2 gap-3">
 						<Field.Field>
 							<Field.FieldLabel for="auto-rest">Auto-start rest</Field.FieldLabel>
-							<NativeSelect.Root id="auto-rest" bind:value={autoRest}>
-								<NativeSelect.Option value="on">On</NativeSelect.Option>
-								<NativeSelect.Option value="off">Off</NativeSelect.Option>
-							</NativeSelect.Root>
+							<Switch id="auto-rest" bind:checked={autoRest} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="default-rest">Default rest</Field.FieldLabel>
@@ -166,24 +165,15 @@
 					<Field.FieldGroup class="grid grid-cols-3 gap-3">
 						<Field.Field>
 							<Field.FieldLabel for="timer-sound">Sound</Field.FieldLabel>
-							<NativeSelect.Root id="timer-sound" bind:value={timerSound}>
-								<NativeSelect.Option value="on">On</NativeSelect.Option>
-								<NativeSelect.Option value="off">Off</NativeSelect.Option>
-							</NativeSelect.Root>
+							<Switch id="timer-sound" bind:checked={timerSound} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="timer-vibration">Vibrate</Field.FieldLabel>
-							<NativeSelect.Root id="timer-vibration" bind:value={timerVibration}>
-								<NativeSelect.Option value="on">On</NativeSelect.Option>
-								<NativeSelect.Option value="off">Off</NativeSelect.Option>
-							</NativeSelect.Root>
+							<Switch id="timer-vibration" bind:checked={timerVibration} />
 						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="wake-lock">Wake lock</Field.FieldLabel>
-							<NativeSelect.Root id="wake-lock" bind:value={wakeLock}>
-								<NativeSelect.Option value="on">On</NativeSelect.Option>
-								<NativeSelect.Option value="off">Off</NativeSelect.Option>
-							</NativeSelect.Root>
+							<Switch id="wake-lock" bind:checked={wakeLock} />
 						</Field.Field>
 					</Field.FieldGroup>
 					<Button class="w-full" disabled={workoutSaving} onclick={saveWorkoutPreferences}>
@@ -206,14 +196,18 @@
 				<Field.FieldGroup class="grid grid-cols-[1fr_auto] gap-2">
 					<Field.Field>
 						<Field.FieldLabel for="csv-dataset">CSV dataset</Field.FieldLabel>
-						<NativeSelect.Root id="csv-dataset" bind:value={csvDataset}>
-							<NativeSelect.Option value="workouts">Workout sessions</NativeSelect.Option>
-							<NativeSelect.Option value="sets">Workout sets</NativeSelect.Option>
-							<NativeSelect.Option value="body-weight">Body weight</NativeSelect.Option>
-							<NativeSelect.Option value="measurements">Measurements</NativeSelect.Option>
-							<NativeSelect.Option value="nutrition">Nutrition</NativeSelect.Option>
-							<NativeSelect.Option value="goals">Goals</NativeSelect.Option>
-						</NativeSelect.Root>
+						<AppSelect
+							id="csv-dataset"
+							bind:value={csvDataset}
+							options={[
+								{ value: 'workouts', label: 'Workout sessions' },
+								{ value: 'sets', label: 'Workout sets' },
+								{ value: 'body-weight', label: 'Body weight' },
+								{ value: 'measurements', label: 'Measurements' },
+								{ value: 'nutrition', label: 'Nutrition' },
+								{ value: 'goals', label: 'Goals' }
+							]}
+						/>
 					</Field.Field>
 					<Button class="self-end" variant="outline" disabled={csvExporting} onclick={doCsvExport}>
 						{#if csvExporting}<Spinner data-icon="inline-start" />{:else}<DownloadIcon
@@ -223,7 +217,12 @@
 				</Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="restore-backup">Import Ascend Backup</Field.FieldLabel>
-					<Input id="restore-backup" type="file" accept="application/json" onchange={doImport} />
+					<FilePicker
+						id="restore-backup"
+						accept="application/json"
+						label="Choose backup"
+						onchange={doImport}
+					/>
 				</Field.Field>
 				{#if backupMessage}<p class="text-muted-foreground text-sm">{backupMessage}</p>{/if}
 			</Card.Content>

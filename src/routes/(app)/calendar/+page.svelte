@@ -3,12 +3,12 @@
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import ListRestartIcon from '@lucide/svelte/icons/list-restart';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as Field from '$lib/components/ui/field';
-	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
 		getActivePlanScheduleData,
@@ -108,12 +108,14 @@
 						{#each schedule.days as day}
 							<Field.Field>
 								<Field.FieldLabel for={`day-${day.id}`}>{day.name}</Field.FieldLabel>
-								<NativeSelect.Root id={`day-${day.id}`} bind:value={selections[day.id]}>
-									<NativeSelect.Option value="">Not scheduled</NativeSelect.Option>
-									{#each weekdays as weekday, index}
-										<NativeSelect.Option value={String(index)}>{weekday}</NativeSelect.Option>
-									{/each}
-								</NativeSelect.Root>
+								<AppSelect
+									id={`day-${day.id}`}
+									bind:value={selections[day.id]}
+									options={[
+										{ value: '', label: 'Not scheduled' },
+										...weekdays.map((weekday, index) => ({ value: String(index), label: weekday }))
+									]}
+								/>
 							</Field.Field>
 						{/each}
 					</Field.FieldGroup>
