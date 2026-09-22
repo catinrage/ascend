@@ -1,0 +1,111 @@
+<script lang="ts">
+	import { goto, invalidateAll } from '$app/navigation';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import { Badge } from '$lib/components/ui/badge';
+	import { Button } from '$lib/components/ui/button';
+	import * as Card from '$lib/components/ui/card';
+	import * as Empty from '$lib/components/ui/empty';
+	import { Spinner } from '$lib/components/ui/spinner';
+	import {
+		finishWorkout,
+		getActiveWorkoutDetailData,
+		startActiveWorkout
+	} from '$lib/features/workouts/workouts.remote';
+
+	const workout = $derived(await getActiveWorkoutDetailData());
+	let busy = $state(false);
+	let message = $state('');
+
+	async function start() {
+		busy = true;
+		message = '';
+		try {
+			await startActiveWorkout({});
+			await invalidateAll();
+		} catch (error) {
+			message = error instanceof Error ? error.message : 'Could not start workout.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function finish() {
+		busy = true;
+		message = '';
+		try {
+			await finishWorkout({});
+			await goto('/today');
+		} catch (error) {
+			message = error instanceof Error ? error.message : 'Could not finish workout.';
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<svelte:boundary>
+	<main class="flex flex-col gap-5 p-4">
+		{#if workout}
+			<header class="flex flex-col gap-1">
+				<Badge>ACTIVE SESSION</Badge>
+				<h1 class="text-3xl font-semibold tracking-tight">Train</h1>
+				<p class="text-muted-foreground text-sm">
+					Started {new Date(workout.startedAt).toLocaleTimeString([], {
+						hour: 'numeric',
+						minute: '2-digit'
+					})}
+				</p>
+			</header>
+			<Card.Root>
+				<Card.Header
+					><Card.Title>Today’s exercises</Card.Title><Card.Description
+						>{workout.exercises.length} movements</Card.Description
+					></Card.Header
+				>
+				<Card.Content class="p-0"
+					><ol class="divide-border divide-y">
+						{#each workout.exercises as exercise}<li class="flex items-center gap-3 px-6 py-4">
+								<div
+									class="bg-secondary text-secondary-foreground flex size-9 items-center justify-center rounded-xl"
+								>
+									<DumbbellIcon />
+								</div>
+								<span class="font-medium">{exercise.name}</span>
+							</li>{:else}<li class="text-muted-foreground px-6 py-5 text-sm">
+								This plan day has no exercises yet. Add them from the plan editor next.
+							</li>{/each}
+					</ol></Card.Content
+				>
+				<Card.Footer
+					><Button class="w-full" disabled={busy} onclick={finish}
+						>{#if busy}<Spinner data-icon="inline-start" />{/if}<CheckIcon
+							data-icon="inline-start"
+						/>Finish workout</Button
+					></Card.Footer
+				>
+			</Card.Root>
+		{:else}
+			<Empty.Root class="border-border border"
+				><Empty.Header
+					><Empty.Media variant="icon"><DumbbellIcon /></Empty.Media><Empty.Title
+						>Ready when you are</Empty.Title
+					><Empty.Description
+						>Starting creates a session you can safely resume after closing Ascend.</Empty.Description
+					></Empty.Header
+				><Empty.Content
+					><Button disabled={busy} onclick={start}
+						>{#if busy}<Spinner data-icon="inline-start" />{/if}<PlayIcon
+							data-icon="inline-start"
+						/>Start workout</Button
+					></Empty.Content
+				></Empty.Root
+			>
+		{/if}
+		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
+	</main>
+	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
+			Loading workout…
+		</div>{/snippet}
+</svelte:boundary>

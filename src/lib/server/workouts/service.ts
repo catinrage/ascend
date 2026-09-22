@@ -1,4 +1,4 @@
-import { desc, eq, and, gte, lte } from 'drizzle-orm';
+import { desc, eq, and, asc, gte, lte } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import {
 	bodyWeightEntries,
@@ -8,7 +8,9 @@ import {
 	trainingPlanDays,
 	trainingPlans,
 	workoutSessions,
-	plannedExercises
+	plannedExercises,
+	workoutSessionExercises,
+	exercises
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
@@ -40,6 +42,97 @@ export async function getActiveWorkout() {
 		.orderBy(desc(workoutSessions.startedAt))
 		.limit(1);
 	return rows[0] ?? null;
+}
+
+export async function startWorkout() {
+	const existing = await getActiveWorkout();
+	if (existing) return existing;
+
+	const resolution = await resolveToday();
+	if (!resolution.plan || !resolution.nextDay)
+		throw new Error('Create an active plan before starting a workout.');
+
+	const timestamp = Date.now();
+	const session = {
+		id: crypto.randomUUID(),
+		trainingPlanId: resolution.plan.id,
+		trainingPlanDayId: resolution.nextDay.id,
+		scheduledDate: timestamp,
+		arrivedAt: timestamp,
+		startedAt: timestamp,
+		endedAt: null,
+		leftAt: null,
+		bodyWeightG: null,
+		energyBefore: null,
+		energyAfter: null,
+		difficulty: null,
+		sleepHours: null,
+		soreness: null,
+		motivation: null,
+		painLevel: null,
+		notes: null,
+		status: 'active',
+		createdAt: timestamp,
+		updatedAt: timestamp
+	};
+	const planExercises = await db
+		.select()
+		.from(plannedExercises)
+		.where(eq(plannedExercises.planDayId, resolution.nextDay.id))
+		.orderBy(asc(plannedExercises.position));
+
+	await db.transaction(async (tx) => {
+		await tx.insert(workoutSessions).values(session);
+		if (planExercises.length) {
+			await tx.insert(workoutSessionExercises).values(
+				planExercises.map((exercise) => ({
+					id: crypto.randomUUID(),
+					sessionId: session.id,
+					plannedExerciseId: exercise.id,
+					exerciseId: exercise.exerciseId,
+					exerciseVariantId: exercise.exerciseVariantId,
+					position: exercise.position,
+					startedAt: null,
+					endedAt: null,
+					substitutedForExerciseId: null,
+					painLevel: null,
+					notes: exercise.notes,
+					isSkipped: 0,
+					skipReason: null
+				}))
+			);
+		}
+	});
+
+	return session;
+}
+
+export async function getActiveWorkoutDetail() {
+	const session = await getActiveWorkout();
+	if (!session) return null;
+	const rows = await db
+		.select({
+			id: workoutSessionExercises.id,
+			position: workoutSessionExercises.position,
+			name: exercises.name,
+			isSkipped: workoutSessionExercises.isSkipped
+		})
+		.from(workoutSessionExercises)
+		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.where(eq(workoutSessionExercises.sessionId, session.id))
+		.orderBy(asc(workoutSessionExercises.position));
+	return { ...session, exercises: rows };
+}
+
+export async function finishActiveWorkout() {
+	const session = await getActiveWorkout();
+	if (!session) throw new Error('There is no active workout to finish.');
+	const timestamp = Date.now();
+	await db
+		.update(workoutSessions)
+		.set({ status: 'completed', endedAt: timestamp, leftAt: timestamp, updatedAt: timestamp })
+		.where(eq(workoutSessions.id, session.id));
+	return { id: session.id, endedAt: timestamp };
 }
 
 export async function resolveToday() {
