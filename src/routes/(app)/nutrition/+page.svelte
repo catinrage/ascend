@@ -1,19 +1,32 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TargetIcon from '@lucide/svelte/icons/target';
+	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
+	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
+		addFood,
+		addFoodServing,
 		addNutrition,
+		addSavedMeal,
+		addSavedMealToDay,
+		getFoodsData,
+		getNutritionHistoryData,
 		getNutritionOverviewData,
+		getSavedMealsData,
 		saveNutritionTarget
 	} from '$lib/features/nutrition/nutrition.remote';
 	const overview = $derived(await getNutritionOverviewData());
 	const entries = $derived(overview.entries);
+	const foods = $derived(await getFoodsData());
+	const savedMeals = $derived(await getSavedMealsData());
+	const nutritionHistory = $derived(await getNutritionHistoryData());
 	let name = $state('');
 	let calories = $state('');
 	let protein = $state('');
@@ -28,6 +41,24 @@
 	let targetSaving = $state(false);
 	let targetMessage = $state('');
 	let initializedTargetId = $state<string | null>(null);
+	let foodName = $state('');
+	let foodBrand = $state('');
+	let foodServing = $state('per 100 g');
+	let foodCalories = $state('');
+	let foodProtein = $state('');
+	let foodCarbs = $state('');
+	let foodFat = $state('');
+	let foodSaving = $state(false);
+	let foodMessage = $state('');
+	let selectedFoodId = $state('');
+	let servingGrams = $state('100');
+	let servingMeal = $state('Meal');
+	let servingSaving = $state(false);
+	let savedMealName = $state('');
+	let savedMealItems = $state<{ foodId: string; amountG: number }[]>([]);
+	let savedMealSaving = $state(false);
+	let savedMealMessage = $state('');
+	let savedMealLogId = $state('');
 
 	$effect(() => {
 		if (!overview.target || overview.target.id === initializedTargetId) return;
@@ -91,6 +122,98 @@
 			targetMessage = error instanceof Error ? error.message : 'Could not save targets.';
 		} finally {
 			targetSaving = false;
+		}
+	}
+
+	async function saveFood() {
+		const data = {
+			kcalPer100g: Number(foodCalories),
+			proteinPer100g: Number(foodProtein || 0),
+			carbsPer100g: Number(foodCarbs || 0),
+			fatPer100g: Number(foodFat || 0)
+		};
+		if (!foodName.trim() || !Number.isInteger(data.kcalPer100g) || data.kcalPer100g < 0) {
+			foodMessage = 'Enter a food name and calories per 100 g.';
+			return;
+		}
+		foodSaving = true;
+		foodMessage = '';
+		try {
+			await addFood({
+				name: foodName,
+				brand: foodBrand.trim() || null,
+				servingDescription: foodServing.trim() || null,
+				...data
+			});
+			foodName = '';
+			foodBrand = '';
+			foodCalories = '';
+			foodProtein = '';
+			foodCarbs = '';
+			foodFat = '';
+			foodMessage = 'Food saved to your library.';
+			await invalidateAll();
+		} catch (error) {
+			foodMessage = error instanceof Error ? error.message : 'Could not save food.';
+		} finally {
+			foodSaving = false;
+		}
+	}
+
+	async function logServing() {
+		const amountG = Number(servingGrams);
+		if (!selectedFoodId || !Number.isInteger(amountG) || amountG < 1 || !servingMeal.trim()) {
+			foodMessage = 'Choose a food, grams, and meal label.';
+			return;
+		}
+		servingSaving = true;
+		try {
+			await addFoodServing({ foodId: selectedFoodId, amountG, meal: servingMeal });
+			foodMessage = 'Serving logged.';
+			await invalidateAll();
+		} catch (error) {
+			foodMessage = error instanceof Error ? error.message : 'Could not log serving.';
+		} finally {
+			servingSaving = false;
+		}
+	}
+
+	function addMealItem() {
+		const amountG = Number(servingGrams);
+		if (!selectedFoodId || !Number.isInteger(amountG) || amountG < 1) {
+			savedMealMessage = 'Choose a food and amount first.';
+			return;
+		}
+		savedMealItems = [...savedMealItems, { foodId: selectedFoodId, amountG }];
+		savedMealMessage = '';
+	}
+
+	async function saveMeal() {
+		if (!savedMealName.trim() || savedMealItems.length === 0) {
+			savedMealMessage = 'Name the meal and add at least one food.';
+			return;
+		}
+		savedMealSaving = true;
+		try {
+			await addSavedMeal({ name: savedMealName, items: savedMealItems });
+			savedMealName = '';
+			savedMealItems = [];
+			savedMealMessage = 'Meal saved.';
+			await invalidateAll();
+		} catch (error) {
+			savedMealMessage = error instanceof Error ? error.message : 'Could not save meal.';
+		} finally {
+			savedMealSaving = false;
+		}
+	}
+
+	async function logSavedMeal(id: string, mealName: string) {
+		savedMealLogId = id;
+		try {
+			await addSavedMealToDay({ id, meal: mealName });
+			await invalidateAll();
+		} finally {
+			savedMealLogId = '';
 		}
 	}
 </script>
@@ -217,7 +340,139 @@
 					></Field.FieldGroup
 				>{#if message}<p class="text-destructive mt-3 text-sm">{message}</p>{/if}</Card.Content
 			></Card.Root
-		><Card.Root
+		>
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Food library</Card.Title>
+				<Card.Description
+					>Save nutrition once, then log precise servings by weight.</Card.Description
+				>
+			</Card.Header>
+			<Card.Content>
+				<Field.FieldGroup>
+					<Field.FieldGroup class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.FieldLabel for="food-name">Food</Field.FieldLabel>
+							<Input id="food-name" bind:value={foodName} placeholder="Greek yogurt" />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="food-brand">Brand</Field.FieldLabel>
+							<Input id="food-brand" bind:value={foodBrand} placeholder="Optional" />
+						</Field.Field>
+					</Field.FieldGroup>
+					<Field.Field>
+						<Field.FieldLabel for="food-serving">Serving description</Field.FieldLabel>
+						<Input id="food-serving" bind:value={foodServing} placeholder="e.g. one 170 g cup" />
+					</Field.Field>
+					<Field.FieldGroup class="grid grid-cols-4 gap-2">
+						<Field.Field>
+							<Field.FieldLabel for="food-kcal">kcal</Field.FieldLabel>
+							<Input id="food-kcal" bind:value={foodCalories} min="0" type="number" />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="food-protein">Protein</Field.FieldLabel>
+							<Input id="food-protein" bind:value={foodProtein} min="0" type="number" />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="food-carbs">Carbs</Field.FieldLabel>
+							<Input id="food-carbs" bind:value={foodCarbs} min="0" type="number" />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="food-fat">Fat</Field.FieldLabel>
+							<Input id="food-fat" bind:value={foodFat} min="0" type="number" />
+						</Field.Field>
+					</Field.FieldGroup>
+					<p class="text-muted-foreground text-xs">All values above are per 100 g.</p>
+					<Button variant="outline" disabled={foodSaving} onclick={saveFood}>
+						{#if foodSaving}<Spinner data-icon="inline-start" />{:else}<PlusIcon
+								data-icon="inline-start"
+							/>{/if}Save food
+					</Button>
+					<div class="border-border my-1 border-t"></div>
+					<Field.Field>
+						<Field.FieldLabel for="serving-food">Log from library</Field.FieldLabel>
+						<NativeSelect.Root id="serving-food" bind:value={selectedFoodId}>
+							<NativeSelect.Option value="">Choose food</NativeSelect.Option>
+							{#each foods as food}<NativeSelect.Option value={food.id}
+									>{food.name}{food.brand ? ` · ${food.brand}` : ''}</NativeSelect.Option
+								>{/each}
+						</NativeSelect.Root>
+					</Field.Field>
+					<Field.FieldGroup class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.FieldLabel for="serving-grams">Grams</Field.FieldLabel>
+							<Input id="serving-grams" bind:value={servingGrams} min="1" type="number" />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="serving-meal">Meal label</Field.FieldLabel>
+							<Input id="serving-meal" bind:value={servingMeal} />
+						</Field.Field>
+					</Field.FieldGroup>
+					<Button disabled={servingSaving || foods.length === 0} onclick={logServing}>
+						{#if servingSaving}<Spinner data-icon="inline-start" />{/if}Log serving
+					</Button>
+					{#if foodMessage}<p class="text-muted-foreground text-sm">{foodMessage}</p>{/if}
+				</Field.FieldGroup>
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Saved meals</Card.Title>
+				<Card.Description>Bundle common food servings for one-tap logging.</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-4">
+				<Field.Field>
+					<Field.FieldLabel for="saved-meal-name">Meal name</Field.FieldLabel>
+					<Input id="saved-meal-name" bind:value={savedMealName} placeholder="Breakfast bowl" />
+				</Field.Field>
+				<Button variant="outline" disabled={!selectedFoodId} onclick={addMealItem}>
+					<PlusIcon data-icon="inline-start" />Add selected food · {servingGrams || 0} g
+				</Button>
+				{#if savedMealItems.length}
+					<div class="bg-muted/40 flex flex-col gap-2 rounded-xl p-3">
+						{#each savedMealItems as item, index}
+							<div class="flex items-center justify-between gap-3 text-sm">
+								<span
+									>{foods.find((food) => food.id === item.foodId)?.name ?? 'Food'} · {item.amountG} g</span
+								>
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									aria-label="Remove meal item"
+									onclick={() => (savedMealItems = savedMealItems.filter((_, i) => i !== index))}
+									><TrashIcon /></Button
+								>
+							</div>
+						{/each}
+					</div>
+				{/if}
+				<Button disabled={savedMealSaving || savedMealItems.length === 0} onclick={saveMeal}>
+					{#if savedMealSaving}<Spinner data-icon="inline-start" />{/if}Save meal
+				</Button>
+				{#if savedMealMessage}<p class="text-muted-foreground text-sm">{savedMealMessage}</p>{/if}
+				<div class="flex flex-col gap-2">
+					{#each savedMeals as meal}
+						<div
+							class="border-border flex items-center justify-between gap-3 rounded-xl border p-3"
+						>
+							<div>
+								<p class="font-medium">{meal.name}</p>
+								<p class="text-muted-foreground text-xs">{meal.items.length} foods</p>
+							</div>
+							<Button
+								size="sm"
+								disabled={savedMealLogId === meal.id}
+								onclick={() => logSavedMeal(meal.id, meal.name)}
+								>{#if savedMealLogId === meal.id}<Spinner data-icon="inline-start" />{/if}Log meal</Button
+							>
+						</div>
+					{/each}
+				</div>
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root
 			><Card.Header
 				><Card.Title>Today’s log</Card.Title><Card.Description
 					>{entries.length} entries</Card.Description
@@ -234,6 +489,31 @@
 				</ul></Card.Content
 			></Card.Root
 		>
+		{#if nutritionHistory.length}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title>Daily history</Card.Title>
+					<Card.Description>Recent calorie and macro totals</Card.Description>
+				</Card.Header>
+				<Card.Content class="flex flex-col gap-2">
+					{#each nutritionHistory as day}
+						<div class="flex items-center justify-between gap-3 text-sm">
+							<span
+								>{new Date(`${day.date}T12:00:00`).toLocaleDateString(undefined, {
+									month: 'short',
+									day: 'numeric'
+								})}</span
+							>
+							<span class="text-muted-foreground text-right tabular-nums"
+								>{day.calories} kcal · {(day.proteinX10 / 10).toFixed(0)}g P · {(
+									day.carbsX10 / 10
+								).toFixed(0)}g C · {(day.fatX10 / 10).toFixed(0)}g F</span
+							>
+						</div>
+					{/each}
+				</Card.Content>
+			</Card.Root>
+		{/if}
 	</main>
 	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
 			Loading nutrition…
