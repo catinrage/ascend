@@ -26,6 +26,7 @@
 
 <div class="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center gap-8 p-6">
 	<div class="text-center">
+		<img src="/brand/ascend-logo.png" alt="Ascend" class="mx-auto mb-4 size-16 object-contain" />
 		<h1 class="text-2xl font-bold tracking-widest">ASCEND</h1>
 		<p class="text-muted-foreground mt-2 text-sm">Personal training system</p>
 	</div>

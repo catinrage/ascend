@@ -1,0 +1,17 @@
+{
+	"name": "Ascend — Personal Training System",
+	"short_name": "Ascend",
+	"description": "Personal bodybuilding, strength, weight-loss and workout tracking.",
+	"start_url": "/",
+	"display": "standalone",
+	"background_color": "#09090b",
+	"theme_color": "#09090b",
+	"icons": [
+		{
+			"src": "/brand/ascend-icon.png",
+			"sizes": "1254x1254",
+			"type": "image/png",
+			"purpose": "any maskable"
+		}
+	]
+}

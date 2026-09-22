@@ -7,6 +7,7 @@
 - Keep the application in dark theme by default. The interface should use semantic shadcn-svelte tokens with the dark theme applied at the application root; light mode is not part of the initial release.
 - Use shadcn-svelte source components for shared UI primitives. Compose application-specific workout controls from those primitives rather than creating a parallel component library.
 - Docker is the deployment unit. The production image must run the SvelteKit Node server, migrate SQLite on startup, and persist the SQLite database through a mounted `/data` volume.
+- Brand assets live in `static/brand/`: `ascend-logo.png` is the transparent in-app mark and `ascend-icon.png` is the PWA install icon. Use the icon for favicon and manifest references rather than duplicating or recoloring it.
 - Commit each completed, verified slice before beginning the next one. Commit messages must follow Conventional Commits (for example `feat(ui): add mobile training shell` or `fix(auth): rate limit PIN failures`).
 
 Ascend should not try to be a social fitness platform, a marketplace, or a general-purpose gym app. It is your personal training system.
