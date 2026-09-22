@@ -2,6 +2,7 @@
 	"name": "acsend",
 	"private": true,
 	"version": "0.0.1",
+	"packageManager": "pnpm@10.23.0",
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
@@ -63,11 +64,5 @@
 		"better-sqlite3": "^11.10.0",
 		"drizzle-orm": "^0.40.1",
 		"zod": "^4.6.5"
-	},
-	"pnpm": {
-		"onlyBuiltDependencies": [
-			"esbuild",
-			"better-sqlite3"
-		]
 	}
 }
