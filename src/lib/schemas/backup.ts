@@ -8,4 +8,4 @@ export const backupEnvelopeSchema = z.object({
 });
 
 export type BackupEnvelope = z.infer<typeof backupEnvelopeSchema>;
-export const BACKUP_VERSION = 3;
+export const BACKUP_VERSION = 4;

@@ -2,6 +2,10 @@ import { db, sqlite } from '$lib/server/db';
 import * as schema from '$lib/server/db/schema';
 import { BACKUP_VERSION, backupEnvelopeSchema, type BackupEnvelope } from '$lib/schemas/backup';
 import { encodeCsv, type CsvValue } from './csv';
+import {
+	exportProgressPhotoAttachment,
+	restoreProgressPhotoAttachment
+} from '$lib/server/body/service';
 
 export const CSV_DATASETS = [
 	'workouts',
@@ -82,6 +86,12 @@ export async function exportBackup(): Promise<BackupEnvelope> {
 		const rows = await (db.select() as any).from(table);
 		data[key] = rows;
 	}
+	data.progressPhotoFiles = await Promise.all(
+		(data.progressPhotos as { filePath: string }[]).map(async (photo) => ({
+			filePath: photo.filePath,
+			dataBase64: await exportProgressPhotoAttachment(photo.filePath)
+		}))
+	);
 	return {
 		format: 'ascend',
 		version: BACKUP_VERSION,
@@ -93,6 +103,10 @@ export async function exportBackup(): Promise<BackupEnvelope> {
 export async function importBackup(raw: unknown): Promise<{ importedTables: number }> {
 	const parsed = backupEnvelopeSchema.parse(raw);
 	if (parsed.format !== 'ascend') throw new Error('Not an Ascend backup');
+	const photoFiles = parseProgressPhotoFiles(parsed);
+	for (const photo of photoFiles) {
+		await restoreProgressPhotoAttachment(photo.filePath, photo.dataBase64);
+	}
 	const tx = sqlite.transaction(() => {
 		// Delete in reverse order to respect FKs
 		for (const key of [...TABLE_ORDER].reverse()) {
@@ -136,6 +150,26 @@ export async function importBackup(raw: unknown): Promise<{ importedTables: numb
 		sqlite.pragma('foreign_keys=ON');
 	}
 	return { importedTables: TABLE_ORDER.length };
+}
+
+function parseProgressPhotoFiles(parsed: BackupEnvelope) {
+	const photoRows = (parsed.data.progressPhotos ?? []) as Record<string, unknown>[];
+	const attachments = (parsed.data.progressPhotoFiles ?? []).map((row) => {
+		if (typeof row.filePath !== 'string' || typeof row.dataBase64 !== 'string') {
+			throw new Error('Backup contains an invalid progress photo attachment.');
+		}
+		return { filePath: row.filePath, dataBase64: row.dataBase64 };
+	});
+
+	if (parsed.version >= 4) {
+		const attachedPaths = new Set(attachments.map((attachment) => attachment.filePath));
+		for (const photo of photoRows) {
+			if (typeof photo.filePath !== 'string' || !attachedPaths.has(photo.filePath)) {
+				throw new Error('Backup is missing a progress photo attachment.');
+			}
+		}
+	}
+	return attachments;
 }
 
 function tableName(key: string): string {

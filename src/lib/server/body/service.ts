@@ -141,6 +141,20 @@ export async function getProgressPhotoFile(id: string) {
 	};
 }
 
+export async function exportProgressPhotoAttachment(filePath: string) {
+	return (await readFile(photoFilePath(filePath))).toString('base64');
+}
+
+export async function restoreProgressPhotoAttachment(filePath: string, dataBase64: string) {
+	const extension = filePath.split('.').at(-1)?.toLowerCase();
+	const mime = extension === 'jpg' ? 'image/jpeg' : `image/${extension}`;
+	const decoded = decodeProgressPhoto(`data:${mime};base64,${dataBase64}`);
+	if (decoded.extension !== extension)
+		throw new Error('Progress photo extension does not match its data.');
+	await mkdir(photoDirectory, { recursive: true });
+	await writeFile(photoFilePath(filePath), decoded.buffer);
+}
+
 function photoFilePath(filePath: string) {
 	if (basename(filePath) !== filePath) throw new Error('Invalid progress photo path.');
 	return join(photoDirectory, filePath);
