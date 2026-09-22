@@ -3,15 +3,23 @@ import {
 	addPlanDaySchema,
 	addPlanExerciseSchema,
 	createPlanSchema,
-	savePlanScheduleSchema
+	movePlannedExerciseSchema,
+	planIdSchema,
+	savePlanScheduleSchema,
+	updateActivePlanSchema
 } from '$lib/schemas/training';
 import {
+	activatePlan,
 	addPlanExercise,
 	addActivePlanDay,
+	archivePlan,
 	createActivePlan,
 	getActivePlanBuilder,
 	getActivePlanSchedule,
 	listPlans,
+	movePlannedExercise,
+	removePlannedExercise,
+	updateActivePlan,
 	saveActivePlanSchedule
 } from '$lib/server/training/service';
 
@@ -25,4 +33,15 @@ export const addPlanDay = command(addPlanDaySchema, async (input) => addActivePl
 export const getActivePlanScheduleData = query(async () => getActivePlanSchedule());
 export const savePlanSchedule = command(savePlanScheduleSchema, async (input) =>
 	saveActivePlanSchedule(input)
+);
+export const saveActivePlan = command(updateActivePlanSchema, async (input) =>
+	updateActivePlan(input)
+);
+export const archiveTrainingPlan = command(planIdSchema, async ({ id }) => archivePlan(id));
+export const activateTrainingPlan = command(planIdSchema, async ({ id }) => activatePlan(id));
+export const moveExerciseInPlan = command(movePlannedExerciseSchema, async (input) =>
+	movePlannedExercise(input)
+);
+export const removeExerciseFromPlan = command(planIdSchema, async ({ id }) =>
+	removePlannedExercise(id)
 );

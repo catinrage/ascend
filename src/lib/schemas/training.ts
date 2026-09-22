@@ -26,6 +26,19 @@ export const addPlanDaySchema = z.object({
 	name: z.string().trim().min(1).max(120)
 });
 
+export const updateActivePlanSchema = z.object({
+	name: z.string().trim().min(1).max(120),
+	description: z.string().trim().max(1000).nullable(),
+	coachNotes: z.string().trim().max(3000).nullable()
+});
+
+export const planIdSchema = z.object({ id: z.uuid() });
+
+export const movePlannedExerciseSchema = z.object({
+	id: z.uuid(),
+	direction: z.enum(['up', 'down'])
+});
+
 export const logWorkoutSetSchema = z.object({
 	id: z.uuid(),
 	sessionExerciseId: z.uuid(),

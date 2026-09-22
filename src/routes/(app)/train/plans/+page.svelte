@@ -1,8 +1,13 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
+	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SaveIcon from '@lucide/svelte/icons/save';
+	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -13,11 +18,16 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { getExercises } from '$lib/features/library/library.remote';
 	import {
+		activateTrainingPlan,
 		addPlanDay,
 		addExerciseToPlan,
+		archiveTrainingPlan,
 		createPlan,
 		getActivePlanBuilderData,
-		getPlans
+		getPlans,
+		moveExerciseInPlan,
+		removeExerciseFromPlan,
+		saveActivePlan
 	} from '$lib/features/training/training.remote';
 
 	const plans = $derived(await getPlans());
@@ -40,12 +50,90 @@
 	let newDayName = $state('');
 	let daySaving = $state(false);
 	let dayMessage = $state('');
+	let activePlanName = $state('');
+	let activePlanDescription = $state('');
+	let activePlanCoachNotes = $state('');
+	let initializedPlanId = $state('');
+	let planSaving = $state(false);
+	let planMessage = $state('');
+	let planActionId = $state('');
 
 	$effect(() => {
 		if (builder && !builder.days.some((day) => day.id === selectedPlanDayId)) {
 			selectedPlanDayId = builder.days[0]?.id ?? '';
 		}
+		if (builder && initializedPlanId !== builder.plan.id) {
+			initializedPlanId = builder.plan.id;
+			activePlanName = builder.plan.name;
+			activePlanDescription = builder.plan.description ?? '';
+			activePlanCoachNotes = builder.plan.coachNotes ?? '';
+		}
 	});
+
+	async function savePlanDetails() {
+		if (!activePlanName.trim()) {
+			planMessage = 'Name the plan first.';
+			return;
+		}
+		planSaving = true;
+		planMessage = '';
+		try {
+			await saveActivePlan({
+				name: activePlanName,
+				description: activePlanDescription.trim() || null,
+				coachNotes: activePlanCoachNotes.trim() || null
+			});
+			planMessage = 'Plan details saved.';
+			await invalidateAll();
+		} catch (error) {
+			planMessage = error instanceof Error ? error.message : 'Could not save plan.';
+		} finally {
+			planSaving = false;
+		}
+	}
+
+	async function archiveActivePlan() {
+		if (!builder) return;
+		planActionId = builder.plan.id;
+		try {
+			await archiveTrainingPlan({ id: builder.plan.id });
+			initializedPlanId = '';
+			await invalidateAll();
+		} finally {
+			planActionId = '';
+		}
+	}
+
+	async function activatePlan(id: string) {
+		planActionId = id;
+		try {
+			await activateTrainingPlan({ id });
+			initializedPlanId = '';
+			await invalidateAll();
+		} finally {
+			planActionId = '';
+		}
+	}
+
+	async function moveExercise(id: string, direction: 'up' | 'down') {
+		planActionId = id;
+		try {
+			await moveExerciseInPlan({ id, direction });
+			await invalidateAll();
+		} finally {
+			planActionId = '';
+		}
+	}
+
+	async function removeExercise(id: string) {
+		planActionId = id;
+		try {
+			await removeExerciseFromPlan({ id });
+			await invalidateAll();
+		} finally {
+			planActionId = '';
+		}
+	}
 
 	async function save() {
 		message = '';
@@ -175,13 +263,50 @@
 			<Card.Root>
 				<Card.Header>
 					<div class="flex items-center justify-between gap-3">
-						<Card.Title>{builder.plan.name}</Card.Title>
-						<Badge>Active plan</Badge>
+						<div>
+							<Card.Title>{builder.plan.name}</Card.Title>
+							<Card.Description>Build the exact program your coach prescribed.</Card.Description>
+						</div>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Archive active plan"
+							disabled={planActionId === builder.plan.id}
+							onclick={archiveActivePlan}><ArchiveIcon /></Button
+						>
 					</div>
-					<Card.Description>Add workout days and their movements.</Card.Description>
 				</Card.Header>
 				<Card.Content>
 					<Field.FieldGroup>
+						<Field.Field>
+							<Field.FieldLabel for="active-plan-name">Plan name</Field.FieldLabel>
+							<Input id="active-plan-name" bind:value={activePlanName} maxlength={120} />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="active-plan-description">Description</Field.FieldLabel>
+							<Input
+								id="active-plan-description"
+								bind:value={activePlanDescription}
+								maxlength={1000}
+								placeholder="Block focus and intent"
+							/>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="active-plan-coach-notes">Coach notes</Field.FieldLabel>
+							<Input
+								id="active-plan-coach-notes"
+								bind:value={activePlanCoachNotes}
+								maxlength={3000}
+								placeholder="Progression rules, deload guidance…"
+							/>
+						</Field.Field>
+						<Button variant="outline" disabled={planSaving} onclick={savePlanDetails}>
+							{#if planSaving}<Spinner data-icon="inline-start" />{:else}<SaveIcon
+									data-icon="inline-start"
+								/>{/if}
+							Save plan details
+						</Button>
+						{#if planMessage}<p class="text-muted-foreground text-sm">{planMessage}</p>{/if}
 						<Field.Field>
 							<Field.FieldLabel for="new-plan-day">New training day</Field.FieldLabel>
 							<div class="flex gap-2">
@@ -267,18 +392,43 @@
 								<span class="font-medium">{day.name}</span>
 								<Badge variant="secondary">{day.exercises.length} movements</Badge>
 							</div>
-							{#each day.exercises as exercise}<div
+							{#each day.exercises as exercise, exerciseIndex}<div
 									class="text-muted-foreground flex items-center justify-between gap-4 text-sm"
 								>
 									<div class="flex min-w-0 flex-col">
 										<span class="text-foreground font-medium">{exercise.name}</span>
 										{#if exercise.notes}<span class="truncate text-xs">{exercise.notes}</span>{/if}
 									</div>
-									<span class="shrink-0 text-right"
-										>{exercise.setCount} × {exercise.sets[0]?.minReps ?? '—'}–{exercise.sets[0]
-											?.maxReps ?? '—'}<br />{exercise.restSeconds ?? 90}s · RIR {exercise.targetRir ??
-											'—'}</span
-									>
+									<div class="flex shrink-0 items-center gap-1">
+										<span class="mr-1 text-right"
+											>{exercise.setCount} × {exercise.sets[0]?.minReps ?? '—'}–{exercise.sets[0]
+												?.maxReps ?? '—'}<br />{exercise.restSeconds ?? 90}s · RIR {exercise.targetRir ??
+												'—'}</span
+										>
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											disabled={exerciseIndex === 0 || planActionId === exercise.id}
+											aria-label={`Move ${exercise.name} up`}
+											onclick={() => moveExercise(exercise.id, 'up')}><ChevronUpIcon /></Button
+										>
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											disabled={exerciseIndex === day.exercises.length - 1 ||
+												planActionId === exercise.id}
+											aria-label={`Move ${exercise.name} down`}
+											onclick={() => moveExercise(exercise.id, 'down')}><ChevronDownIcon /></Button
+										>
+										<Button
+											variant="ghost"
+											size="icon-xs"
+											class="text-destructive"
+											disabled={planActionId === exercise.id}
+											aria-label={`Remove ${exercise.name}`}
+											onclick={() => removeExercise(exercise.id)}><TrashIcon /></Button
+										>
+									</div>
 								</div>{:else}<p class="text-muted-foreground text-sm">
 									No movements added yet.
 								</p>{/each}
@@ -300,9 +450,19 @@
 										class="text-muted-foreground text-xs">{plan.scheduleMode} schedule</span
 									>
 								</div>
-								<Badge variant={plan.status === 'active' ? 'default' : 'secondary'}
-									>{plan.status}</Badge
-								>
+								{#if plan.status === 'active'}
+									<Badge>active</Badge>
+								{:else}
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={planActionId === plan.id}
+										onclick={() => activatePlan(plan.id)}
+										>{#if planActionId === plan.id}<Spinner
+												data-icon="inline-start"
+											/>{/if}Activate</Button
+									>
+								{/if}
 							</li>
 						{/each}
 					</ul>

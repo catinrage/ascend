@@ -1,4 +1,4 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import {
 	exercises,
@@ -13,6 +13,8 @@ import type {
 	addPlanDaySchema,
 	addPlanExerciseSchema,
 	createPlanSchema,
+	movePlannedExerciseSchema,
+	updateActivePlanSchema,
 	savePlanScheduleSchema
 } from '$lib/schemas/training';
 
@@ -171,6 +173,107 @@ export async function addActivePlanDay(input: typeof addPlanDaySchema._output) {
 		await tx.update(trainingPlans).set({ updatedAt: nowMs() }).where(eq(trainingPlans.id, plan.id));
 	});
 	return day;
+}
+
+export async function updateActivePlan(input: typeof updateActivePlanSchema._output) {
+	const plan =
+		(await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active')))[0] ?? null;
+	if (!plan) throw new Error('There is no active plan to update.');
+	const updatedAt = nowMs();
+	await db
+		.update(trainingPlans)
+		.set({ ...input, updatedAt })
+		.where(eq(trainingPlans.id, plan.id));
+	return { id: plan.id, ...input, updatedAt };
+}
+
+export async function archivePlan(id: string) {
+	const plan = (
+		await db.select({ id: trainingPlans.id }).from(trainingPlans).where(eq(trainingPlans.id, id))
+	)[0];
+	if (!plan) throw new Error('Plan not found.');
+	await db
+		.update(trainingPlans)
+		.set({ status: 'archived', endsAt: nowMs(), updatedAt: nowMs() })
+		.where(eq(trainingPlans.id, id));
+	return { id, status: 'archived' as const };
+}
+
+export async function activatePlan(id: string) {
+	const plan = (
+		await db.select({ id: trainingPlans.id }).from(trainingPlans).where(eq(trainingPlans.id, id))
+	)[0];
+	if (!plan) throw new Error('Plan not found.');
+	const timestamp = nowMs();
+	await db.transaction(async (tx) => {
+		await tx
+			.update(trainingPlans)
+			.set({ status: 'archived', endsAt: timestamp, updatedAt: timestamp })
+			.where(eq(trainingPlans.status, 'active'));
+		await tx
+			.update(trainingPlans)
+			.set({ status: 'active', startsAt: timestamp, endsAt: null, updatedAt: timestamp })
+			.where(eq(trainingPlans.id, id));
+	});
+	return { id, status: 'active' as const };
+}
+
+async function getActivePlannedExercise(id: string) {
+	return (
+		await db
+			.select({
+				id: plannedExercises.id,
+				planDayId: plannedExercises.planDayId,
+				position: plannedExercises.position
+			})
+			.from(plannedExercises)
+			.innerJoin(trainingPlanDays, eq(plannedExercises.planDayId, trainingPlanDays.id))
+			.innerJoin(trainingPlans, eq(trainingPlanDays.planId, trainingPlans.id))
+			.where(and(eq(plannedExercises.id, id), eq(trainingPlans.status, 'active')))
+			.limit(1)
+	)[0];
+}
+
+export async function movePlannedExercise(input: typeof movePlannedExerciseSchema._output) {
+	const exercise = await getActivePlannedExercise(input.id);
+	if (!exercise) throw new Error('Exercise not found in the active plan.');
+	const ordered = await db
+		.select({ id: plannedExercises.id, position: plannedExercises.position })
+		.from(plannedExercises)
+		.where(eq(plannedExercises.planDayId, exercise.planDayId))
+		.orderBy(asc(plannedExercises.position));
+	const currentIndex = ordered.findIndex((item) => item.id === exercise.id);
+	const siblingIndex = input.direction === 'up' ? currentIndex - 1 : currentIndex + 1;
+	const adjacent = ordered[siblingIndex];
+	if (!adjacent) return exercise;
+	await db.transaction(async (tx) => {
+		await tx
+			.update(plannedExercises)
+			.set({ position: adjacent.position })
+			.where(eq(plannedExercises.id, exercise.id));
+		await tx
+			.update(plannedExercises)
+			.set({ position: exercise.position })
+			.where(eq(plannedExercises.id, adjacent.id));
+	});
+	return { ...exercise, position: adjacent.position };
+}
+
+export async function removePlannedExercise(id: string) {
+	const exercise = await getActivePlannedExercise(id);
+	if (!exercise) throw new Error('Exercise not found in the active plan.');
+	await db.delete(plannedExercises).where(eq(plannedExercises.id, id));
+	const remaining = await db
+		.select({ id: plannedExercises.id })
+		.from(plannedExercises)
+		.where(eq(plannedExercises.planDayId, exercise.planDayId))
+		.orderBy(asc(plannedExercises.position));
+	await db.transaction(async (tx) => {
+		for (const [position, item] of remaining.entries()) {
+			await tx.update(plannedExercises).set({ position }).where(eq(plannedExercises.id, item.id));
+		}
+	});
+	return { id };
 }
 
 export async function getActivePlanSchedule() {
