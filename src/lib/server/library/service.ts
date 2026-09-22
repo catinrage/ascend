@@ -1,11 +1,12 @@
 import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { bars, equipment, exercises } from '$lib/server/db/schema';
+import { bars, equipment, exercises, plateInventory } from '$lib/server/db/schema';
 import { newId, nowMs } from '$lib/schemas/common';
 import type {
 	createBarSchema,
 	createEquipmentSchema,
-	createExerciseSchema
+	createExerciseSchema,
+	savePlateInventorySchema
 } from '$lib/schemas/library';
 
 export async function listExercises() {
@@ -50,4 +51,32 @@ export async function createBar(input: typeof createBarSchema._output) {
 	};
 	await db.insert(bars).values(bar);
 	return bar;
+}
+
+export async function listPlateInventory() {
+	return db
+		.select()
+		.from(plateInventory)
+		.where(eq(plateInventory.active, 1))
+		.orderBy(asc(plateInventory.weightG));
+}
+
+export async function savePlateInventory(input: typeof savePlateInventorySchema._output) {
+	const existing = (
+		await db
+			.select({ id: plateInventory.id })
+			.from(plateInventory)
+			.where(eq(plateInventory.weightG, input.weightG))
+			.limit(1)
+	)[0];
+	if (existing) {
+		await db
+			.update(plateInventory)
+			.set({ availableCount: input.availableCount, active: 1 })
+			.where(eq(plateInventory.id, existing.id));
+		return { id: existing.id, ...input, active: 1 };
+	}
+	const plate = { id: newId(), ...input, active: 1 };
+	await db.insert(plateInventory).values(plate);
+	return plate;
 }

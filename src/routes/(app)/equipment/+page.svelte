@@ -1,20 +1,26 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import CalculatorIcon from '@lucide/svelte/icons/calculator';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import { calculatePlatesWithInventory } from '$lib/domain/plates';
 	import {
 		addBar,
 		addEquipment,
 		getBars,
-		getEquipment
+		getEquipment,
+		getPlateInventory,
+		savePlate
 	} from '$lib/features/library/library.remote';
 
 	const equipment = $derived(await getEquipment());
 	const bars = $derived(await getBars());
+	const plates = $derived(await getPlateInventory());
 	const equipmentTypes = [
 		['barbell', 'Barbell'],
 		['ez_bar', 'EZ bar'],
@@ -39,6 +45,29 @@
 	let barEquipmentId = $state('');
 	let barSaving = $state(false);
 	let barMessage = $state('');
+	let plateWeightKg = $state('20');
+	let plateCount = $state('2');
+	let plateSaving = $state(false);
+	let plateMessage = $state('');
+	let calculatorBarId = $state('');
+	let targetWeightKg = $state('');
+	const plateCalculation = $derived.by(() => {
+		const bar = bars.find((item) => item.id === calculatorBarId);
+		const targetG = Math.round(Number(targetWeightKg.replace(',', '.')) * 1000);
+		if (!bar || !Number.isFinite(targetG) || targetG <= 0) return null;
+		return calculatePlatesWithInventory(
+			targetG,
+			bar.weightG,
+			plates.map((plate) => ({
+				weightG: plate.weightG,
+				availablePairs: Math.floor(plate.availableCount / 2)
+			}))
+		);
+	});
+
+	$effect(() => {
+		if (!calculatorBarId && bars[0]) calculatorBarId = bars[0].id;
+	});
 
 	async function saveEquipment() {
 		equipmentMessage = '';
@@ -79,12 +108,38 @@
 			barSaving = false;
 		}
 	}
+
+	async function savePlateEntry() {
+		plateMessage = '';
+		const weightG = Math.round(Number(plateWeightKg.replace(',', '.')) * 1000);
+		const availableCount = Number(plateCount);
+		if (
+			!Number.isFinite(weightG) ||
+			weightG <= 0 ||
+			!Number.isInteger(availableCount) ||
+			availableCount < 0
+		) {
+			plateMessage = 'Enter a plate weight and the number of individual plates available.';
+			return;
+		}
+		plateSaving = true;
+		try {
+			await savePlate({ weightG, availableCount });
+			plateMessage = 'Plate inventory updated.';
+			await invalidateAll();
+		} catch (error) {
+			plateMessage = error instanceof Error ? error.message : 'Could not update plate inventory.';
+		} finally {
+			plateSaving = false;
+		}
+	}
 </script>
 
 <svelte:boundary>
 	<div class="flex flex-col gap-4 p-4">
 		<header class="flex flex-col gap-1">
-			<h1 class="text-xl font-semibold">Equipment</h1>
+			<Badge variant="outline">GYM SETUP</Badge>
+			<h1 class="text-3xl font-semibold tracking-tight">Equipment</h1>
 			<p class="text-muted-foreground text-sm">
 				Record the equipment and bars available at your gym.
 			</p>
@@ -130,6 +185,103 @@
 				{#if equipmentMessage}<p class="text-muted-foreground mt-3 text-sm">
 						{equipmentMessage}
 					</p>{/if}
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Plate inventory</Card.Title>
+				<Card.Description
+					>Counts are individual plates; Ascend calculates matching pairs.</Card.Description
+				>
+			</Card.Header>
+			<Card.Content>
+				<Field.FieldGroup>
+					<div class="grid grid-cols-2 gap-3">
+						<Field.Field>
+							<Field.FieldLabel for="plate-weight">Plate kg</Field.FieldLabel>
+							<Input
+								id="plate-weight"
+								bind:value={plateWeightKg}
+								inputmode="decimal"
+								min="0.25"
+								type="number"
+							/>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="plate-count">Available count</Field.FieldLabel>
+							<Input
+								id="plate-count"
+								bind:value={plateCount}
+								inputmode="numeric"
+								min="0"
+								type="number"
+							/>
+						</Field.Field>
+					</div>
+					<Field.Field>
+						<Button class="w-full" disabled={plateSaving} onclick={savePlateEntry}>
+							{#if plateSaving}<Spinner data-icon="inline-start" />{/if}{plateSaving
+								? 'Saving…'
+								: 'Save plate inventory'}
+						</Button>
+					</Field.Field>
+				</Field.FieldGroup>
+				{#if plateMessage}<p class="text-muted-foreground mt-3 text-sm">{plateMessage}</p>{/if}
+			</Card.Content>
+			<Card.Footer class="flex flex-wrap gap-2">
+				{#each plates as plate}<Badge variant="secondary"
+						>{(plate.weightG / 1000).toFixed(2)} kg × {plate.availableCount}</Badge
+					>{:else}<span class="text-muted-foreground text-sm">No plates recorded yet.</span>{/each}
+			</Card.Footer>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<div class="flex items-center gap-2">
+					<CalculatorIcon /><Card.Title>Plate calculator</Card.Title>
+				</div>
+				<Card.Description>Enter the total weight you want on the bar.</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				<Field.FieldGroup>
+					<Field.Field>
+						<Field.FieldLabel for="calculator-bar">Bar</Field.FieldLabel>
+						<NativeSelect.Root id="calculator-bar" bind:value={calculatorBarId}>
+							<NativeSelect.Option value="">Choose a bar</NativeSelect.Option>
+							{#each bars as bar}<NativeSelect.Option value={bar.id}
+									>{bar.name} · {(bar.weightG / 1000).toFixed(1)} kg</NativeSelect.Option
+								>{/each}
+						</NativeSelect.Root>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for="target-weight">Target total kg</Field.FieldLabel>
+						<Input
+							id="target-weight"
+							bind:value={targetWeightKg}
+							inputmode="decimal"
+							min="0"
+							type="number"
+							placeholder="100"
+						/>
+					</Field.Field>
+				</Field.FieldGroup>
+				{#if plateCalculation}
+					<div class="bg-muted/50 mt-4 flex flex-col gap-2 rounded-md p-4">
+						{#if plateCalculation.achievable}
+							<p class="font-medium">Load each side with</p>
+							<div class="flex flex-wrap gap-2">
+								{#each plateCalculation.perSide as plate}<Badge
+										>{(plate / 1000).toFixed(2)} kg</Badge
+									>{:else}<Badge>Bar only</Badge>{/each}
+							</div>
+						{:else}
+							<p class="text-destructive text-sm">
+								That exact total is not possible with the current inventory.
+							</p>
+						{/if}
+					</div>
+				{/if}
 			</Card.Content>
 		</Card.Root>
 

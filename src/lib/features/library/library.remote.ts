@@ -1,5 +1,10 @@
 import { command, query } from '$app/server';
-import { createBarSchema, createEquipmentSchema, createExerciseSchema } from '$lib/schemas/library';
+import {
+	createBarSchema,
+	createEquipmentSchema,
+	createExerciseSchema,
+	savePlateInventorySchema
+} from '$lib/schemas/library';
 import * as library from '$lib/server/library/service';
 
 export const getExercises = query(async () => {
@@ -20,3 +25,7 @@ export const getBars = query(async () => {
 export const addBar = command(createBarSchema, async (input) => {
 	return library.createBar(input);
 });
+export const getPlateInventory = query(async () => library.listPlateInventory());
+export const savePlate = command(savePlateInventorySchema, async (input) =>
+	library.savePlateInventory(input)
+);

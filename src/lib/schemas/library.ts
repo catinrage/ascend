@@ -34,3 +34,8 @@ export const createBarSchema = z.object({
 	equipmentId: z.string().uuid().optional(),
 	notes: z.string().trim().max(4000).optional()
 });
+
+export const savePlateInventorySchema = z.object({
+	weightG: weightGSchema.positive(),
+	availableCount: z.number().int().min(0).max(100)
+});
