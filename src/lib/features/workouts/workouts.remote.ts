@@ -2,6 +2,7 @@ import { command, query } from '$app/server';
 import { z } from 'zod';
 import {
 	finishActiveWorkout,
+	deleteLatestWorkoutSet,
 	getActiveWorkout,
 	getActiveWorkoutDetail,
 	getLastCompletedSession,
@@ -12,11 +13,14 @@ import {
 	logWorkoutSet,
 	setWorkoutExerciseSkipped,
 	startWorkout,
+	updateWorkoutSet,
 	updateActiveWorkoutSession
 } from '$lib/server/workouts/service';
 import {
 	logWorkoutSetSchema,
+	deleteWorkoutSetSchema,
 	setWorkoutExerciseSkippedSchema,
+	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
 import { uuidSchema } from '$lib/schemas/common';
@@ -43,6 +47,12 @@ export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDeta
 export const startActiveWorkout = command(z.object({}), async () => startWorkout());
 export const finishWorkout = command(z.object({}), async () => finishActiveWorkout());
 export const logSet = command(logWorkoutSetSchema, async (input) => logWorkoutSet(input));
+export const editWorkoutSet = command(updateWorkoutSetSchema, async (input) =>
+	updateWorkoutSet(input)
+);
+export const removeLatestWorkoutSet = command(deleteWorkoutSetSchema, async ({ id }) =>
+	deleteLatestWorkoutSet(id)
+);
 export const toggleExerciseSkipped = command(setWorkoutExerciseSkippedSchema, async (input) =>
 	setWorkoutExerciseSkipped(input)
 );

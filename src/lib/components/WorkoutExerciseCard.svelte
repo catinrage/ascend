@@ -2,8 +2,11 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import HistoryIcon from '@lucide/svelte/icons/history';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import SkipForwardIcon from '@lucide/svelte/icons/skip-forward';
+	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
+	import XIcon from '@lucide/svelte/icons/x';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -30,6 +33,8 @@
 		exercise,
 		pendingSets,
 		onLog,
+		onUpdate,
+		onDelete,
 		onRest,
 		onToggleSkip
 	}: {
@@ -51,6 +56,16 @@
 			rpeX10: number | null;
 			notes: string | null;
 		}) => Promise<void>;
+		onUpdate: (input: {
+			id: string;
+			reps: number;
+			displayWeightG: number;
+			type: SetType;
+			rir: number | null;
+			rpeX10: number | null;
+			notes: string | null;
+		}) => Promise<void>;
+		onDelete: (id: string) => Promise<void>;
 		onRest: (seconds: number) => void;
 		onToggleSkip: (sessionExerciseId: string, skipped: boolean) => Promise<void>;
 	} = $props();
@@ -63,6 +78,42 @@
 	let saving = $state(false);
 	let message = $state('');
 	let skipSaving = $state(false);
+	let editingId = $state<string | null>(null);
+	let deletingId = $state<string | null>(null);
+
+	function clearForm() {
+		reps = '';
+		weightKg = '';
+		setType = 'working';
+		rir = '';
+		rpe = '';
+		notes = '';
+		editingId = null;
+	}
+
+	function edit(set: WorkoutSet) {
+		editingId = set.id;
+		reps = set.reps?.toString() ?? '';
+		weightKg = ((set.displayWeightG ?? 0) / 1000).toString();
+		setType = set.type as SetType;
+		rir = set.rir?.toString() ?? '';
+		rpe = set.rpeX10 === null ? '' : (set.rpeX10 / 10).toString();
+		notes = set.notes ?? '';
+		message = '';
+	}
+
+	async function remove(id: string) {
+		deletingId = id;
+		message = '';
+		try {
+			await onDelete(id);
+			if (editingId === id) clearForm();
+		} catch (error) {
+			message = error instanceof Error ? error.message : 'Could not remove the set.';
+		} finally {
+			deletingId = null;
+		}
+	}
 
 	async function toggleSkip() {
 		skipSaving = true;
@@ -96,21 +147,22 @@
 		}
 		saving = true;
 		try {
-			await onLog({
-				sessionExerciseId: exercise.id,
+			const values = {
 				reps: parsedReps,
 				displayWeightG,
 				type: setType,
 				rir: parsedRir,
 				rpeX10: parsedRpeX10,
 				notes: notes.trim() || null
-			});
-			onRest(exercise.restSeconds ?? 90);
-			reps = '';
-			weightKg = '';
-			rir = '';
-			rpe = '';
-			notes = '';
+			};
+			if (editingId) {
+				await onUpdate({ id: editingId, ...values });
+				message = 'Set corrected.';
+			} else {
+				await onLog({ sessionExerciseId: exercise.id, ...values });
+				onRest(exercise.restSeconds ?? 90);
+			}
+			clearForm();
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not save set.';
 		} finally {
@@ -158,15 +210,37 @@
 				</div>
 			{/if}
 			{#if exercise.sets.length}
-				<div class="text-muted-foreground flex flex-col gap-1 text-xs">
-					{#each exercise.sets as set}
-						<span
-							>{set.type}
-							{set.position + 1}: {set.reps} reps · {((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg{set.rir !==
-							null
-								? ` · ${set.rir} RIR`
-								: ''}</span
+				<div class="flex flex-col gap-1">
+					{#each exercise.sets as set, index}
+						<div
+							class="hover:bg-muted/50 flex min-h-8 items-center justify-between gap-2 rounded-md px-2 transition-colors"
 						>
+							<span class="text-muted-foreground text-xs"
+								><span class="capitalize">{set.type}</span>
+								{set.position + 1}: {set.reps} reps · {((set.displayWeightG ?? 0) / 1000).toFixed(
+									1
+								)} kg{set.rir !== null ? ` · ${set.rir} RIR` : ''}</span
+							>
+							<div class="flex items-center">
+								<Button
+									variant="ghost"
+									size="icon-xs"
+									aria-label={`Edit set ${set.position + 1}`}
+									onclick={() => edit(set)}><PencilIcon /></Button
+								>
+								{#if index === exercise.sets.length - 1}
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										class="text-destructive"
+										disabled={deletingId === set.id}
+										aria-label={`Remove set ${set.position + 1}`}
+										onclick={() => remove(set.id)}
+										>{#if deletingId === set.id}<Spinner />{:else}<TrashIcon />{/if}</Button
+									>
+								{/if}
+							</div>
+						</div>
 					{/each}
 				</div>
 			{/if}
@@ -253,10 +327,18 @@
 					placeholder="Optional cue or pain note"
 				/>
 			</Field.Field>
+			{#if editingId}
+				<div class="bg-muted/50 flex items-center justify-between rounded-md px-3 py-2">
+					<span class="text-sm font-medium">Correcting logged set</span>
+					<Button variant="ghost" size="sm" onclick={clearForm}
+						><XIcon data-icon="inline-start" />Cancel</Button
+					>
+				</div>
+			{/if}
 			<Button class="w-full" disabled={saving} onclick={save}>
 				{#if saving}<Spinner data-icon="inline-start" />{/if}<CheckIcon
 					data-icon="inline-start"
-				/>Log set
+				/>{editingId ? 'Save correction' : 'Log set'}
 			</Button>
 			<Button class="w-full" variant="ghost" disabled={skipSaving} onclick={toggleSkip}>
 				{#if skipSaving}<Spinner data-icon="inline-start" />{:else}<SkipForwardIcon

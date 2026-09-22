@@ -5,6 +5,7 @@
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TimerIcon from '@lucide/svelte/icons/timer';
+	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -27,8 +28,10 @@
 	} from '$lib/domain/timer';
 	import {
 		finishWorkout,
+		editWorkoutSet,
 		getActiveWorkoutDetailData,
 		logSet,
+		removeLatestWorkoutSet,
 		saveWorkoutSessionDetails,
 		startActiveWorkout,
 		toggleExerciseSkipped
@@ -43,6 +46,17 @@
 	let pendingSets = $state<QueuedWorkoutSet[]>([]);
 	let syncing = $state(false);
 	let syncMessage = $state('');
+	let undoing = $state(false);
+	let lastDeletedSet = $state<{
+		id: string;
+		sessionExerciseId: string;
+		reps: number;
+		displayWeightG: number;
+		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
+		rir: number | null;
+		rpeX10: number | null;
+		notes: string | null;
+	} | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
 	const currentPendingSets = $derived(
@@ -149,6 +163,7 @@
 		notes: string | null;
 	}) {
 		if (!workout) throw new Error('No active workout was found.');
+		lastDeletedSet = null;
 		const queued = {
 			id: crypto.randomUUID(),
 			sessionId: workout.id,
@@ -183,6 +198,36 @@
 		await invalidateAll();
 	}
 
+	async function updateSet(input: {
+		id: string;
+		reps: number;
+		displayWeightG: number;
+		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
+		rir: number | null;
+		rpeX10: number | null;
+		notes: string | null;
+	}) {
+		await editWorkoutSet(input);
+		await invalidateAll();
+	}
+
+	async function removeSet(id: string) {
+		lastDeletedSet = await removeLatestWorkoutSet({ id });
+		await invalidateAll();
+	}
+
+	async function undoRemoveSet() {
+		if (!lastDeletedSet) return;
+		undoing = true;
+		try {
+			await logSet(lastDeletedSet);
+			lastDeletedSet = null;
+			await invalidateAll();
+		} finally {
+			undoing = false;
+		}
+	}
+
 	async function saveSessionDetails(input: {
 		energyBefore: number | null;
 		sleepHours: number | null;
@@ -214,6 +259,19 @@
 				</p>
 			</header>
 			<div class="flex flex-col gap-3">
+				{#if lastDeletedSet}
+					<div
+						class="bg-card border-border flex items-center justify-between gap-3 rounded-xl border p-3 shadow-sm"
+					>
+						<p class="text-sm">Latest set removed.</p>
+						<Button variant="outline" size="sm" disabled={undoing} onclick={undoRemoveSet}>
+							{#if undoing}<Spinner data-icon="inline-start" />{:else}<UndoIcon
+									data-icon="inline-start"
+								/>{/if}
+							Undo
+						</Button>
+					</div>
+				{/if}
 				<WorkoutReadinessCard
 					values={{
 						energyBefore: workout.energyBefore,
@@ -270,6 +328,8 @@
 						{exercise}
 						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)}
 						onLog={saveSet}
+						onUpdate={updateSet}
+						onDelete={removeSet}
 						onRest={startRest}
 						onToggleSkip={toggleSkip}
 					/>{:else}<p class="text-muted-foreground text-sm">

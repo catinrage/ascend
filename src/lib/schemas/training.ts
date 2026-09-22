@@ -28,6 +28,18 @@ export const logWorkoutSetSchema = z.object({
 	notes: z.string().trim().max(500).nullable().default(null)
 });
 
+export const updateWorkoutSetSchema = z.object({
+	id: z.uuid(),
+	reps: z.number().int().min(1).max(1000),
+	displayWeightG: z.number().int().min(0).max(1_000_000),
+	type: setTypeSchema,
+	rir: z.number().int().min(0).max(10).nullable(),
+	rpeX10: z.number().int().min(10).max(100).nullable(),
+	notes: z.string().trim().max(500).nullable()
+});
+
+export const deleteWorkoutSetSchema = z.object({ id: z.uuid() });
+
 export const setWorkoutExerciseSkippedSchema = z.object({
 	sessionExerciseId: z.uuid(),
 	skipped: z.boolean()

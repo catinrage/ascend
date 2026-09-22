@@ -17,9 +17,11 @@ import {
 import { sevenDayAverage } from '$lib/domain/body';
 import { epley1RM } from '$lib/domain/oneRM';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
+import { setTypeSchema } from '$lib/schemas/common';
 import type {
 	logWorkoutSetSchema,
 	setWorkoutExerciseSkippedSchema,
+	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
 
@@ -424,6 +426,88 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 	};
 	await db.insert(workoutSets).values(set);
 	return set;
+}
+
+export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._output) {
+	const session = await getActiveWorkout();
+	if (!session) throw new Error('Start a workout before changing sets.');
+	const existing = (
+		await db
+			.select({ id: workoutSets.id })
+			.from(workoutSets)
+			.innerJoin(
+				workoutSessionExercises,
+				eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+			)
+			.where(and(eq(workoutSets.id, input.id), eq(workoutSessionExercises.sessionId, session.id)))
+			.limit(1)
+	)[0];
+	if (!existing) throw new Error('Set not found in this workout.');
+	const updatedAt = Date.now();
+	await db
+		.update(workoutSets)
+		.set({
+			reps: input.reps,
+			displayWeightG: input.displayWeightG,
+			normalizedExternalWeightG: input.displayWeightG,
+			type: input.type,
+			rir: input.rir,
+			rpeX10: input.rpeX10,
+			isFailure: input.type === 'failure' ? 1 : 0,
+			notes: input.notes,
+			updatedAt
+		})
+		.where(eq(workoutSets.id, input.id));
+	return { ...input, updatedAt };
+}
+
+export async function deleteLatestWorkoutSet(id: string) {
+	const session = await getActiveWorkout();
+	if (!session) throw new Error('Start a workout before changing sets.');
+	const existing = (
+		await db
+			.select({
+				id: workoutSets.id,
+				sessionExerciseId: workoutSets.sessionExerciseId,
+				position: workoutSets.position,
+				type: workoutSets.type,
+				reps: workoutSets.reps,
+				displayWeightG: workoutSets.displayWeightG,
+				rir: workoutSets.rir,
+				rpeX10: workoutSets.rpeX10,
+				notes: workoutSets.notes
+			})
+			.from(workoutSets)
+			.innerJoin(
+				workoutSessionExercises,
+				eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+			)
+			.where(and(eq(workoutSets.id, id), eq(workoutSessionExercises.sessionId, session.id)))
+			.limit(1)
+	)[0];
+	if (!existing) throw new Error('Set not found in this workout.');
+	const latest = (
+		await db
+			.select({ id: workoutSets.id })
+			.from(workoutSets)
+			.where(eq(workoutSets.sessionExerciseId, existing.sessionExerciseId))
+			.orderBy(desc(workoutSets.position))
+			.limit(1)
+	)[0];
+	if (latest?.id !== id) throw new Error('Only the latest set for an exercise can be removed.');
+	if (existing.reps === null || existing.displayWeightG === null)
+		throw new Error('This set cannot be restored safely.');
+	await db.delete(workoutSets).where(eq(workoutSets.id, id));
+	return {
+		id: existing.id,
+		sessionExerciseId: existing.sessionExerciseId,
+		reps: existing.reps,
+		displayWeightG: existing.displayWeightG,
+		type: setTypeSchema.parse(existing.type),
+		rir: existing.rir,
+		rpeX10: existing.rpeX10,
+		notes: existing.notes
+	};
 }
 
 export async function setWorkoutExerciseSkipped(
