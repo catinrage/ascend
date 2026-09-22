@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { scheduleModeSchema, uuidSchema } from '$lib/schemas/common';
 
 export const createPlanSchema = z.object({
 	name: z.string().trim().min(1).max(120),
@@ -17,3 +18,36 @@ export const logWorkoutSetSchema = z.object({
 	reps: z.number().int().min(1).max(1000),
 	displayWeightG: z.number().int().min(0).max(1_000_000)
 });
+
+export const savePlanScheduleSchema = z
+	.object({
+		scheduleMode: scheduleModeSchema,
+		slots: z
+			.array(
+				z.object({
+					planDayId: uuidSchema,
+					weekday: z.number().int().min(0).max(6)
+				})
+			)
+			.max(7)
+	})
+	.superRefine((input, context) => {
+		const usedWeekdays = new Set<number>();
+		for (const [index, slot] of input.slots.entries()) {
+			if (usedWeekdays.has(slot.weekday)) {
+				context.addIssue({
+					code: 'custom',
+					path: ['slots', index, 'weekday'],
+					message: 'Each weekday can only have one training day.'
+				});
+			}
+			usedWeekdays.add(slot.weekday);
+		}
+		if (input.scheduleMode === 'weekly' && input.slots.length === 0) {
+			context.addIssue({
+				code: 'custom',
+				path: ['slots'],
+				message: 'Choose at least one day for a weekly schedule.'
+			});
+		}
+	});

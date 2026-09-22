@@ -4,11 +4,16 @@ import {
 	exercises,
 	plannedExercises,
 	plannedSets,
+	planScheduleSlots,
 	trainingPlanDays,
 	trainingPlans
 } from '$lib/server/db/schema';
 import { newId, nowMs } from '$lib/schemas/common';
-import type { addPlanExerciseSchema, createPlanSchema } from '$lib/schemas/training';
+import type {
+	addPlanExerciseSchema,
+	createPlanSchema,
+	savePlanScheduleSchema
+} from '$lib/schemas/training';
 
 export async function listPlans() {
 	return db.select().from(trainingPlans).orderBy(desc(trainingPlans.updatedAt));
@@ -138,4 +143,57 @@ export async function addPlanExercise(input: typeof addPlanExerciseSchema._outpu
 		);
 	});
 	return plannedExercise;
+}
+
+export async function getActivePlanSchedule() {
+	const plan =
+		(await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active')))[0] ?? null;
+	if (!plan) return null;
+	const [days, slots] = await Promise.all([
+		db
+			.select()
+			.from(trainingPlanDays)
+			.where(eq(trainingPlanDays.planId, plan.id))
+			.orderBy(asc(trainingPlanDays.position)),
+		db
+			.select({ planDayId: planScheduleSlots.planDayId, weekday: planScheduleSlots.weekday })
+			.from(planScheduleSlots)
+			.where(eq(planScheduleSlots.planId, plan.id))
+			.orderBy(asc(planScheduleSlots.weekday))
+	]);
+	return { plan, days, slots };
+}
+
+export async function saveActivePlanSchedule(input: typeof savePlanScheduleSchema._output) {
+	const plan =
+		(await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active')))[0] ?? null;
+	if (!plan) throw new Error('Create an active plan before scheduling it.');
+	const days = await db
+		.select({ id: trainingPlanDays.id })
+		.from(trainingPlanDays)
+		.where(eq(trainingPlanDays.planId, plan.id));
+	const knownDayIds = new Set(days.map((day) => day.id));
+	if (input.slots.some((slot) => !knownDayIds.has(slot.planDayId))) {
+		throw new Error('A scheduled day does not belong to the active plan.');
+	}
+	const timestamp = nowMs();
+	await db.transaction(async (tx) => {
+		await tx.delete(planScheduleSlots).where(eq(planScheduleSlots.planId, plan.id));
+		if (input.scheduleMode === 'weekly' && input.slots.length > 0) {
+			await tx.insert(planScheduleSlots).values(
+				input.slots.map((slot, position) => ({
+					id: newId(),
+					planId: plan.id,
+					planDayId: slot.planDayId,
+					weekday: slot.weekday,
+					position
+				}))
+			);
+		}
+		await tx
+			.update(trainingPlans)
+			.set({ scheduleMode: input.scheduleMode, updatedAt: timestamp })
+			.where(eq(trainingPlans.id, plan.id));
+	});
+	return { scheduleMode: input.scheduleMode, slots: input.slots };
 }
