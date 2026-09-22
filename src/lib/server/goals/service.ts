@@ -1,16 +1,26 @@
 import { desc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { goals } from '$lib/server/db/schema';
+import { exercises, goals } from '$lib/server/db/schema';
+import type { createGoalSchema } from '$lib/schemas/goals';
 export async function listGoals() {
-	return db.select().from(goals).where(eq(goals.status, 'active')).orderBy(desc(goals.startsAt));
+	return db.select().from(goals).orderBy(desc(goals.startsAt));
 }
-export async function createGoal(input: { name: string; targetValue: number; unit: string }) {
+export async function createGoal(input: typeof createGoalSchema._output) {
+	if (input.exerciseId) {
+		const exercise = (
+			await db
+				.select({ id: exercises.id })
+				.from(exercises)
+				.where(eq(exercises.id, input.exerciseId))
+		)[0];
+		if (!exercise) throw new Error('Choose an exercise from your library.');
+	}
 	const now = Date.now();
 	const row = {
 		id: crypto.randomUUID(),
-		type: 'bodyweight',
+		type: input.type,
 		name: input.name,
-		exerciseId: null,
+		exerciseId: input.exerciseId,
 		measurementType: null,
 		startValue: null,
 		targetValue: input.targetValue,
@@ -23,4 +33,10 @@ export async function createGoal(input: { name: string; targetValue: number; uni
 	};
 	await db.insert(goals).values(row);
 	return row;
+}
+
+export async function completeGoal(id: string) {
+	const completedAt = Date.now();
+	await db.update(goals).set({ status: 'completed', completedAt }).where(eq(goals.id, id));
+	return { id, completedAt };
 }
