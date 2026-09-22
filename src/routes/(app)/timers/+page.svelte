@@ -359,14 +359,14 @@
 		</Card.Root>
 
 		{#if timer && !isComplete}
-			<Button
-				class="self-center"
-				variant="ghost"
-				size="sm"
-				onclick={() => timer && save(extendTimer(timer, 30_000))}
-			>
-				<PlusIcon data-icon="inline-start" />Add 30 seconds
-			</Button>
+			<div class="flex self-center rounded-lg border p-1">
+				<Button variant="ghost" size="sm" onclick={() => timer && save(extendTimer(timer, 15_000))}>
+					<PlusIcon data-icon="inline-start" />15 seconds
+				</Button>
+				<Button variant="ghost" size="sm" onclick={() => timer && save(extendTimer(timer, 30_000))}>
+					<PlusIcon data-icon="inline-start" />30 seconds
+				</Button>
+			</div>
 		{/if}
 	{:else if mode === 'stopwatch'}
 		<Card.Root class="overflow-hidden">

@@ -29,9 +29,9 @@
 		}
 	}
 
-	function addTime() {
+	function addTime(extraMs: number) {
 		if (!timer) return;
-		const next = extendTimer(timer, 30_000);
+		const next = extendTimer(timer, extraMs);
 		localStorage.setItem(storageKey, JSON.stringify(next));
 		timer = next;
 	}
@@ -60,9 +60,12 @@
 					<span class="font-mono text-lg leading-none tabular-nums">{formatClock(remaining)}</span>
 				</div>
 			</a>
-			<Button variant="outline" size="sm" onclick={addTime}>
-				<PlusIcon data-icon="inline-start" />30s
-			</Button>
+			<div class="flex gap-1">
+				<Button variant="outline" size="sm" onclick={() => addTime(15_000)}>
+					<PlusIcon data-icon="inline-start" />15s
+				</Button>
+				<Button variant="outline" size="sm" onclick={() => addTime(30_000)}>30s</Button>
+			</div>
 		</div>
 	</div>
 {/if}

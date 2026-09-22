@@ -347,8 +347,14 @@
 									>
 								</div>
 							</div>
-							<div class="flex items-center gap-2">
+							<div class="flex items-center gap-1.5">
 								<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
+								><Button
+									size="sm"
+									variant="outline"
+									onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
+									>+15s</Button
+								>
 								><Button
 									size="sm"
 									variant="outline"
