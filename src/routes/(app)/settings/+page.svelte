@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
+	import DownloadIcon from '@lucide/svelte/icons/download';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -8,12 +9,21 @@
 	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
-	import { getBackup, getDbInfo, restoreBackup } from '$lib/features/backup/backup.remote';
+	import {
+		getBackup,
+		getCsvExport,
+		getDbInfo,
+		restoreBackup
+	} from '$lib/features/backup/backup.remote';
 
 	const settings = $derived(await getSettings());
 	const dbInfo = $derived(await getDbInfo());
 
 	let backupMessage = $state('');
+	let csvDataset = $state<
+		'workouts' | 'sets' | 'body-weight' | 'measurements' | 'nutrition' | 'goals'
+	>('workouts');
+	let csvExporting = $state(false);
 	let initialized = $state(false);
 	let autoRest = $state('on');
 	let timerSound = $state('on');
@@ -89,6 +99,26 @@
 			backupMessage = err instanceof Error ? err.message : 'Import failed';
 		} finally {
 			input.value = '';
+		}
+	}
+
+	async function doCsvExport() {
+		backupMessage = '';
+		csvExporting = true;
+		try {
+			const exported = await getCsvExport(csvDataset);
+			const blob = new Blob([exported.content], { type: 'text/csv;charset=utf-8' });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = exported.filename;
+			a.click();
+			URL.revokeObjectURL(url);
+			backupMessage = `${exported.rowCount} ${csvDataset} rows exported.`;
+		} catch (error) {
+			backupMessage = error instanceof Error ? error.message : 'CSV export failed';
+		} finally {
+			csvExporting = false;
 		}
 	}
 </script>
@@ -167,9 +197,30 @@
 		</Card.Root>
 
 		<Card.Root>
-			<Card.Header><Card.Title>Data</Card.Title></Card.Header>
+			<Card.Header>
+				<Card.Title>Data</Card.Title>
+				<Card.Description>Keep a portable copy or analyze your history elsewhere.</Card.Description>
+			</Card.Header>
 			<Card.Content class="flex flex-col gap-3">
 				<Button class="w-full" variant="secondary" onclick={doExport}>Export Ascend Backup</Button>
+				<Field.FieldGroup class="grid grid-cols-[1fr_auto] gap-2">
+					<Field.Field>
+						<Field.FieldLabel for="csv-dataset">CSV dataset</Field.FieldLabel>
+						<NativeSelect.Root id="csv-dataset" bind:value={csvDataset}>
+							<NativeSelect.Option value="workouts">Workout sessions</NativeSelect.Option>
+							<NativeSelect.Option value="sets">Workout sets</NativeSelect.Option>
+							<NativeSelect.Option value="body-weight">Body weight</NativeSelect.Option>
+							<NativeSelect.Option value="measurements">Measurements</NativeSelect.Option>
+							<NativeSelect.Option value="nutrition">Nutrition</NativeSelect.Option>
+							<NativeSelect.Option value="goals">Goals</NativeSelect.Option>
+						</NativeSelect.Root>
+					</Field.Field>
+					<Button class="self-end" variant="outline" disabled={csvExporting} onclick={doCsvExport}>
+						{#if csvExporting}<Spinner data-icon="inline-start" />{:else}<DownloadIcon
+								data-icon="inline-start"
+							/>{/if}Export CSV
+					</Button>
+				</Field.FieldGroup>
 				<Field.Field>
 					<Field.FieldLabel for="restore-backup">Import Ascend Backup</Field.FieldLabel>
 					<Input id="restore-backup" type="file" accept="application/json" onchange={doImport} />

@@ -1,6 +1,18 @@
 import { db, sqlite } from '$lib/server/db';
 import * as schema from '$lib/server/db/schema';
 import { BACKUP_VERSION, backupEnvelopeSchema, type BackupEnvelope } from '$lib/schemas/backup';
+import { encodeCsv, type CsvValue } from './csv';
+
+export const CSV_DATASETS = [
+	'workouts',
+	'sets',
+	'body-weight',
+	'measurements',
+	'nutrition',
+	'goals'
+] as const;
+
+export type CsvDataset = (typeof CSV_DATASETS)[number];
 
 const TABLE_ORDER = [
 	'appSettings',
@@ -179,4 +191,128 @@ export async function getDatabaseInfo() {
 		info[t.name] = row.c;
 	}
 	return { tables: info, version: BACKUP_VERSION };
+}
+
+export function exportCsvDataset(dataset: CsvDataset) {
+	const { rows, headers } = csvRows(dataset);
+	return {
+		filename: `${dataset}-${new Date().toISOString().slice(0, 10)}.csv`,
+		content: encodeCsv(rows, headers),
+		rowCount: rows.length
+	};
+}
+
+function csvRows(dataset: CsvDataset): {
+	rows: Record<string, CsvValue>[];
+	headers: string[];
+} {
+	switch (dataset) {
+		case 'workouts':
+			return queryCsv(
+				`SELECT ws.id AS session_id,
+					ws.started_at AS started_at,
+					ws.ended_at AS ended_at,
+					ws.status,
+					tp.name AS plan,
+					COALESCE(tpd.title, tpd.name) AS workout,
+					ROUND((ws.ended_at - ws.started_at) / 60000.0, 1) AS duration_minutes,
+					COUNT(CASE WHEN wset.status = 'completed' AND wset.type = 'working' THEN 1 END) AS working_sets,
+					ROUND(COALESCE(SUM(CASE WHEN wset.status = 'completed' THEN wset.normalized_external_weight_g * wset.reps END), 0) / 1000.0, 2) AS volume_kg,
+					ws.energy_before,
+					ws.energy_after,
+					ws.difficulty,
+					ws.notes
+				FROM workout_sessions ws
+				LEFT JOIN training_plans tp ON tp.id = ws.training_plan_id
+				LEFT JOIN training_plan_days tpd ON tpd.id = ws.training_plan_day_id
+				LEFT JOIN workout_session_exercises wse ON wse.session_id = ws.id
+				LEFT JOIN workout_sets wset ON wset.session_exercise_id = wse.id
+				GROUP BY ws.id
+				ORDER BY ws.started_at DESC`,
+				['started_at', 'ended_at']
+			);
+		case 'sets':
+			return queryCsv(
+				`SELECT wset.id AS set_id,
+					ws.id AS session_id,
+					ws.started_at AS workout_date,
+					e.name AS exercise,
+					wset.position + 1 AS set_number,
+					wset.type,
+					wset.status,
+					wset.load_type,
+					ROUND(wset.display_weight_g / 1000.0, 3) AS display_weight_kg,
+					ROUND(wset.normalized_external_weight_g / 1000.0, 3) AS normalized_weight_kg,
+					wset.reps,
+					wset.rir,
+					ROUND(wset.rpe_x10 / 10.0, 1) AS rpe,
+					wset.is_failure,
+					wset.completed_at,
+					wset.notes
+				FROM workout_sets wset
+				JOIN workout_session_exercises wse ON wse.id = wset.session_exercise_id
+				JOIN workout_sessions ws ON ws.id = wse.session_id
+				JOIN exercises e ON e.id = wse.exercise_id
+				ORDER BY ws.started_at DESC, wse.position, wset.position`,
+				['workout_date', 'completed_at']
+			);
+		case 'body-weight':
+			return queryCsv(
+				`SELECT id, measured_at, ROUND(weight_g / 1000.0, 3) AS weight_kg, condition, notes
+				FROM body_weight_entries ORDER BY measured_at DESC`,
+				['measured_at']
+			);
+		case 'measurements':
+			return queryCsv(
+				`SELECT id, measured_at, type, custom_name, ROUND(value_mm / 10.0, 1) AS value_cm, notes
+				FROM body_measurements ORDER BY measured_at DESC`,
+				['measured_at']
+			);
+		case 'nutrition':
+			return queryCsv(
+				`SELECT ne.id, ne.consumed_at, f.name AS food, ne.amount_g, ne.calories,
+					ROUND(ne.protein_x10 / 10.0, 1) AS protein_g,
+					ROUND(ne.carbs_x10 / 10.0, 1) AS carbs_g,
+					ROUND(ne.fat_x10 / 10.0, 1) AS fat_g,
+					ne.water_ml, ne.meal, ne.notes
+				FROM nutrition_entries ne
+				LEFT JOIN foods f ON f.id = ne.food_id
+				ORDER BY ne.consumed_at DESC`,
+				['consumed_at']
+			);
+		case 'goals':
+			return queryCsv(
+				`SELECT g.id, g.type, g.name, e.name AS exercise, g.measurement_type,
+					g.start_value, g.target_value, g.unit, g.starts_at, g.target_at,
+					g.completed_at, g.status, g.notes
+				FROM goals g
+				LEFT JOIN exercises e ON e.id = g.exercise_id
+				ORDER BY COALESCE(g.starts_at, 0) DESC`,
+				['starts_at', 'target_at', 'completed_at']
+			);
+	}
+}
+
+function queryCsv(sql: string, timestampColumns: string[]) {
+	const rows = sqlite.prepare(sql).all() as Record<string, CsvValue>[];
+	const headers = columnsFromSql(rows, sql);
+	return {
+		headers,
+		rows: rows.map((row) => {
+			const formatted = { ...row };
+			for (const column of timestampColumns) {
+				const value = formatted[column];
+				if (typeof value === 'number') formatted[column] = new Date(value).toISOString();
+			}
+			return formatted;
+		})
+	};
+}
+
+function columnsFromSql(rows: Record<string, CsvValue>[], sql: string): string[] {
+	if (rows[0]) return Object.keys(rows[0]);
+	return sqlite
+		.prepare(sql)
+		.columns()
+		.map((column) => column.name);
 }
