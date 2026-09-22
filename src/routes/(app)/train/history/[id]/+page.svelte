@@ -92,6 +92,19 @@
 								</div>
 								<Badge variant="secondary">{exercise.sets.length} sets</Badge>
 							</div>
+							{#if exercise.originalName}
+								<Card.Description>
+									Replaced {exercise.originalName}{exercise.substitutionReason
+										? ` · ${exercise.substitutionReason}`
+										: ''}
+								</Card.Description>
+							{:else if exercise.isSkipped === 1}
+								<Card.Description>
+									Skipped{exercise.skipReason
+										? ` · ${exercise.skipReason.replaceAll('_', ' ')}`
+										: ''}
+								</Card.Description>
+							{/if}
 						</Card.Header>
 						<Card.Content class="flex flex-col gap-2">
 							{#each exercise.sets as set}

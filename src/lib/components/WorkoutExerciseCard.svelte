@@ -3,6 +3,7 @@
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import SkipForwardIcon from '@lucide/svelte/icons/skip-forward';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
@@ -18,6 +19,8 @@
 
 	type SetType =
 		'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
+	type SkipReason =
+		'pain' | 'equipment_unavailable' | 'time' | 'coach_instruction' | 'fatigue' | 'other';
 	type WorkoutSet = {
 		id: string;
 		position: number;
@@ -31,21 +34,28 @@
 
 	let {
 		exercise,
+		substitutionOptions,
 		pendingSets,
 		onLog,
 		onUpdate,
 		onDelete,
+		onSubstitute,
 		onRest,
 		onToggleSkip
 	}: {
 		exercise: {
 			id: string;
+			exerciseId: string;
 			name: string;
+			originalName: string | null;
+			substitutionReason: string | null;
 			restSeconds: number | null;
 			isSkipped: number;
+			skipReason: string | null;
 			sets: WorkoutSet[];
 			previousSets: WorkoutSet[];
 		};
+		substitutionOptions: { id: string; name: string }[];
 		pendingSets: QueuedWorkoutSet[];
 		onLog: (input: {
 			sessionExerciseId: string;
@@ -66,8 +76,17 @@
 			notes: string | null;
 		}) => Promise<void>;
 		onDelete: (id: string) => Promise<void>;
+		onSubstitute: (
+			sessionExerciseId: string,
+			exerciseId: string,
+			reason: string | null
+		) => Promise<void>;
 		onRest: (seconds: number) => void;
-		onToggleSkip: (sessionExerciseId: string, skipped: boolean) => Promise<void>;
+		onToggleSkip: (
+			sessionExerciseId: string,
+			skipped: boolean,
+			reason: SkipReason | null
+		) => Promise<void>;
 	} = $props();
 	let reps = $state('');
 	let weightKg = $state('');
@@ -80,6 +99,12 @@
 	let skipSaving = $state(false);
 	let editingId = $state<string | null>(null);
 	let deletingId = $state<string | null>(null);
+	let skipOpen = $state(false);
+	let skipReason = $state<SkipReason>('other');
+	let substituteOpen = $state(false);
+	let substituteExerciseId = $state('');
+	let substitutionReason = $state('');
+	let substituteSaving = $state(false);
 
 	function clearForm() {
 		reps = '';
@@ -119,11 +144,43 @@
 		skipSaving = true;
 		message = '';
 		try {
-			await onToggleSkip(exercise.id, exercise.isSkipped !== 1);
+			await onToggleSkip(exercise.id, exercise.isSkipped !== 1, null);
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not update the exercise.';
 		} finally {
 			skipSaving = false;
+		}
+	}
+
+	async function confirmSkip() {
+		skipSaving = true;
+		message = '';
+		try {
+			await onToggleSkip(exercise.id, true, skipReason);
+			skipOpen = false;
+		} catch (error) {
+			message = error instanceof Error ? error.message : 'Could not skip the exercise.';
+		} finally {
+			skipSaving = false;
+		}
+	}
+
+	async function substitute() {
+		if (!substituteExerciseId) {
+			message = 'Choose a replacement exercise.';
+			return;
+		}
+		substituteSaving = true;
+		message = '';
+		try {
+			await onSubstitute(exercise.id, substituteExerciseId, substitutionReason.trim() || null);
+			substituteOpen = false;
+			substituteExerciseId = '';
+			substitutionReason = '';
+		} catch (error) {
+			message = error instanceof Error ? error.message : 'Could not replace the exercise.';
+		} finally {
+			substituteSaving = false;
 		}
 	}
 
@@ -183,8 +240,10 @@
 		</div>
 		<Card.Description>
 			{exercise.isSkipped === 1
-				? 'Skipped for this session'
-				: `${exercise.sets.length} completed sets · ${exercise.restSeconds ?? 90}s rest`}
+				? `Skipped${exercise.skipReason ? ` · ${exercise.skipReason.replaceAll('_', ' ')}` : ''}`
+				: exercise.originalName
+					? `Replaced ${exercise.originalName}${exercise.substitutionReason ? ` · ${exercise.substitutionReason}` : ''}`
+					: `${exercise.sets.length} completed sets · ${exercise.restSeconds ?? 90}s rest`}
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
@@ -195,6 +254,36 @@
 					/>{/if}Return to workout
 			</Button>
 		{:else}
+			{#if substituteOpen}
+				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-replacement`}>Replacement</Field.FieldLabel>
+						<NativeSelect.Root id={`${exercise.id}-replacement`} bind:value={substituteExerciseId}>
+							<NativeSelect.Option value="">Choose exercise</NativeSelect.Option>
+							{#each substitutionOptions.filter((option) => option.id !== exercise.exerciseId) as option}
+								<NativeSelect.Option value={option.id}>{option.name}</NativeSelect.Option>
+							{/each}
+						</NativeSelect.Root>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-substitution-reason`}>Reason</Field.FieldLabel>
+						<Input
+							id={`${exercise.id}-substitution-reason`}
+							bind:value={substitutionReason}
+							maxlength={300}
+							placeholder="Machine occupied, discomfort…"
+						/>
+					</Field.Field>
+					<div class="grid grid-cols-2 gap-2">
+						<Button variant="ghost" onclick={() => (substituteOpen = false)}>Cancel</Button>
+						<Button disabled={substituteSaving} onclick={substitute}>
+							{#if substituteSaving}<Spinner data-icon="inline-start" />{:else}<RefreshCwIcon
+									data-icon="inline-start"
+								/>{/if}Replace
+						</Button>
+					</div>
+				</div>
+			{/if}
 			{#if exercise.previousSets.length}
 				<div class="bg-muted/50 flex flex-col gap-2 rounded-md p-3">
 					<div class="text-muted-foreground flex items-center gap-2 text-xs font-medium">
@@ -340,11 +429,42 @@
 					data-icon="inline-start"
 				/>{editingId ? 'Save correction' : 'Log set'}
 			</Button>
-			<Button class="w-full" variant="ghost" disabled={skipSaving} onclick={toggleSkip}>
-				{#if skipSaving}<Spinner data-icon="inline-start" />{:else}<SkipForwardIcon
-						data-icon="inline-start"
-					/>{/if}Skip exercise
-			</Button>
+			<div class="grid grid-cols-2 gap-2">
+				<Button
+					variant="outline"
+					disabled={exercise.sets.length > 0 || pendingSets.length > 0}
+					onclick={() => (substituteOpen = !substituteOpen)}
+				>
+					<RefreshCwIcon data-icon="inline-start" />{exercise.originalName
+						? 'Change again'
+						: 'Replace'}
+				</Button>
+				<Button variant="outline" onclick={() => (skipOpen = !skipOpen)}>
+					<SkipForwardIcon data-icon="inline-start" />Skip
+				</Button>
+			</div>
+			{#if skipOpen}
+				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-skip-reason`}
+							>Why are you skipping?</Field.FieldLabel
+						>
+						<NativeSelect.Root id={`${exercise.id}-skip-reason`} bind:value={skipReason}>
+							<NativeSelect.Option value="pain">Pain</NativeSelect.Option>
+							<NativeSelect.Option value="equipment_unavailable"
+								>Equipment unavailable</NativeSelect.Option
+							>
+							<NativeSelect.Option value="time">Time</NativeSelect.Option>
+							<NativeSelect.Option value="coach_instruction">Coach instruction</NativeSelect.Option>
+							<NativeSelect.Option value="fatigue">Fatigue</NativeSelect.Option>
+							<NativeSelect.Option value="other">Other</NativeSelect.Option>
+						</NativeSelect.Root>
+					</Field.Field>
+					<Button variant="destructive" disabled={skipSaving} onclick={confirmSkip}>
+						{#if skipSaving}<Spinner data-icon="inline-start" />{/if}Confirm skip
+					</Button>
+				</div>
+			{/if}
 		{/if}
 		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
 	</Card.Content>

@@ -13,6 +13,7 @@ import {
 	logWorkoutSet,
 	setWorkoutExerciseSkipped,
 	startWorkout,
+	substituteWorkoutExercise,
 	updateWorkoutSet,
 	updateActiveWorkoutSession
 } from '$lib/server/workouts/service';
@@ -20,6 +21,7 @@ import {
 	logWorkoutSetSchema,
 	deleteWorkoutSetSchema,
 	setWorkoutExerciseSkippedSchema,
+	substituteWorkoutExerciseSchema,
 	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
@@ -55,6 +57,9 @@ export const removeLatestWorkoutSet = command(deleteWorkoutSetSchema, async ({ i
 );
 export const toggleExerciseSkipped = command(setWorkoutExerciseSkippedSchema, async (input) =>
 	setWorkoutExerciseSkipped(input)
+);
+export const replaceWorkoutExercise = command(substituteWorkoutExerciseSchema, async (input) =>
+	substituteWorkoutExercise(input)
 );
 export const saveWorkoutSessionDetails = command(updateWorkoutSessionSchema, async (input) =>
 	updateActiveWorkoutSession(input)

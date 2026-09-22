@@ -32,6 +32,7 @@
 		getActiveWorkoutDetailData,
 		logSet,
 		removeLatestWorkoutSet,
+		replaceWorkoutExercise,
 		saveWorkoutSessionDetails,
 		startActiveWorkout,
 		toggleExerciseSkipped
@@ -193,8 +194,22 @@
 		localStorage.setItem(restTimerStorageKey, JSON.stringify(next));
 	}
 
-	async function toggleSkip(sessionExerciseId: string, skipped: boolean) {
-		await toggleExerciseSkipped({ sessionExerciseId, skipped });
+	async function toggleSkip(
+		sessionExerciseId: string,
+		skipped: boolean,
+		reason:
+			'pain' | 'equipment_unavailable' | 'time' | 'coach_instruction' | 'fatigue' | 'other' | null
+	) {
+		await toggleExerciseSkipped({ sessionExerciseId, skipped, reason });
+		await invalidateAll();
+	}
+
+	async function substituteExercise(
+		sessionExerciseId: string,
+		exerciseId: string,
+		reason: string | null
+	) {
+		await replaceWorkoutExercise({ sessionExerciseId, exerciseId, reason });
 		await invalidateAll();
 	}
 
@@ -326,10 +341,12 @@
 				</Card.Root>
 				{#each workout.exercises as exercise}<WorkoutExerciseCard
 						{exercise}
+						substitutionOptions={workout.substitutionOptions}
 						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)}
 						onLog={saveSet}
 						onUpdate={updateSet}
 						onDelete={removeSet}
+						onSubstitute={substituteExercise}
 						onRest={startRest}
 						onToggleSkip={toggleSkip}
 					/>{:else}<p class="text-muted-foreground text-sm">

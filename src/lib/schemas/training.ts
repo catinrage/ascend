@@ -42,7 +42,16 @@ export const deleteWorkoutSetSchema = z.object({ id: z.uuid() });
 
 export const setWorkoutExerciseSkippedSchema = z.object({
 	sessionExerciseId: z.uuid(),
-	skipped: z.boolean()
+	skipped: z.boolean(),
+	reason: z
+		.enum(['pain', 'equipment_unavailable', 'time', 'coach_instruction', 'fatigue', 'other'])
+		.nullable()
+});
+
+export const substituteWorkoutExerciseSchema = z.object({
+	sessionExerciseId: z.uuid(),
+	exerciseId: z.uuid(),
+	reason: z.string().trim().max(300).nullable()
 });
 
 export const updateWorkoutSessionSchema = z.object({
