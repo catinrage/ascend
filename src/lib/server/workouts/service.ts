@@ -35,6 +35,47 @@ export async function getLastCompletedSession() {
 	return rows[0] ?? null;
 }
 
+export async function getWorkoutHistory(limit = 50) {
+	const sessions = await db
+		.select({
+			session: workoutSessions,
+			dayName: trainingPlanDays.name,
+			dayTitle: trainingPlanDays.title
+		})
+		.from(workoutSessions)
+		.leftJoin(trainingPlanDays, eq(workoutSessions.trainingPlanDayId, trainingPlanDays.id))
+		.where(eq(workoutSessions.status, 'completed'))
+		.orderBy(desc(workoutSessions.endedAt))
+		.limit(limit);
+	return Promise.all(
+		sessions.map(async ({ session, dayName, dayTitle }) => {
+			const sessionExercises = await db
+				.select({ id: workoutSessionExercises.id })
+				.from(workoutSessionExercises)
+				.where(eq(workoutSessionExercises.sessionId, session.id));
+			const sets = await Promise.all(
+				sessionExercises.map((exercise) =>
+					db.select().from(workoutSets).where(eq(workoutSets.sessionExerciseId, exercise.id))
+				)
+			);
+			const completedSets = sets.flat();
+			const volumeG = completedSets.reduce(
+				(total, set) => total + (set.reps ?? 0) * (set.normalizedExternalWeightG ?? 0),
+				0
+			);
+			return {
+				id: session.id,
+				endedAt: session.endedAt,
+				startedAt: session.startedAt,
+				name: dayTitle ?? dayName ?? 'Workout',
+				exerciseCount: sessionExercises.length,
+				setCount: completedSets.length,
+				volumeG
+			};
+		})
+	);
+}
+
 export async function getActiveWorkout() {
 	const rows = await db
 		.select()

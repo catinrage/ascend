@@ -5,6 +5,7 @@ import {
 	getActiveWorkout,
 	getActiveWorkoutDetail,
 	getLastCompletedSession,
+	getWorkoutHistory,
 	getToday,
 	logWorkoutSet,
 	startWorkout
@@ -22,6 +23,8 @@ export const getActiveWorkoutData = query(async () => {
 export const getLastSession = query(async () => {
 	return getLastCompletedSession();
 });
+
+export const getWorkoutHistoryData = query(async () => getWorkoutHistory());
 
 export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDetail());
 export const startActiveWorkout = command(z.object({}), async () => startWorkout());

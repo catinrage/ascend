@@ -31,7 +31,7 @@
 		<Card.Root>
 			<Card.Header>
 				<Card.Title>History</Card.Title>
-				<Card.Description>Workout history lands in Phase 7.</Card.Description>
+				<Card.Description>Review your completed sessions, volume, and set count.</Card.Description>
 			</Card.Header>
 			<Card.Content
 				><Button href="/train/history" variant="secondary" class="w-full">View history</Button
