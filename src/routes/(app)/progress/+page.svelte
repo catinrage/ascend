@@ -10,11 +10,13 @@
 	import * as Chart from '$lib/components/ui/chart';
 	import * as Empty from '$lib/components/ui/empty';
 	import {
+		getMuscleSetStatsData,
 		getPersonalRecordsData,
 		getWorkoutHistoryData
 	} from '$lib/features/workouts/workouts.remote';
 	const sessions = $derived(await getWorkoutHistoryData());
 	const records = $derived(await getPersonalRecordsData());
+	const muscleStats = $derived(await getMuscleSetStatsData());
 	const volume = $derived(sessions.reduce((total, session) => total + session.volumeG, 0));
 	const sets = $derived(sessions.reduce((total, session) => total + session.setCount, 0));
 	const best = $derived(
@@ -22,6 +24,9 @@
 			(current, session) => (!current || session.volumeG > current.volumeG ? session : current),
 			null
 		)
+	);
+	const sessionsLast28Days = $derived(
+		sessions.filter((session) => session.startedAt >= Date.now() - 28 * 86_400_000).length
 	);
 	const chartConfig = {
 		volumeKg: { label: 'Volume (kg)', color: 'var(--chart-1)' }
@@ -76,6 +81,24 @@
 					></Card.Root
 				>
 			</div>
+			<Card.Root>
+				<Card.Header>
+					<Card.Title>Consistency</Card.Title>
+					<Card.Description>Your recent training rhythm</Card.Description>
+				</Card.Header>
+				<Card.Content class="grid grid-cols-2 gap-3">
+					<div class="bg-muted/50 rounded-xl p-3">
+						<p class="text-2xl font-semibold tabular-nums">{sessionsLast28Days}</p>
+						<p class="text-muted-foreground text-xs">sessions · 28 days</p>
+					</div>
+					<div class="bg-muted/50 rounded-xl p-3">
+						<p class="text-2xl font-semibold tabular-nums">
+							{weeklyVolume.filter((week) => week.sessions > 0).length}/8
+						</p>
+						<p class="text-muted-foreground text-xs">active weeks</p>
+					</div>
+				</Card.Content>
+			</Card.Root>
 			<Card.Root
 				><Card.Header
 					><Card.Title>Recorded volume</Card.Title><Card.Description
@@ -114,6 +137,25 @@
 					</Chart.Container>
 				</Card.Content>
 			</Card.Root>
+			{#if muscleStats.length}
+				<Card.Root>
+					<Card.Header>
+						<Card.Title>Muscle volume</Card.Title>
+						<Card.Description>Weighted working sets from your exercise map</Card.Description>
+					</Card.Header>
+					<Card.Content class="flex flex-col gap-3">
+						{#each muscleStats as muscle}
+							<div class="flex items-center justify-between gap-3 text-sm">
+								<span class="font-medium">{muscle.name}</span>
+								<div class="text-right tabular-nums">
+									<p>{muscle.sets7.toFixed(1)} sets · 7d</p>
+									<p class="text-muted-foreground text-xs">{muscle.sets30.toFixed(1)} · 30d</p>
+								</div>
+							</div>
+						{/each}
+					</Card.Content>
+				</Card.Root>
+			{/if}
 			{#if best}<Card.Root
 					><Card.Header
 						><div class="flex items-center gap-3">

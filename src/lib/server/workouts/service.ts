@@ -12,6 +12,8 @@ import {
 	plannedSets,
 	workoutSessionExercises,
 	exercises,
+	exerciseMuscles,
+	muscles,
 	workoutSets
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
@@ -294,6 +296,43 @@ export async function getExerciseProgress(exerciseId: string) {
 		sessions.set(row.sessionId, session);
 	}
 	return { exercise, sessions: [...sessions.values()] };
+}
+
+export async function getMuscleSetStats() {
+	const now = Date.now();
+	const rows = await db
+		.select({
+			muscleId: muscles.id,
+			muscleName: muscles.name,
+			contribution: exerciseMuscles.contribution,
+			setType: workoutSets.type,
+			completedAt: workoutSets.completedAt
+		})
+		.from(workoutSets)
+		.innerJoin(
+			workoutSessionExercises,
+			eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+		)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.innerJoin(exerciseMuscles, eq(workoutSessionExercises.exerciseId, exerciseMuscles.exerciseId))
+		.innerJoin(muscles, eq(exerciseMuscles.muscleId, muscles.id))
+		.where(eq(workoutSessions.status, 'completed'));
+	const countedSetTypes = new Set(['working', 'backoff', 'drop', 'failure', 'amrap']);
+	const stats = new Map<string, { id: string; name: string; sets7: number; sets30: number }>();
+	for (const row of rows) {
+		if (!countedSetTypes.has(row.setType) || row.completedAt === null) continue;
+		const stat = stats.get(row.muscleId) ?? {
+			id: row.muscleId,
+			name: row.muscleName,
+			sets7: 0,
+			sets30: 0
+		};
+		const age = now - row.completedAt;
+		if (age <= 30 * 86_400_000) stat.sets30 += row.contribution;
+		if (age <= 7 * 86_400_000) stat.sets7 += row.contribution;
+		stats.set(row.muscleId, stat);
+	}
+	return [...stats.values()].sort((a, b) => b.sets7 - a.sets7 || b.sets30 - a.sets30);
 }
 
 export async function getActiveWorkout() {
