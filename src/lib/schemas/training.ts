@@ -100,6 +100,13 @@ export const updateWorkoutSessionSchema = z.object({
 	notes: z.string().trim().max(2000).nullable()
 });
 
+export const finishWorkoutSchema = z.object({
+	energyAfter: z.number().int().min(1).max(5).nullable(),
+	difficulty: z.number().int().min(1).max(5).nullable(),
+	painLevel: z.enum(['none', 'mild', 'moderate', 'severe']).nullable(),
+	bodyWeightG: z.number().int().positive().max(500_000).nullable()
+});
+
 export const savePlanScheduleSchema = z
 	.object({
 		scheduleMode: scheduleModeSchema,

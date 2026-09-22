@@ -23,6 +23,7 @@ import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$li
 import { setTypeSchema } from '$lib/schemas/common';
 import type {
 	logWorkoutSetSchema,
+	finishWorkoutSchema,
 	setWorkoutExerciseSkippedSchema,
 	substituteWorkoutExerciseSchema,
 	updateWorkoutSetSchema,
@@ -800,13 +801,19 @@ export async function updateActiveWorkoutSession(input: typeof updateWorkoutSess
 	return { id: session.id, ...input, updatedAt };
 }
 
-export async function finishActiveWorkout() {
+export async function finishActiveWorkout(input: typeof finishWorkoutSchema._output) {
 	const session = await getActiveWorkout();
 	if (!session) throw new Error('There is no active workout to finish.');
 	const timestamp = Date.now();
 	await db
 		.update(workoutSessions)
-		.set({ status: 'completed', endedAt: timestamp, leftAt: timestamp, updatedAt: timestamp })
+		.set({
+			...input,
+			status: 'completed',
+			endedAt: timestamp,
+			leftAt: timestamp,
+			updatedAt: timestamp
+		})
 		.where(eq(workoutSessions.id, session.id));
 	return { id: session.id, endedAt: timestamp };
 }

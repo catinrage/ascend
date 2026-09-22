@@ -22,6 +22,7 @@ import {
 import {
 	logWorkoutSetSchema,
 	deleteWorkoutSetSchema,
+	finishWorkoutSchema,
 	setWorkoutExerciseSkippedSchema,
 	substituteWorkoutExerciseSchema,
 	updateWorkoutSetSchema,
@@ -53,7 +54,9 @@ export const getWorkoutSessionDetailData = query(uuidSchema, async (sessionId) =
 
 export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDetail());
 export const startActiveWorkout = command(z.object({}), async () => startWorkout());
-export const finishWorkout = command(z.object({}), async () => finishActiveWorkout());
+export const finishWorkout = command(finishWorkoutSchema, async (input) =>
+	finishActiveWorkout(input)
+);
 export const logSet = command(logWorkoutSetSchema, async (input) => logWorkoutSet(input));
 export const editWorkoutSet = command(updateWorkoutSetSchema, async (input) =>
 	updateWorkoutSet(input)

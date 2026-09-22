@@ -108,7 +108,7 @@
 					></Card.Root
 				>
 			</div>
-			{#if session.energyBefore || session.sleepHours || session.soreness || session.motivation || session.notes}
+			{#if session.energyBefore || session.energyAfter || session.difficulty || session.painLevel || session.bodyWeightG || session.sleepHours || session.soreness || session.motivation || session.notes}
 				<Card.Root size="sm">
 					<Card.Header>
 						<Card.Title class="text-base">Session context</Card.Title>
@@ -118,6 +118,18 @@
 						<div class="flex flex-wrap gap-2">
 							{#if session.energyBefore}<Badge variant="secondary"
 									>Energy {session.energyBefore}/5</Badge
+								>{/if}
+							{#if session.energyAfter}<Badge variant="secondary"
+									>After {session.energyAfter}/5</Badge
+								>{/if}
+							{#if session.difficulty}<Badge variant="secondary"
+									>Difficulty {session.difficulty}/5</Badge
+								>{/if}
+							{#if session.painLevel}<Badge variant="secondary" class="capitalize"
+									>{session.painLevel} pain</Badge
+								>{/if}
+							{#if session.bodyWeightG}<Badge variant="secondary"
+									>{(session.bodyWeightG / 1000).toFixed(1)} kg</Badge
 								>{/if}
 							{#if session.soreness}<Badge variant="secondary">Soreness {session.soreness}/5</Badge
 								>{/if}

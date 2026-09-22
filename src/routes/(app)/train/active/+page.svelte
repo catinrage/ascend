@@ -10,6 +10,9 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
+	import * as Field from '$lib/components/ui/field';
+	import { Input } from '$lib/components/ui/input';
+	import * as NativeSelect from '$lib/components/ui/native-select';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
@@ -65,6 +68,11 @@
 	let syncing = $state(false);
 	let syncMessage = $state('');
 	let undoing = $state(false);
+	let finishReviewOpen = $state(false);
+	let finishEnergy = $state('');
+	let finishDifficulty = $state('');
+	let finishPain = $state('');
+	let finishBodyWeightKg = $state('');
 	let lastDeletedSet = $state<{
 		id: string;
 		sessionExerciseId: string;
@@ -169,6 +177,15 @@
 	}
 
 	async function finish() {
+		const bodyWeight =
+			finishBodyWeightKg === '' ? null : Number(finishBodyWeightKg.replace(',', '.'));
+		if (
+			bodyWeight !== null &&
+			(!Number.isFinite(bodyWeight) || bodyWeight <= 0 || bodyWeight > 500)
+		) {
+			message = 'Enter a valid body weight or leave it blank.';
+			return;
+		}
 		busy = true;
 		message = '';
 		try {
@@ -177,7 +194,13 @@
 				message = 'Reconnect so locally saved sets can sync before finishing this workout.';
 				return;
 			}
-			const completed = await finishWorkout({});
+			const completed = await finishWorkout({
+				energyAfter: finishEnergy === '' ? null : Number(finishEnergy),
+				difficulty: finishDifficulty === '' ? null : Number(finishDifficulty),
+				painLevel:
+					finishPain === '' ? null : (finishPain as 'none' | 'mild' | 'moderate' | 'severe'),
+				bodyWeightG: bodyWeight === null ? null : Math.round(bodyWeight * 1000)
+			});
 			localStorage.removeItem(restTimerStorageKey);
 			await clearActiveWorkoutSnapshot();
 			await goto(`/train/history/${completed.id}`);
@@ -355,7 +378,7 @@
 									onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
 									>+15s</Button
 								>
-								><Button
+								<Button
 									size="sm"
 									variant="outline"
 									onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
@@ -377,13 +400,76 @@
 						</p></Card.Content
 					>
 					<Card.Footer
-						><Button class="w-full" disabled={busy} onclick={finish}
-							>{#if busy}<Spinner data-icon="inline-start" />{/if}<CheckIcon
-								data-icon="inline-start"
-							/>Finish workout</Button
+						><Button class="w-full" disabled={busy} onclick={() => (finishReviewOpen = true)}
+							><CheckIcon data-icon="inline-start" />Finish workout</Button
 						></Card.Footer
 					>
 				</Card.Root>
+				{#if finishReviewOpen}
+					<Card.Root class="border-primary/40">
+						<Card.Header>
+							<Card.Title>Finish strong</Card.Title>
+							<Card.Description>Optional details make future trends more useful.</Card.Description>
+						</Card.Header>
+						<Card.Content>
+							<Field.FieldGroup>
+								<Field.FieldGroup class="grid grid-cols-2 gap-3">
+									<Field.Field>
+										<Field.FieldLabel for="finish-energy">Energy after</Field.FieldLabel>
+										<NativeSelect.Root id="finish-energy" bind:value={finishEnergy}>
+											<NativeSelect.Option value="">—</NativeSelect.Option>
+											{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
+													>{value} / 5</NativeSelect.Option
+												>{/each}
+										</NativeSelect.Root>
+									</Field.Field>
+									<Field.Field>
+										<Field.FieldLabel for="finish-difficulty">Difficulty</Field.FieldLabel>
+										<NativeSelect.Root id="finish-difficulty" bind:value={finishDifficulty}>
+											<NativeSelect.Option value="">—</NativeSelect.Option>
+											{#each [1, 2, 3, 4, 5] as value}<NativeSelect.Option value={value.toString()}
+													>{value} / 5</NativeSelect.Option
+												>{/each}
+										</NativeSelect.Root>
+									</Field.Field>
+								</Field.FieldGroup>
+								<Field.FieldGroup class="grid grid-cols-2 gap-3">
+									<Field.Field>
+										<Field.FieldLabel for="finish-pain">Pain</Field.FieldLabel>
+										<NativeSelect.Root id="finish-pain" bind:value={finishPain}>
+											<NativeSelect.Option value="">Not recorded</NativeSelect.Option>
+											<NativeSelect.Option value="none">None</NativeSelect.Option>
+											<NativeSelect.Option value="mild">Mild</NativeSelect.Option>
+											<NativeSelect.Option value="moderate">Moderate</NativeSelect.Option>
+											<NativeSelect.Option value="severe">Severe</NativeSelect.Option>
+										</NativeSelect.Root>
+									</Field.Field>
+									<Field.Field>
+										<Field.FieldLabel for="finish-weight">Body weight (kg)</Field.FieldLabel>
+										<Input
+											id="finish-weight"
+											bind:value={finishBodyWeightKg}
+											type="number"
+											min="1"
+											max="500"
+											placeholder="Optional"
+										/>
+									</Field.Field>
+								</Field.FieldGroup>
+							</Field.FieldGroup>
+						</Card.Content>
+						<Card.Footer class="grid grid-cols-2 gap-2">
+							<Button variant="outline" disabled={busy} onclick={() => (finishReviewOpen = false)}
+								>Keep training</Button
+							>
+							<Button disabled={busy} onclick={finish}>
+								{#if busy}<Spinner data-icon="inline-start" />{:else}<CheckIcon
+										data-icon="inline-start"
+									/>{/if}Complete workout
+							</Button>
+						</Card.Footer>
+					</Card.Root>
+				{/if}
 				{#each workout.exercises as exercise}<WorkoutExerciseCard
 						{exercise}
 						{bars}
