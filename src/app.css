@@ -129,3 +129,15 @@
 		@apply font-sans;
 	}
 }
+
+@media print {
+	html.dark {
+		--background: oklch(1 0 0);
+		--foreground: oklch(0.141 0.005 285.823);
+		--card: oklch(1 0 0);
+		--card-foreground: oklch(0.141 0.005 285.823);
+		--muted: oklch(0.967 0.001 286.375);
+		--muted-foreground: oklch(0.45 0.012 285.938);
+		--border: oklch(0.82 0.006 286.32);
+	}
+}

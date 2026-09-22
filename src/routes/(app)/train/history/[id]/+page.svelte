@@ -3,11 +3,14 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import CheckCircleIcon from '@lucide/svelte/icons/circle-check';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import PrinterIcon from '@lucide/svelte/icons/printer';
+	import ShareIcon from '@lucide/svelte/icons/share-2';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { getWorkoutSessionDetailData } from '$lib/features/workouts/workouts.remote';
+	import { buildWorkoutShareText } from '$lib/domain/workout-summary';
 
 	const session = $derived(await getWorkoutSessionDetailData(page.params.id!));
 	const duration = $derived(
@@ -15,6 +18,28 @@
 			? Math.max(1, Math.round((session.endedAt - session.startedAt) / 60_000))
 			: null
 	);
+	let shareMessage = $state('');
+
+	async function shareWorkout() {
+		if (!session) return;
+		const text = buildWorkoutShareText({
+			...session,
+			durationMinutes: duration
+		});
+		shareMessage = '';
+		try {
+			if (navigator.share) {
+				await navigator.share({ title: `${session.name} · Ascend`, text });
+				shareMessage = 'Workout shared.';
+			} else {
+				await navigator.clipboard.writeText(text);
+				shareMessage = 'Workout summary copied.';
+			}
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'AbortError') return;
+			shareMessage = 'Could not share this workout.';
+		}
+	}
 
 	function plateLabel(configuration: string | null) {
 		if (!configuration) return null;
@@ -30,8 +55,8 @@
 </script>
 
 <svelte:boundary>
-	<main class="flex flex-col gap-5 p-4">
-		<Button href="/train/history" variant="ghost" size="sm" class="self-start">
+	<main class="flex flex-col gap-5 p-4 print:p-0">
+		<Button href="/train/history" variant="ghost" size="sm" class="self-start print:hidden">
 			<ArrowLeftIcon data-icon="inline-start" />History
 		</Button>
 		{#if session}
@@ -50,6 +75,17 @@
 					})}{session.planName ? ` · ${session.planName}` : ''}
 				</p>
 			</header>
+			<div class="grid grid-cols-2 gap-2 print:hidden">
+				<Button variant="outline" onclick={shareWorkout}>
+					<ShareIcon data-icon="inline-start" />Share summary
+				</Button>
+				<Button variant="outline" onclick={() => window.print()}>
+					<PrinterIcon data-icon="inline-start" />Print
+				</Button>
+			</div>
+			{#if shareMessage}<p class="text-muted-foreground text-center text-sm print:hidden">
+					{shareMessage}
+				</p>{/if}
 			<div class="grid grid-cols-3 gap-2">
 				<Card.Root size="sm"
 					><Card.Content class="py-4 text-center"

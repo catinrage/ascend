@@ -1,0 +1,57 @@
+type SummarySet = {
+	type: string;
+	displayWeightG: number | null;
+	reps: number | null;
+	rir: number | null;
+};
+
+type SummaryExercise = {
+	name: string;
+	isSkipped: number;
+	sets: SummarySet[];
+};
+
+export function buildWorkoutShareText(input: {
+	name: string;
+	planName: string | null;
+	startedAt: number;
+	durationMinutes: number | null;
+	setCount: number;
+	volumeG: number;
+	exercises: SummaryExercise[];
+}) {
+	const lines = [
+		input.name,
+		`${new Date(input.startedAt).toLocaleDateString()}${input.planName ? ` · ${input.planName}` : ''}`,
+		[
+			input.durationMinutes ? `${input.durationMinutes} min` : null,
+			`${input.setCount} sets`,
+			`${(input.volumeG / 1000).toFixed(0)} kg volume`
+		]
+			.filter(Boolean)
+			.join(' · '),
+		''
+	];
+
+	for (const exercise of input.exercises) {
+		if (exercise.isSkipped === 1) {
+			lines.push(`${exercise.name} — skipped`);
+			continue;
+		}
+		lines.push(exercise.name);
+		for (const set of exercise.sets) {
+			const type = set.type === 'working' ? '' : `${capitalize(set.type)} · `;
+			const load = `${((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg`;
+			const reps = `${set.reps ?? '—'} reps`;
+			lines.push(`  ${type}${load} × ${reps}${set.rir === null ? '' : ` · ${set.rir} RIR`}`);
+		}
+		lines.push('');
+	}
+
+	lines.push('Tracked with Ascend');
+	return lines.join('\n').trim();
+}
+
+function capitalize(value: string) {
+	return value.charAt(0).toUpperCase() + value.slice(1);
+}

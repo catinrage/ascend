@@ -6,9 +6,11 @@
 	let { children } = $props();
 </script>
 
-<div class="mx-auto w-full max-w-md pb-24">
-	<NetworkStatus />
+<div class="mx-auto w-full max-w-md pb-24 print:max-w-none print:pb-0">
+	<div class="print:hidden"><NetworkStatus /></div>
 	{@render children()}
 </div>
-<MiniRestTimer />
-<BottomNav />
+<div class="print:hidden">
+	<MiniRestTimer />
+	<BottomNav />
+</div>
