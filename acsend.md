@@ -2,6 +2,13 @@
 
 **Personal bodybuilding, strength, weight-loss and workout tracking PWA**
 
+## Delivery rules
+
+- Keep the application in dark theme by default. The interface should use semantic shadcn-svelte tokens with the dark theme applied at the application root; light mode is not part of the initial release.
+- Use shadcn-svelte source components for shared UI primitives. Compose application-specific workout controls from those primitives rather than creating a parallel component library.
+- Docker is the deployment unit. The production image must run the SvelteKit Node server, migrate SQLite on startup, and persist the SQLite database through a mounted `/data` volume.
+- Commit each completed, verified slice before beginning the next one. Commit messages must follow Conventional Commits (for example `feat(ui): add mobile training shell` or `fix(auth): rate limit PIN failures`).
+
 Ascend should not try to be a social fitness platform, a marketplace, or a general-purpose gym app. It is your personal training system.
 
 Its primary job is:
@@ -437,8 +444,8 @@ without forcing you to configure advanced fields.
 Do not model an exercise as simply:
 
 ```ts
-sets: 4
-reps: 12
+sets: 4;
+reps: 12;
 ```
 
 because future plans may contain:
@@ -1054,10 +1061,10 @@ every second as the source of truth.
 Store:
 
 ```ts
-startedAt
-durationMs
-endsAt
-pausedAt
+startedAt;
+durationMs;
+endsAt;
+pausedAt;
 ```
 
 Then calculate:
@@ -1726,7 +1733,7 @@ TEXT JSON where appropriate
 Use client-generated UUIDs:
 
 ```ts
-crypto.randomUUID()
+crypto.randomUUID();
 ```
 
 This makes offline synchronization much easier.
@@ -2085,14 +2092,10 @@ Example:
 
 ```json
 {
-  "type": "barbell",
-  "barWeightG": 20000,
-  "platesPerSide": [
-    20000,
-    10000,
-    2500
-  ],
-  "totalWeightG": 85000
+	"type": "barbell",
+	"barWeightG": 20000,
+	"platesPerSide": [20000, 10000, 2500],
+	"totalWeightG": 85000
 }
 ```
 
@@ -2100,10 +2103,10 @@ Or:
 
 ```json
 {
-  "type": "machine",
-  "displayWeightG": 70000,
-  "seatPosition": "4",
-  "machine": "Cable Station A"
+	"type": "machine",
+	"displayWeightG": 70000,
+	"seatPosition": "4",
+	"machine": "Cable Station A"
 }
 ```
 
@@ -2407,11 +2410,11 @@ Examples:
 const WeightSchema = z.number().int().nonnegative();
 
 const CompleteSetSchema = z.object({
-  sessionId: z.uuid(),
-  setId: z.uuid(),
-  reps: z.number().int().min(0).max(1000),
-  weightG: z.number().int().min(0),
-  rir: z.number().int().min(0).max(10).optional()
+	sessionId: z.uuid(),
+	setId: z.uuid(),
+	reps: z.number().int().min(0).max(1000),
+	weightG: z.number().int().min(0),
+	rir: z.number().int().min(0).max(10).optional()
 });
 ```
 
@@ -2442,7 +2445,7 @@ Use the same schemas when validating IndexedDB/offline data.
 Enable:
 
 ```js
-compilerOptions.experimental.async
+compilerOptions.experimental.async;
 ```
 
 Use component-level asynchronous rendering for server data.
@@ -2451,9 +2454,9 @@ Conceptually:
 
 ```svelte
 <script lang="ts">
-  import { getToday } from './today.remote';
+	import { getToday } from './today.remote';
 
-  const today = $derived(await getToday());
+	const today = $derived(await getToday());
 </script>
 ```
 
@@ -2481,7 +2484,7 @@ Ascend should have essentially no handcrafted CSS.
 `src/app.css`:
 
 ```css
-@import "tailwindcss";
+@import 'tailwindcss';
 ```
 
 That's it unless Tailwind itself requires framework integration.
@@ -2503,9 +2506,9 @@ Example:
 
 ```svelte
 <button
-  class="flex h-14 w-full items-center justify-center rounded-2xl bg-zinc-100 text-lg font-semibold text-zinc-950 active:scale-[0.98]"
+	class="flex h-14 w-full items-center justify-center rounded-2xl bg-zinc-100 text-lg font-semibold text-zinc-950 active:scale-[0.98]"
 >
-  Complete Set
+	Complete Set
 </button>
 ```
 
@@ -3032,7 +3035,7 @@ updatePlannedSet
 Create:
 
 ```ts
-requireUnlocked()
+requireUnlocked();
 ```
 
 server helper.
@@ -3131,10 +3134,10 @@ Example:
 
 ```json
 {
-  "format": "ascend",
-  "version": 3,
-  "exportedAt": "...",
-  "data": {}
+	"format": "ascend",
+	"version": 3,
+	"exportedAt": "...",
+	"data": {}
 }
 ```
 
@@ -3435,7 +3438,7 @@ NO @apply
 Exception:
 
 ```css
-@import "tailwindcss";
+@import 'tailwindcss';
 ```
 
 Use Tailwind classes directly.

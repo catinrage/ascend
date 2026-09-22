@@ -1,7 +1,7 @@
-import { command, query } from '$app/server';
+import { query } from '$app/server';
 import { getRequestEvent } from '$app/server';
 import { requireUnlocked } from '$lib/server/auth/guard';
-import { getActiveWorkout, getLastCompletedSession, getToday, resolveToday } from '$lib/server/workouts/service';
+import { getActiveWorkout, getLastCompletedSession, getToday } from '$lib/server/workouts/service';
 
 export const getTodayData = query(async () => {
 	const { cookies } = getRequestEvent();

@@ -1,7 +1,6 @@
 import { command, query } from '$app/server';
 import { getRequestEvent } from '$app/server';
 import { eq } from 'drizzle-orm';
-import { z } from 'zod';
 import { db } from '$lib/server/db';
 import { appSettings } from '$lib/server/db/schema';
 import { hashPin, verifyPin } from '$lib/server/auth/pin';
@@ -76,6 +75,5 @@ export const getSettings = query(async () => {
 	const ok = await verifySessionToken(token);
 	if (!ok) throw new Error('Locked');
 	const settings = await getAppSettings();
-	const { pinHash: _pinHash, ...safe } = settings;
-	return safe;
+	return Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'pinHash'));
 });

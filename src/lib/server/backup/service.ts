@@ -1,4 +1,3 @@
-import { desc, eq } from 'drizzle-orm';
 import { db, sqlite } from '$lib/server/db';
 import * as schema from '$lib/server/db/schema';
 import { BACKUP_VERSION, backupEnvelopeSchema, type BackupEnvelope } from '$lib/schemas/backup';
@@ -86,7 +85,6 @@ export async function importBackup(raw: unknown): Promise<{ importedTables: numb
 		// Delete in reverse order to respect FKs
 		for (const key of [...TABLE_ORDER].reverse()) {
 			if (key === 'appSettings') continue; // keep settings row, upsert later
-			const table = tableMap[key] as { name: string };
 			sqlite.prepare(`DELETE FROM ${tableName(key)}`).run();
 		}
 		// Insert in dependency order
@@ -170,9 +168,11 @@ function snake(camel: string): string {
 }
 
 export async function getDatabaseInfo() {
-	const tables = await sqlite.prepare(
-		`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%'`
-	).all();
+	const tables = await sqlite
+		.prepare(
+			`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%'`
+		)
+		.all();
 	const info: Record<string, number> = {};
 	for (const t of tables as { name: string }[]) {
 		const row = sqlite.prepare(`SELECT COUNT(*) as c FROM "${t.name}"`).get() as { c: number };

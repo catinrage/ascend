@@ -4,7 +4,10 @@ export interface VolumeSet {
 	type?: string;
 }
 
-export function setVolume(loadG: number | null | undefined, reps: number | null | undefined): number {
+export function setVolume(
+	loadG: number | null | undefined,
+	reps: number | null | undefined
+): number {
 	if (loadG == null || reps == null) return 0;
 	if (loadG < 0 || reps < 0) return 0;
 	return loadG * reps;

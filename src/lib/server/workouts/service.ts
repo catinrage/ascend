@@ -8,10 +8,7 @@ import {
 	trainingPlanDays,
 	trainingPlans,
 	workoutSessions,
-	workoutSessionExercises,
-	workoutSets,
-	plannedExercises,
-	plannedSets
+	plannedExercises
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
@@ -57,9 +54,14 @@ export async function resolveToday() {
 		const orderedIds = orderDaysByPosition(days.map((d) => ({ id: d.id, position: d.position })));
 		if (plan.scheduleMode === 'weekly') {
 			const { planScheduleSlots } = await import('$lib/server/db/schema');
-			const slots = await db.select().from(planScheduleSlots).where(eq(planScheduleSlots.planId, plan.id));
+			const slots = await db
+				.select()
+				.from(planScheduleSlots)
+				.where(eq(planScheduleSlots.planId, plan.id));
 			const weekday = new Date().getDay();
-			const dayId = resolveWeeklyDay(slots, weekday) ?? resolveSequentialDay(orderedIds, lastSession?.trainingPlanDayId ?? null);
+			const dayId =
+				resolveWeeklyDay(slots, weekday) ??
+				resolveSequentialDay(orderedIds, lastSession?.trainingPlanDayId ?? null);
 			const found = days.find((d) => d.id === dayId);
 			if (found) nextDay = { id: found.id, name: found.name, title: found.title };
 		} else {
@@ -97,12 +99,18 @@ export async function resolveToday() {
 		lastSession: lastSession
 			? { id: lastSession.id, endedAt: lastSession.endedAt, status: lastSession.status }
 			: null,
-		activeWorkout: activeWorkout ? { id: activeWorkout.id, startedAt: activeWorkout.startedAt } : null
+		activeWorkout: activeWorkout
+			? { id: activeWorkout.id, startedAt: activeWorkout.startedAt }
+			: null
 	};
 }
 
 export async function getBodyOverview() {
-	const weights = await db.select().from(bodyWeightEntries).orderBy(desc(bodyWeightEntries.measuredAt)).limit(60);
+	const weights = await db
+		.select()
+		.from(bodyWeightEntries)
+		.orderBy(desc(bodyWeightEntries.measuredAt))
+		.limit(60);
 	const latest = weights[0] ?? null;
 	const points = weights.map((w) => ({ measuredAt: w.measuredAt, weightG: w.weightG }));
 	const avg7 = latest ? sevenDayAverage(points, Date.now()) : null;
@@ -112,7 +120,12 @@ export async function getBodyOverview() {
 		latest: latest ? { weightG: latest.weightG, measuredAt: latest.measuredAt } : null,
 		avg7,
 		goal: bodyGoal
-			? { id: bodyGoal.id, name: bodyGoal.name, targetValue: bodyGoal.targetValue, unit: bodyGoal.unit }
+			? {
+					id: bodyGoal.id,
+					name: bodyGoal.name,
+					targetValue: bodyGoal.targetValue,
+					unit: bodyGoal.unit
+				}
 			: null
 	};
 }
@@ -124,7 +137,12 @@ export async function getNutritionDay(dateMs: number) {
 	const entries = await db
 		.select()
 		.from(nutritionEntries)
-		.where(and(gte(nutritionEntries.consumedAt, start.getTime()), lte(nutritionEntries.consumedAt, end.getTime() - 1)));
+		.where(
+			and(
+				gte(nutritionEntries.consumedAt, start.getTime()),
+				lte(nutritionEntries.consumedAt, end.getTime() - 1)
+			)
+		);
 	const totals = entries.reduce(
 		(acc, e) => ({
 			calories: acc.calories + (e.calories ?? 0),
@@ -134,7 +152,11 @@ export async function getNutritionDay(dateMs: number) {
 		}),
 		{ calories: 0, proteinX10: 0, carbsX10: 0, fatX10: 0 }
 	);
-	const targets = await db.select().from(nutritionTargets).orderBy(desc(nutritionTargets.startsAt)).limit(1);
+	const targets = await db
+		.select()
+		.from(nutritionTargets)
+		.orderBy(desc(nutritionTargets.startsAt))
+		.limit(1);
 	return { entries: entries.length, totals, target: targets[0] ?? null };
 }
 

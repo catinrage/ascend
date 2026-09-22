@@ -26,7 +26,10 @@ export async function createSession(): Promise<{ token: string; expiresAt: numbe
 
 export async function verifySessionToken(token: string | undefined | null): Promise<boolean> {
 	if (!token) return false;
-	const rows = await db.select().from(appSessions).where(eq(appSessions.tokenHash, hashToken(token)));
+	const rows = await db
+		.select()
+		.from(appSessions)
+		.where(eq(appSessions.tokenHash, hashToken(token)));
 	const session = rows[0];
 	if (!session) return false;
 	if (session.expiresAt <= Date.now()) {

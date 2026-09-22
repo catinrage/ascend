@@ -21,5 +21,9 @@ export async function logBodyWeight(input: {
 }
 
 export async function getWeightHistory(limit = 100) {
-	return db.select().from(bodyWeightEntries).orderBy(desc(bodyWeightEntries.measuredAt)).limit(limit);
+	return db
+		.select()
+		.from(bodyWeightEntries)
+		.orderBy(desc(bodyWeightEntries.measuredAt))
+		.limit(limit);
 }

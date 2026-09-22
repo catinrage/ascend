@@ -1,0 +1,13 @@
+services:
+  ascend:
+    build: .
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: /data/ascend.db
+    volumes:
+      - ascend-data:/data
+    restart: unless-stopped
+
+volumes:
+  ascend-data:

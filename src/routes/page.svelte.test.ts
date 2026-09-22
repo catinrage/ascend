@@ -1,11 +1,16 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/svelte';
-import Page from './+page.svelte';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/features/auth/auth.remote', () => ({
+	getLockStatus: vi.fn().mockResolvedValue({ unlocked: false })
+}));
 
 describe('/+page.svelte', () => {
-	test('should render h1', () => {
+	test('renders the safe redirect state', async () => {
+		const { default: Page } = await import('./+page.svelte');
 		render(Page);
-		expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+		expect(screen.getByText('Loading Ascend…')).toBeInTheDocument();
 	});
 });

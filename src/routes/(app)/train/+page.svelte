@@ -1,0 +1,46 @@
+<script lang="ts">
+	import { Button } from '$lib/components/ui/button';
+	import * as Card from '$lib/components/ui/card';
+	import { getActiveWorkoutData } from '$lib/features/workouts/workouts.remote';
+
+	const active = $derived(await getActiveWorkoutData());
+</script>
+
+<svelte:boundary>
+	<div class="flex flex-col gap-4 p-4">
+		<h1 class="text-xl font-bold">Train</h1>
+
+		{#if active}
+			<Card.Root>
+				<Card.Header><Card.Title>Active workout</Card.Title></Card.Header>
+				<Card.Content><Button href="/train/active" class="w-full">Resume</Button></Card.Content>
+			</Card.Root>
+		{/if}
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>Plans</Card.Title>
+				<Card.Description>Plan editor lands in Phase 3. Schema is ready.</Card.Description>
+			</Card.Header>
+			<Card.Content
+				><Button href="/train/plans" variant="secondary" class="w-full">View plans</Button
+				></Card.Content
+			>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title>History</Card.Title>
+				<Card.Description>Workout history lands in Phase 7.</Card.Description>
+			</Card.Header>
+			<Card.Content
+				><Button href="/train/history" variant="secondary" class="w-full">View history</Button
+				></Card.Content
+			>
+		</Card.Root>
+	</div>
+
+	{#snippet pending()}
+		<div class="text-muted-foreground p-4 text-sm">Loading train…</div>
+	{/snippet}
+</svelte:boundary>

@@ -4,3 +4,13 @@ pnpm-lock.yaml
 yarn.lock
 bun.lock
 bun.lockb
+
+# Local agent configuration
+.agents
+.claude
+agent
+skills-lock.json
+
+# Deployment files without a Prettier parser
+Dockerfile
+.dockerignore

@@ -3,7 +3,11 @@ export interface WeightedPoint {
 	weightG: number;
 }
 
-export function rollingAverage(points: WeightedPoint[], windowMs: number, at: number): number | null {
+export function rollingAverage(
+	points: WeightedPoint[],
+	windowMs: number,
+	at: number
+): number | null {
 	const inWindow = points.filter((p) => p.measuredAt <= at && p.measuredAt > at - windowMs);
 	if (inWindow.length === 0) return null;
 	const sum = inWindow.reduce((a, p) => a + p.weightG, 0);
