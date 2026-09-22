@@ -26,5 +26,12 @@ export const logBodyMeasurementSchema = z
 		}
 	});
 
+export const startBodyPhaseSchema = z.object({
+	phase: z.enum(['cut', 'bulk', 'recomp', 'maintenance']),
+	targetWeightG: weightGSchema.nullable(),
+	notes: z.string().trim().max(1000).nullable()
+});
+
 export type LogBodyWeightInput = z.infer<typeof logBodyWeightSchema>;
 export type LogBodyMeasurementInput = z.infer<typeof logBodyMeasurementSchema>;
+export type StartBodyPhaseInput = z.infer<typeof startBodyPhaseSchema>;
