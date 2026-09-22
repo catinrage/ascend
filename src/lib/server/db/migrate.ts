@@ -1,5 +1,5 @@
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { sqlite } from '$lib/server/db';
+import { db } from '$lib/server/db';
 import { ensureAppInitialized } from '$lib/server/auth/init';
 
 let initialized = false;
@@ -11,7 +11,7 @@ export async function initDatabase(): Promise<void> {
 	let lastError: unknown = null;
 	for (const folder of candidates) {
 		try {
-			migrate(sqlite as never, { migrationsFolder: folder } as never);
+			migrate(db, { migrationsFolder: folder });
 			lastError = null;
 			break;
 		} catch (e) {
