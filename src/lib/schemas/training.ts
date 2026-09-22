@@ -33,6 +33,14 @@ export const setWorkoutExerciseSkippedSchema = z.object({
 	skipped: z.boolean()
 });
 
+export const updateWorkoutSessionSchema = z.object({
+	energyBefore: z.number().int().min(1).max(5).nullable(),
+	sleepHours: z.number().min(0).max(24).nullable(),
+	soreness: z.number().int().min(1).max(5).nullable(),
+	motivation: z.number().int().min(1).max(5).nullable(),
+	notes: z.string().trim().max(2000).nullable()
+});
+
 export const savePlanScheduleSchema = z
 	.object({
 		scheduleMode: scheduleModeSchema,

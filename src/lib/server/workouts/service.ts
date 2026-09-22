@@ -17,7 +17,11 @@ import {
 import { sevenDayAverage } from '$lib/domain/body';
 import { epley1RM } from '$lib/domain/oneRM';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
-import type { logWorkoutSetSchema, setWorkoutExerciseSkippedSchema } from '$lib/schemas/training';
+import type {
+	logWorkoutSetSchema,
+	setWorkoutExerciseSkippedSchema,
+	updateWorkoutSessionSchema
+} from '$lib/schemas/training';
 
 export async function getActivePlan() {
 	const rows = await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active'));
@@ -449,6 +453,17 @@ export async function setWorkoutExerciseSkipped(
 		})
 		.where(eq(workoutSessionExercises.id, exercise.id));
 	return { id: exercise.id, skipped: input.skipped };
+}
+
+export async function updateActiveWorkoutSession(input: typeof updateWorkoutSessionSchema._output) {
+	const session = await getActiveWorkout();
+	if (!session) throw new Error('There is no active workout to update.');
+	const updatedAt = Date.now();
+	await db
+		.update(workoutSessions)
+		.set({ ...input, updatedAt })
+		.where(eq(workoutSessions.id, session.id));
+	return { id: session.id, ...input, updatedAt };
 }
 
 export async function finishActiveWorkout() {

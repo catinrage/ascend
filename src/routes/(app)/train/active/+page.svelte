@@ -11,6 +11,7 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
+	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
 	import {
 		listQueuedWorkoutSets,
 		queueWorkoutSet,
@@ -28,6 +29,7 @@
 		finishWorkout,
 		getActiveWorkoutDetailData,
 		logSet,
+		saveWorkoutSessionDetails,
 		startActiveWorkout,
 		toggleExerciseSkipped
 	} from '$lib/features/workouts/workouts.remote';
@@ -180,6 +182,17 @@
 		await toggleExerciseSkipped({ sessionExerciseId, skipped });
 		await invalidateAll();
 	}
+
+	async function saveSessionDetails(input: {
+		energyBefore: number | null;
+		sleepHours: number | null;
+		soreness: number | null;
+		motivation: number | null;
+		notes: string | null;
+	}) {
+		await saveWorkoutSessionDetails(input);
+		await invalidateAll();
+	}
 </script>
 
 <svelte:boundary>
@@ -201,6 +214,16 @@
 				</p>
 			</header>
 			<div class="flex flex-col gap-3">
+				<WorkoutReadinessCard
+					values={{
+						energyBefore: workout.energyBefore,
+						sleepHours: workout.sleepHours,
+						soreness: workout.soreness,
+						motivation: workout.motivation,
+						notes: workout.notes
+					}}
+					onSave={saveSessionDetails}
+				/>
 				{#if restTimer && restRemaining > 0}
 					<Card.Root size="sm">
 						<Card.Content class="flex items-center justify-between gap-3 py-4">

@@ -60,6 +60,28 @@
 					></Card.Root
 				>
 			</div>
+			{#if session.energyBefore || session.sleepHours || session.soreness || session.motivation || session.notes}
+				<Card.Root size="sm">
+					<Card.Header>
+						<Card.Title class="text-base">Session context</Card.Title>
+						<Card.Description>Your check-in before training.</Card.Description>
+					</Card.Header>
+					<Card.Content class="flex flex-col gap-3">
+						<div class="flex flex-wrap gap-2">
+							{#if session.energyBefore}<Badge variant="secondary"
+									>Energy {session.energyBefore}/5</Badge
+								>{/if}
+							{#if session.soreness}<Badge variant="secondary">Soreness {session.soreness}/5</Badge
+								>{/if}
+							{#if session.motivation}<Badge variant="secondary">Drive {session.motivation}/5</Badge
+								>{/if}
+							{#if session.sleepHours}<Badge variant="secondary">{session.sleepHours}h sleep</Badge
+								>{/if}
+						</div>
+						{#if session.notes}<p class="text-muted-foreground text-sm">{session.notes}</p>{/if}
+					</Card.Content>
+				</Card.Root>
+			{/if}
 			<div class="flex flex-col gap-3">
 				{#each session.exercises as exercise}
 					<Card.Root size="sm">
