@@ -20,7 +20,7 @@
 		<Card.Root>
 			<Card.Header>
 				<Card.Title>Plans</Card.Title>
-				<Card.Description>Plan editor lands in Phase 3. Schema is ready.</Card.Description>
+				<Card.Description>Create and activate the program you are running now.</Card.Description>
 			</Card.Header>
 			<Card.Content
 				><Button href="/train/plans" variant="secondary" class="w-full">View plans</Button
