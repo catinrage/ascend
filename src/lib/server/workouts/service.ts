@@ -10,7 +10,8 @@ import {
 	workoutSessions,
 	plannedExercises,
 	workoutSessionExercises,
-	exercises
+	exercises,
+	workoutSets
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
 import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
@@ -115,13 +116,94 @@ export async function getActiveWorkoutDetail() {
 			id: workoutSessionExercises.id,
 			position: workoutSessionExercises.position,
 			name: exercises.name,
+			loadType: exercises.loadType,
 			isSkipped: workoutSessionExercises.isSkipped
 		})
 		.from(workoutSessionExercises)
 		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
 		.where(eq(workoutSessionExercises.sessionId, session.id))
 		.orderBy(asc(workoutSessionExercises.position));
-	return { ...session, exercises: rows };
+	return {
+		...session,
+		exercises: await Promise.all(
+			rows.map(async (exercise) => ({
+				...exercise,
+				sets: await db
+					.select({
+						id: workoutSets.id,
+						position: workoutSets.position,
+						reps: workoutSets.reps,
+						displayWeightG: workoutSets.displayWeightG
+					})
+					.from(workoutSets)
+					.where(eq(workoutSets.sessionExerciseId, exercise.id))
+					.orderBy(asc(workoutSets.position))
+			}))
+		)
+	};
+}
+
+export async function logWorkoutSet(input: {
+	sessionExerciseId: string;
+	reps: number;
+	displayWeightG: number;
+}) {
+	const session = await getActiveWorkout();
+	if (!session) throw new Error('Start a workout before logging sets.');
+	const row = (
+		await db
+			.select({
+				id: workoutSessionExercises.id,
+				exerciseId: workoutSessionExercises.exerciseId,
+				loadType: exercises.loadType
+			})
+			.from(workoutSessionExercises)
+			.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+			.where(eq(workoutSessionExercises.id, input.sessionExerciseId))
+	)[0];
+	if (!row) throw new Error('Exercise not found in this workout.');
+	const current = await db
+		.select({ position: workoutSets.position })
+		.from(workoutSets)
+		.where(eq(workoutSets.sessionExerciseId, row.id))
+		.orderBy(desc(workoutSets.position))
+		.limit(1);
+	const timestamp = Date.now();
+	const set = {
+		id: crypto.randomUUID(),
+		sessionExerciseId: row.id,
+		plannedSetId: null,
+		position: (current[0]?.position ?? -1) + 1,
+		type: 'working',
+		status: 'completed',
+		reps: input.reps,
+		repsLeft: null,
+		repsRight: null,
+		loadType: row.loadType,
+		displayWeightG: input.displayWeightG,
+		normalizedExternalWeightG: input.displayWeightG,
+		barId: null,
+		barWeightGSnapshot: null,
+		bodyWeightGSnapshot: null,
+		addedWeightG: null,
+		assistanceWeightG: null,
+		equipmentId: null,
+		equipmentNameSnapshot: null,
+		plateConfigurationJson: null,
+		loadDetailsJson: null,
+		rir: null,
+		rpeX10: null,
+		isFailure: 0,
+		partialReps: null,
+		targetRestSeconds: null,
+		startedAt: timestamp,
+		completedAt: timestamp,
+		notes: null,
+		createdAt: timestamp,
+		updatedAt: timestamp
+	};
+	await db.insert(workoutSets).values(set);
+	return set;
 }
 
 export async function finishActiveWorkout() {

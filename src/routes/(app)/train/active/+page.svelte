@@ -8,9 +8,11 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import {
 		finishWorkout,
 		getActiveWorkoutDetailData,
+		logSet,
 		startActiveWorkout
 	} from '$lib/features/workouts/workouts.remote';
 
@@ -43,6 +45,15 @@
 			busy = false;
 		}
 	}
+
+	async function saveSet(input: {
+		sessionExerciseId: string;
+		reps: number;
+		displayWeightG: number;
+	}) {
+		await logSet(input);
+		await invalidateAll();
+	}
 </script>
 
 <svelte:boundary>
@@ -58,34 +69,33 @@
 					})}
 				</p>
 			</header>
-			<Card.Root>
-				<Card.Header
-					><Card.Title>Today’s exercises</Card.Title><Card.Description
-						>{workout.exercises.length} movements</Card.Description
-					></Card.Header
-				>
-				<Card.Content class="p-0"
-					><ol class="divide-border divide-y">
-						{#each workout.exercises as exercise}<li class="flex items-center gap-3 px-6 py-4">
-								<div
-									class="bg-secondary text-secondary-foreground flex size-9 items-center justify-center rounded-xl"
-								>
-									<DumbbellIcon />
-								</div>
-								<span class="font-medium">{exercise.name}</span>
-							</li>{:else}<li class="text-muted-foreground px-6 py-5 text-sm">
-								This plan day has no exercises yet. Add them from the plan editor next.
-							</li>{/each}
-					</ol></Card.Content
-				>
-				<Card.Footer
-					><Button class="w-full" disabled={busy} onclick={finish}
-						>{#if busy}<Spinner data-icon="inline-start" />{/if}<CheckIcon
-							data-icon="inline-start"
-						/>Finish workout</Button
-					></Card.Footer
-				>
-			</Card.Root>
+			<div class="flex flex-col gap-3">
+				<Card.Root>
+					<Card.Header
+						><Card.Title>Today’s exercises</Card.Title><Card.Description
+							>{workout.exercises.length} movements</Card.Description
+						></Card.Header
+					>
+					<Card.Content
+						><p class="text-muted-foreground text-sm">
+							Log each working set as you complete it.
+						</p></Card.Content
+					>
+					<Card.Footer
+						><Button class="w-full" disabled={busy} onclick={finish}
+							>{#if busy}<Spinner data-icon="inline-start" />{/if}<CheckIcon
+								data-icon="inline-start"
+							/>Finish workout</Button
+						></Card.Footer
+					>
+				</Card.Root>
+				{#each workout.exercises as exercise}<WorkoutExerciseCard
+						{exercise}
+						onLog={saveSet}
+					/>{:else}<p class="text-muted-foreground text-sm">
+						This plan day has no exercises yet. Add them from the plan editor next.
+					</p>{/each}
+			</div>
 		{:else}
 			<Empty.Root class="border-border border"
 				><Empty.Header
