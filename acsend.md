@@ -9,7 +9,7 @@
 - Docker is the deployment unit. The production image must run the SvelteKit Node server, migrate SQLite on startup, and persist the SQLite database through a mounted `/data` volume.
 - Database migration is a startup prerequisite. Never catch and continue after a migration failure: fail startup with the original error so an incomplete schema cannot masquerade as a healthy app.
 - Brand assets live in `static/brand/`: `ascend-logo.png` is the transparent in-app mark and `ascend-icon.png` is the PWA install icon. Use the icon for favicon and manifest references rather than duplicating or recoloring it.
-- Commit each completed, verified slice before beginning the next one. Commit messages must follow Conventional Commits (for example `feat(ui): add mobile training shell` or `fix(auth): rate limit PIN failures`).
+- Commit each completed, verified slice before beginning the next one. Commit messages must follow Conventional Commits (for example `feat(ui): add mobile training shell` or `fix(db): preserve migration failures`).
 - The initial release has no authentication or PIN lock. Open directly into the training workspace; do not add session checks, lock screens, PIN controls, or default credentials.
 
 Ascend should not try to be a social fitness platform, a marketplace, or a general-purpose gym app. It is your personal training system.
@@ -174,63 +174,11 @@ During an active workout, navigation changes into a dedicated workout layout.
 
 ---
 
-# 3. PIN lock
+# 3. Access model
 
-There is no account system.
+Ascend is a single-owner application with no account or authentication flow in the initial release.
 
-There is one application owner.
-
-Default PIN:
-
-```text
-1234
-```
-
-On first use, Ascend should encourage changing it.
-
-## PIN screen
-
-```text
-ASCEND
-
-● ● ○ ○
-
-1  2  3
-4  5  6
-7  8  9
-   0
-
-Unlock
-```
-
-Features:
-
-- exactly four digits
-- default `1234`
-- configurable under Settings
-- never store the PIN itself in plaintext
-- hash it server-side
-- rate-limit failed attempts
-- optional biometric/WebAuthn support can come much later
-- configurable auto-lock period
-
-Suggested lock settings:
-
-```text
-Lock immediately when app closes
-Lock after 5 minutes
-Lock after 15 minutes
-Lock after 1 hour
-Only lock after browser restart
-```
-
-Because four digits only gives 10,000 combinations, the PIN should be considered a convenient privacy lock rather than high-security authentication.
-
-For server protection, successful PIN verification should create an HttpOnly session cookie.
-
-Every protected remote function must verify that session.
-
-Do not rely only on hiding protected pages in the frontend.
+Opening the app goes directly to the training workspace. There is no default PIN, unlock page, session cookie, route guard, auto-lock setting, or security panel. Deployment-level access control can be added outside Ascend when the Docker service is exposed beyond a trusted network.
 
 ---
 
@@ -238,7 +186,7 @@ Do not rely only on hiding protected pages in the frontend.
 
 The most important page in Ascend.
 
-Opening the app after unlocking should show something like:
+Opening the app should show something like:
 
 ```text
 Good afternoon
@@ -2427,7 +2375,6 @@ Create reusable schemas for:
 UUID
 timestamp
 weight
-PIN
 rep range
 RIR
 RPE
@@ -2632,7 +2579,6 @@ last-session data
 active workout session
 pending mutations
 timer state
-PIN verifier for local unlock
 ```
 
 SQLite remains authoritative long-term storage.
@@ -2789,9 +2735,6 @@ src/routes/
 
 +layout.svelte
 
-unlock/
-  +page.svelte
-
 (app)/
   +layout.svelte
   +layout.server.ts
@@ -2874,9 +2817,6 @@ src/
 │  │  └─ ...
 │  │
 │  ├─ features/
-│  │  ├─ auth/
-│  │  │  ├─ auth.remote.ts
-│  │  │  └─ ...
 │  │  ├─ workouts/
 │  │  │  ├─ workouts.remote.ts
 │  │  │  ├─ WorkoutExercise.svelte
@@ -2902,7 +2842,6 @@ src/
 │  │  └─ ...
 │  │
 │  └─ server/
-│     ├─ auth/
 │     ├─ db/
 │     │  ├─ index.ts
 │     │  ├─ schema/
@@ -2987,9 +2926,6 @@ getPersonalRecords()
 Likely commands:
 
 ```text
-unlock(pin)
-lock()
-
 startWorkout(...)
 updateSession(...)
 finishWorkout(...)
@@ -3033,80 +2969,9 @@ updatePlannedSet
 
 ---
 
-# 75. Authentication guard
+# 75–77. Access control decision
 
-Create:
-
-```ts
-requireUnlocked();
-```
-
-server helper.
-
-Every protected remote function calls it.
-
-Example architecture:
-
-```text
-Remote function
-↓
-requireUnlocked()
-↓
-Zod validation
-↓
-domain service
-```
-
-The `(app)` route layout should also verify the session and redirect to:
-
-```text
-/unlock
-```
-
-if locked.
-
----
-
-# 76. PIN persistence
-
-Server-side:
-
-```text
-random salt
-+
-slow password hashing function
-+
-PIN
-```
-
-Store only the resulting hash.
-
-Do not put:
-
-```text
-1234
-```
-
-into SQLite.
-
-On a fresh database, initialization code creates a hash for default `1234`.
-
----
-
-# 77. Brute-force protection
-
-After several incorrect attempts, introduce progressively larger delays.
-
-Example:
-
-```text
-1–4 failures → normal
-5 failures   → 30 sec
-8 failures   → 2 min
-10 failures  → 10 min
-```
-
-Since there is only one user, aggressive rate limiting is fine.
+Authentication guards, PIN persistence, and brute-force protection are intentionally out of scope for the initial release. Remote functions still validate all input and enforce domain ownership boundaries, but the app has no unlock session or `/unlock` redirect.
 
 ---
 
@@ -3405,12 +3270,7 @@ Schedule
 - timezone
 
 Appearance
-- system / dark / light
-
-Security
-- change PIN
-- auto-lock
-- lock now
+- dark theme
 
 Data
 - export
@@ -3514,7 +3374,6 @@ PR detection
 volume calculation
 rolling bodyweight averages
 timer calculations
-PIN validation
 schedule rotation
 ```
 
@@ -3544,7 +3403,6 @@ WeightInput
 RepInput
 WorkoutSet
 Timer
-PIN keypad
 Plan exercise editor
 ```
 
@@ -3553,7 +3411,6 @@ Plan exercise editor
 Critical workflows:
 
 ```text
-unlock
 start today's workout
 log sets
 reload browser
@@ -3589,7 +3446,7 @@ Last backup
 
 For development, structured server logs around failed remote functions and database errors.
 
-Never log the PIN.
+Never log backup payloads, private notes, or other sensitive personal data.
 
 ---
 
@@ -3705,8 +3562,6 @@ Drizzle
 SQLite
 Zod
 
-PIN lock
-
 PWA manifest
 service worker
 
@@ -3719,9 +3574,7 @@ Definition of done:
 
 ```text
 installable PWA
-unlock with 1234
-change PIN
-protected routes
+opens directly into the training workspace
 SQLite persistence
 basic offline app shell
 ```
@@ -3940,8 +3793,6 @@ The actual MVP should be narrower than the full product.
 It needs to do these things exceptionally well:
 
 ```text
-Unlock with PIN
-
 Enter coach's 4-day plan
 
 Know which day comes next
@@ -3985,8 +3836,6 @@ The entire application should ultimately optimize this:
 
 ```text
 Open Ascend
-↓
-Enter PIN
 ↓
 Today
 "Month 1 · Day 3"
@@ -4066,12 +3915,6 @@ Service worker:
 
 ```text
 PWA shell/static caching
-```
-
-PIN/session cookie:
-
-```text
-application access gate
 ```
 
 That gives Ascend a clean architecture while staying small enough for a single developer and a single user.
