@@ -5,6 +5,7 @@ import {
 	deleteLatestWorkoutSet,
 	getActiveWorkout,
 	getActiveWorkoutDetail,
+	getExerciseProgress,
 	getLastCompletedSession,
 	getPersonalRecords,
 	getWorkoutHistory,
@@ -41,6 +42,9 @@ export const getLastSession = query(async () => {
 
 export const getWorkoutHistoryData = query(async () => getWorkoutHistory());
 export const getPersonalRecordsData = query(async () => getPersonalRecords());
+export const getExerciseProgressData = query(uuidSchema, async (exerciseId) =>
+	getExerciseProgress(exerciseId)
+);
 export const getWorkoutSessionDetailData = query(uuidSchema, async (sessionId) =>
 	getWorkoutSessionDetail(sessionId)
 );

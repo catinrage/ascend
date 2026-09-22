@@ -1,5 +1,6 @@
 <script lang="ts">
 	import BarChart3Icon from '@lucide/svelte/icons/bar-chart-3';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import { scaleBand } from 'd3-scale';
 	import { BarChart } from 'layerchart';
@@ -141,15 +142,19 @@
 					</Card.Header>
 					<Card.Content class="flex flex-col gap-3">
 						{#each records.slice(0, 8) as record}
-							<div class="flex items-center justify-between gap-3 text-sm">
+							<a
+								href={`/progress/${record.exerciseId}`}
+								class="hover:bg-muted/50 flex items-center justify-between gap-3 rounded-lg p-2 text-sm transition-colors"
+							>
 								<span class="truncate font-medium">{record.name}</span>
-								<div class="text-right tabular-nums">
+								<div class="ml-auto text-right tabular-nums">
 									<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
 									<p class="text-muted-foreground text-xs">
 										Best load {(record.maxWeightG / 1000).toFixed(1)} kg
 									</p>
 								</div>
-							</div>
+								<ChevronRightIcon class="text-muted-foreground" />
+							</a>
 						{/each}
 					</Card.Content>
 				</Card.Root>

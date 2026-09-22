@@ -213,6 +213,89 @@ export async function getPersonalRecords() {
 	return [...records.values()].sort((a, b) => b.estimated1rmG - a.estimated1rmG);
 }
 
+export async function getExerciseProgress(exerciseId: string) {
+	const exercise = (
+		await db
+			.select({ id: exercises.id, name: exercises.name, loadType: exercises.loadType })
+			.from(exercises)
+			.where(eq(exercises.id, exerciseId))
+			.limit(1)
+	)[0];
+	if (!exercise) return null;
+	const rows = await db
+		.select({
+			sessionId: workoutSessions.id,
+			startedAt: workoutSessions.startedAt,
+			endedAt: workoutSessions.endedAt,
+			dayName: trainingPlanDays.name,
+			dayTitle: trainingPlanDays.title,
+			setId: workoutSets.id,
+			position: workoutSets.position,
+			type: workoutSets.type,
+			reps: workoutSets.reps,
+			displayWeightG: workoutSets.displayWeightG,
+			rir: workoutSets.rir,
+			rpeX10: workoutSets.rpeX10,
+			notes: workoutSets.notes
+		})
+		.from(workoutSessionExercises)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.innerJoin(workoutSets, eq(workoutSets.sessionExerciseId, workoutSessionExercises.id))
+		.leftJoin(trainingPlanDays, eq(workoutSessions.trainingPlanDayId, trainingPlanDays.id))
+		.where(
+			and(
+				eq(workoutSessionExercises.exerciseId, exerciseId),
+				eq(workoutSessions.status, 'completed')
+			)
+		)
+		.orderBy(desc(workoutSessions.startedAt), asc(workoutSets.position));
+	const sessions = new Map<
+		string,
+		{
+			id: string;
+			startedAt: number;
+			endedAt: number | null;
+			name: string;
+			sets: Array<{
+				id: string;
+				position: number;
+				type: string;
+				reps: number | null;
+				displayWeightG: number | null;
+				rir: number | null;
+				rpeX10: number | null;
+				notes: string | null;
+				estimated1rmG: number | null;
+			}>;
+		}
+	>();
+	for (const row of rows) {
+		const session = sessions.get(row.sessionId) ?? {
+			id: row.sessionId,
+			startedAt: row.startedAt,
+			endedAt: row.endedAt,
+			name: row.dayTitle ?? row.dayName ?? 'Workout',
+			sets: []
+		};
+		session.sets.push({
+			id: row.setId,
+			position: row.position,
+			type: row.type,
+			reps: row.reps,
+			displayWeightG: row.displayWeightG,
+			rir: row.rir,
+			rpeX10: row.rpeX10,
+			notes: row.notes,
+			estimated1rmG:
+				row.reps === null || row.displayWeightG === null
+					? null
+					: epley1RM(row.displayWeightG, row.reps)
+		});
+		sessions.set(row.sessionId, session);
+	}
+	return { exercise, sessions: [...sessions.values()] };
+}
+
 export async function getActiveWorkout() {
 	const rows = await db
 		.select()
