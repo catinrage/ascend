@@ -23,7 +23,16 @@ export default ts.config(
 		rules: {
 			'no-undef': 'off',
 			'svelte/no-navigation-without-resolve': 'off',
-			'svelte/require-each-key': 'off'
+			'svelte/require-each-key': 'off',
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector:
+						"CallExpression[callee.property.name='transaction'] > :matches(ArrowFunctionExpression, FunctionExpression)[async=true]",
+					message:
+						'better-sqlite3 transactions must be synchronous: use a sync callback and end each query with .run(), .all() or .get().'
+				}
+			]
 		}
 	},
 	{ ignores: ['src/lib/components/ui/**'] },

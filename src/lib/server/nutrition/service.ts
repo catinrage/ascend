@@ -88,12 +88,12 @@ export async function setNutritionTarget(input: typeof setNutritionTargetSchema.
 		fatX10: Math.round(input.fatG * 10),
 		waterMl: null
 	};
-	await db.transaction(async (tx) => {
-		await tx
-			.update(nutritionTargets)
+	db.transaction((tx) => {
+		tx.update(nutritionTargets)
 			.set({ endsAt: timestamp })
-			.where(isNull(nutritionTargets.endsAt));
-		await tx.insert(nutritionTargets).values(target);
+			.where(isNull(nutritionTargets.endsAt))
+			.run();
+		tx.insert(nutritionTargets).values(target).run();
 	});
 	return target;
 }
@@ -175,17 +175,19 @@ export async function createSavedMeal(input: typeof createSavedMealSchema._outpu
 		throw new Error('A saved-meal food no longer exists.');
 	}
 	const meal = { id: crypto.randomUUID(), name: input.name, createdAt: Date.now() };
-	await db.transaction(async (tx) => {
-		await tx.insert(savedMeals).values(meal);
-		await tx.insert(savedMealItems).values(
-			input.items.map((item) => ({
-				id: crypto.randomUUID(),
-				savedMealId: meal.id,
-				foodId: item.foodId,
-				amountG: item.amountG,
-				notes: null
-			}))
-		);
+	db.transaction((tx) => {
+		tx.insert(savedMeals).values(meal).run();
+		tx.insert(savedMealItems)
+			.values(
+				input.items.map((item) => ({
+					id: crypto.randomUUID(),
+					savedMealId: meal.id,
+					foodId: item.foodId,
+					amountG: item.amountG,
+					notes: null
+				}))
+			)
+			.run();
 	});
 	return meal;
 }

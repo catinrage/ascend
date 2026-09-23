@@ -389,27 +389,29 @@ export async function startWorkout() {
 		.where(eq(plannedExercises.planDayId, resolution.nextDay.id))
 		.orderBy(asc(plannedExercises.position));
 
-	await db.transaction(async (tx) => {
-		await tx.insert(workoutSessions).values(session);
+	db.transaction((tx) => {
+		tx.insert(workoutSessions).values(session).run();
 		if (planExercises.length) {
-			await tx.insert(workoutSessionExercises).values(
-				planExercises.map((exercise) => ({
-					id: crypto.randomUUID(),
-					sessionId: session.id,
-					plannedExerciseId: exercise.id,
-					exerciseId: exercise.exerciseId,
-					exerciseVariantId: exercise.exerciseVariantId,
-					position: exercise.position,
-					startedAt: null,
-					endedAt: null,
-					substitutedForExerciseId: null,
-					substitutionReason: null,
-					painLevel: null,
-					notes: exercise.notes,
-					isSkipped: 0,
-					skipReason: null
-				}))
-			);
+			tx.insert(workoutSessionExercises)
+				.values(
+					planExercises.map((exercise) => ({
+						id: crypto.randomUUID(),
+						sessionId: session.id,
+						plannedExerciseId: exercise.id,
+						exerciseId: exercise.exerciseId,
+						exerciseVariantId: exercise.exerciseVariantId,
+						position: exercise.position,
+						startedAt: null,
+						endedAt: null,
+						substitutedForExerciseId: null,
+						substitutionReason: null,
+						painLevel: null,
+						notes: exercise.notes,
+						isSkipped: 0,
+						skipReason: null
+					}))
+				)
+				.run();
 		}
 	});
 

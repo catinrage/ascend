@@ -49,13 +49,13 @@ export async function createActivePlan(input: typeof createPlanSchema._output) {
 		notes: null
 	};
 
-	await db.transaction(async (tx) => {
-		await tx
-			.update(trainingPlans)
+	db.transaction((tx) => {
+		tx.update(trainingPlans)
 			.set({ status: 'archived', updatedAt: timestamp })
-			.where(eq(trainingPlans.status, 'active'));
-		await tx.insert(trainingPlans).values(plan);
-		await tx.insert(trainingPlanDays).values(day);
+			.where(eq(trainingPlans.status, 'active'))
+			.run();
+		tx.insert(trainingPlans).values(plan).run();
+		tx.insert(trainingPlanDays).values(day).run();
 	});
 
 	return { plan, day };
@@ -131,23 +131,25 @@ export async function addPlanExercise(input: typeof addPlanExerciseSchema._outpu
 		isDropSet: 0,
 		alternativesJson: null
 	};
-	await db.transaction(async (tx) => {
-		await tx.insert(plannedExercises).values(plannedExercise);
-		await tx.insert(plannedSets).values(
-			Array.from({ length: input.setCount }, (_, position) => ({
-				id: newId(),
-				plannedExerciseId: plannedExercise.id,
-				position,
-				type: 'working',
-				minReps: input.minReps,
-				maxReps: input.maxReps,
-				targetWeightG: null,
-				targetDurationSeconds: null,
-				rir: input.targetRir,
-				rpeX10: null,
-				notes: null
-			}))
-		);
+	db.transaction((tx) => {
+		tx.insert(plannedExercises).values(plannedExercise).run();
+		tx.insert(plannedSets)
+			.values(
+				Array.from({ length: input.setCount }, (_, position) => ({
+					id: newId(),
+					plannedExerciseId: plannedExercise.id,
+					position,
+					type: 'working',
+					minReps: input.minReps,
+					maxReps: input.maxReps,
+					targetWeightG: null,
+					targetDurationSeconds: null,
+					rir: input.targetRir,
+					rpeX10: null,
+					notes: null
+				}))
+			)
+			.run();
 	});
 	return plannedExercise;
 }
@@ -171,9 +173,9 @@ export async function addActivePlanDay(input: typeof addPlanDaySchema._output) {
 		description: null,
 		notes: null
 	};
-	await db.transaction(async (tx) => {
-		await tx.insert(trainingPlanDays).values(day);
-		await tx.update(trainingPlans).set({ updatedAt: nowMs() }).where(eq(trainingPlans.id, plan.id));
+	db.transaction((tx) => {
+		tx.insert(trainingPlanDays).values(day).run();
+		tx.update(trainingPlans).set({ updatedAt: nowMs() }).where(eq(trainingPlans.id, plan.id)).run();
 	});
 	return day;
 }
@@ -208,15 +210,15 @@ export async function activatePlan(id: string) {
 	)[0];
 	if (!plan) throw new Error('Plan not found.');
 	const timestamp = nowMs();
-	await db.transaction(async (tx) => {
-		await tx
-			.update(trainingPlans)
+	db.transaction((tx) => {
+		tx.update(trainingPlans)
 			.set({ status: 'archived', endsAt: timestamp, updatedAt: timestamp })
-			.where(eq(trainingPlans.status, 'active'));
-		await tx
-			.update(trainingPlans)
+			.where(eq(trainingPlans.status, 'active'))
+			.run();
+		tx.update(trainingPlans)
 			.set({ status: 'active', startsAt: timestamp, endsAt: null, updatedAt: timestamp })
-			.where(eq(trainingPlans.id, id));
+			.where(eq(trainingPlans.id, id))
+			.run();
 	});
 	return { id, status: 'active' as const };
 }
@@ -249,15 +251,15 @@ export async function movePlannedExercise(input: typeof movePlannedExerciseSchem
 	const siblingIndex = input.direction === 'up' ? currentIndex - 1 : currentIndex + 1;
 	const adjacent = ordered[siblingIndex];
 	if (!adjacent) return exercise;
-	await db.transaction(async (tx) => {
-		await tx
-			.update(plannedExercises)
+	db.transaction((tx) => {
+		tx.update(plannedExercises)
 			.set({ position: adjacent.position })
-			.where(eq(plannedExercises.id, exercise.id));
-		await tx
-			.update(plannedExercises)
+			.where(eq(plannedExercises.id, exercise.id))
+			.run();
+		tx.update(plannedExercises)
 			.set({ position: exercise.position })
-			.where(eq(plannedExercises.id, adjacent.id));
+			.where(eq(plannedExercises.id, adjacent.id))
+			.run();
 	});
 	return { ...exercise, position: adjacent.position };
 }
@@ -271,9 +273,9 @@ export async function removePlannedExercise(id: string) {
 		.from(plannedExercises)
 		.where(eq(plannedExercises.planDayId, exercise.planDayId))
 		.orderBy(asc(plannedExercises.position));
-	await db.transaction(async (tx) => {
+	db.transaction((tx) => {
 		for (const [position, item] of remaining.entries()) {
-			await tx.update(plannedExercises).set({ position }).where(eq(plannedExercises.id, item.id));
+			tx.update(plannedExercises).set({ position }).where(eq(plannedExercises.id, item.id)).run();
 		}
 	});
 	return { id };
@@ -319,15 +321,15 @@ export async function movePlanDay(input: typeof movePlanDaySchema._output) {
 	const currentIndex = ordered.findIndex((item) => item.id === day.id);
 	const adjacent = ordered[input.direction === 'up' ? currentIndex - 1 : currentIndex + 1];
 	if (!adjacent) return day;
-	await db.transaction(async (tx) => {
-		await tx
-			.update(trainingPlanDays)
+	db.transaction((tx) => {
+		tx.update(trainingPlanDays)
 			.set({ position: adjacent.position })
-			.where(eq(trainingPlanDays.id, day.id));
-		await tx
-			.update(trainingPlanDays)
+			.where(eq(trainingPlanDays.id, day.id))
+			.run();
+		tx.update(trainingPlanDays)
 			.set({ position: day.position })
-			.where(eq(trainingPlanDays.id, adjacent.id));
+			.where(eq(trainingPlanDays.id, adjacent.id))
+			.run();
 	});
 	return { ...day, position: adjacent.position };
 }
@@ -354,9 +356,9 @@ export async function removePlanDay(id: string) {
 		.from(trainingPlanDays)
 		.where(eq(trainingPlanDays.planId, day.planId))
 		.orderBy(asc(trainingPlanDays.position));
-	await db.transaction(async (tx) => {
+	db.transaction((tx) => {
 		for (const [position, item] of remaining.entries()) {
-			await tx.update(trainingPlanDays).set({ position }).where(eq(trainingPlanDays.id, item.id));
+			tx.update(trainingPlanDays).set({ position }).where(eq(trainingPlanDays.id, item.id)).run();
 		}
 	});
 	return { id };
@@ -394,23 +396,25 @@ export async function saveActivePlanSchedule(input: typeof savePlanScheduleSchem
 		throw new Error('A scheduled day does not belong to the active plan.');
 	}
 	const timestamp = nowMs();
-	await db.transaction(async (tx) => {
-		await tx.delete(planScheduleSlots).where(eq(planScheduleSlots.planId, plan.id));
+	db.transaction((tx) => {
+		tx.delete(planScheduleSlots).where(eq(planScheduleSlots.planId, plan.id)).run();
 		if (input.scheduleMode === 'weekly' && input.slots.length > 0) {
-			await tx.insert(planScheduleSlots).values(
-				input.slots.map((slot, position) => ({
-					id: newId(),
-					planId: plan.id,
-					planDayId: slot.planDayId,
-					weekday: slot.weekday,
-					position
-				}))
-			);
+			tx.insert(planScheduleSlots)
+				.values(
+					input.slots.map((slot, position) => ({
+						id: newId(),
+						planId: plan.id,
+						planDayId: slot.planDayId,
+						weekday: slot.weekday,
+						position
+					}))
+				)
+				.run();
 		}
-		await tx
-			.update(trainingPlans)
+		tx.update(trainingPlans)
 			.set({ scheduleMode: input.scheduleMode, updatedAt: timestamp })
-			.where(eq(trainingPlans.id, plan.id));
+			.where(eq(trainingPlans.id, plan.id))
+			.run();
 	});
 	return { scheduleMode: input.scheduleMode, slots: input.slots };
 }

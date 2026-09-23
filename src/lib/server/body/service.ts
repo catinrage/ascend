@@ -78,9 +78,9 @@ export async function startBodyPhase(input: StartBodyPhaseInput) {
 		targetWeightG: input.targetWeightG,
 		notes: input.notes
 	};
-	await db.transaction(async (tx) => {
-		await tx.update(bodyPhases).set({ endsAt: timestamp }).where(isNull(bodyPhases.endsAt));
-		await tx.insert(bodyPhases).values(phase);
+	db.transaction((tx) => {
+		tx.update(bodyPhases).set({ endsAt: timestamp }).where(isNull(bodyPhases.endsAt)).run();
+		tx.insert(bodyPhases).values(phase).run();
 	});
 	return phase;
 }
