@@ -24,3 +24,7 @@ vite.config.ts.timestamp-*
 
 # SQLite
 *.db
+
+# Sandbox database for manual checks
+/.sandbox*
+/.e2e
