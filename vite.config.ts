@@ -5,6 +5,12 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit()],
+	server: {
+		// SQLite writes (including -wal/-shm) and stored photos must not trigger a full page reload.
+		watch: {
+			ignored: ['**/*.db', '**/*.db-wal', '**/*.db-shm', '**/.sandbox*/**', '**/progress-photos/**']
+		}
+	},
 	test: {
 		workspace: [
 			{
