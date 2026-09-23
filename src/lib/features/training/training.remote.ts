@@ -15,6 +15,7 @@ import {
 import { uuidSchema } from '$lib/schemas/common';
 import * as plans from '$lib/server/training/plans';
 import { getActivePlanSchedule, saveActivePlanSchedule } from '$lib/server/training/service';
+import { getActiveWorkout, resolveToday } from '$lib/server/workouts/service';
 
 export const getPlans = query(async () => plans.listPlanSummaries());
 export const getPlanEditorData = query(uuidSchema, async (id) => plans.getPlanEditor(id));
@@ -50,3 +51,18 @@ export const getActivePlanScheduleData = query(async () => getActivePlanSchedule
 export const savePlanSchedule = command(savePlanScheduleSchema, async (input) =>
 	saveActivePlanSchedule(input)
 );
+
+export const getTrainOverview = query(async () => {
+	const [overview, today, activeWorkout] = await Promise.all([
+		plans.getActivePlanOverview(),
+		resolveToday(),
+		getActiveWorkout()
+	]);
+	return {
+		overview,
+		nextDayId: today.nextDay?.id ?? null,
+		activeWorkout: activeWorkout
+			? { id: activeWorkout.id, startedAt: activeWorkout.startedAt }
+			: null
+	};
+});

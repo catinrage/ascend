@@ -551,3 +551,40 @@ function requireEditablePlannedExercise(id: string) {
 	requireEditablePlan(planned.planId);
 	return planned;
 }
+
+/** The current plan with each day's exercise count, for starting a workout. */
+export async function getActivePlanOverview() {
+	const plan = db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active')).get();
+	if (!plan) return null;
+	const days = db
+		.select({
+			id: trainingPlanDays.id,
+			name: trainingPlanDays.name,
+			title: trainingPlanDays.title,
+			position: trainingPlanDays.position
+		})
+		.from(trainingPlanDays)
+		.where(eq(trainingPlanDays.planId, plan.id))
+		.orderBy(asc(trainingPlanDays.position))
+		.all();
+	const counts = new Map(
+		days.length
+			? db
+					.select({ dayId: plannedExercises.planDayId, exercises: count() })
+					.from(plannedExercises)
+					.where(
+						inArray(
+							plannedExercises.planDayId,
+							days.map((day) => day.id)
+						)
+					)
+					.groupBy(plannedExercises.planDayId)
+					.all()
+					.map((row) => [row.dayId, row.exercises])
+			: []
+	);
+	return {
+		plan: { id: plan.id, name: plan.name },
+		days: days.map((day) => ({ ...day, exerciseCount: counts.get(day.id) ?? 0 }))
+	};
+}

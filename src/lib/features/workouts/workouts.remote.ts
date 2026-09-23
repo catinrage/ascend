@@ -53,7 +53,10 @@ export const getWorkoutSessionDetailData = query(uuidSchema, async (sessionId) =
 );
 
 export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDetail());
-export const startActiveWorkout = command(z.object({}), async () => startWorkout());
+export const startActiveWorkout = command(
+	z.object({ planDayId: z.uuid().optional() }),
+	async ({ planDayId }) => startWorkout(planDayId)
+);
 export const finishWorkout = command(finishWorkoutSchema, async (input) =>
 	finishActiveWorkout(input)
 );

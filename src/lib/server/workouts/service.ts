@@ -352,19 +352,24 @@ export async function getActiveWorkout() {
 	return rows[0] ?? null;
 }
 
-export async function startWorkout() {
+/** Starts the next scheduled day, or a specific day of the active plan when one is chosen. */
+export async function startWorkout(planDayId?: string) {
 	const existing = await getActiveWorkout();
 	if (existing) return existing;
 
 	const resolution = await resolveToday();
 	if (!resolution.plan || !resolution.nextDay)
 		throw new Error('Create an active plan before starting a workout.');
+	const chosenDay = planDayId
+		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === planDayId)
+		: resolution.nextDay;
+	if (!chosenDay) throw new Error('That day is not part of your current plan.');
 
 	const timestamp = Date.now();
 	const session = {
 		id: crypto.randomUUID(),
 		trainingPlanId: resolution.plan.id,
-		trainingPlanDayId: resolution.nextDay.id,
+		trainingPlanDayId: chosenDay.id,
 		scheduledDate: timestamp,
 		arrivedAt: timestamp,
 		startedAt: timestamp,
@@ -386,7 +391,7 @@ export async function startWorkout() {
 	const planExercises = await db
 		.select()
 		.from(plannedExercises)
-		.where(eq(plannedExercises.planDayId, resolution.nextDay.id))
+		.where(eq(plannedExercises.planDayId, chosenDay.id))
 		.orderBy(asc(plannedExercises.position));
 
 	db.transaction((tx) => {
@@ -445,6 +450,9 @@ export async function getActiveWorkoutDetail() {
 			name: exercises.name,
 			loadType: exercises.loadType,
 			restSeconds: plannedExercises.restSeconds,
+			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
+			targetRir: plannedExercises.targetRir,
+			coachCue: plannedExercises.notes,
 			substitutedForExerciseId: workoutSessionExercises.substitutedForExerciseId,
 			substitutionReason: workoutSessionExercises.substitutionReason,
 			isSkipped: workoutSessionExercises.isSkipped,
@@ -498,8 +506,24 @@ export async function getActiveWorkoutDetail() {
 					barId: workoutSets.barId,
 					plateConfigurationJson: workoutSets.plateConfigurationJson
 				};
+				const plannedTargets = exercise.plannedExerciseId
+					? await db
+							.select({ minReps: plannedSets.minReps, maxReps: plannedSets.maxReps })
+							.from(plannedSets)
+							.where(eq(plannedSets.plannedExerciseId, exercise.plannedExerciseId))
+							.orderBy(asc(plannedSets.position))
+					: [];
 				return {
 					...exercise,
+					target: plannedTargets.length
+						? {
+								setCount: plannedTargets.length,
+								minReps: plannedTargets[0].minReps,
+								maxReps: plannedTargets[0].maxReps,
+								targetRir: exercise.targetRir,
+								cue: exercise.coachCue
+							}
+						: null,
 					originalName: originalExercise?.name ?? null,
 					sets: await db
 						.select({

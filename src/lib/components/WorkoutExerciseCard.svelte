@@ -59,6 +59,13 @@
 			originalName: string | null;
 			substitutionReason: string | null;
 			restSeconds: number | null;
+			target: {
+				setCount: number;
+				minReps: number | null;
+				maxReps: number | null;
+				targetRir: number | null;
+				cue: string | null;
+			} | null;
 			isSkipped: number;
 			skipReason: string | null;
 			sets: WorkoutSet[];
@@ -120,6 +127,22 @@
 	let substituteExerciseId = $state('');
 	let substitutionReason = $state('');
 	let substituteSaving = $state(false);
+	const targetLabel = $derived.by(() => {
+		const target = exercise.target;
+		if (!target) return '';
+		const reps =
+			target.minReps === null
+				? '—'
+				: target.maxReps && target.maxReps !== target.minReps
+					? `${target.minReps}–${target.maxReps}`
+					: String(target.minReps);
+		return `${target.setCount} × ${reps}${target.targetRir !== null ? ` · RIR ${target.targetRir}` : ''}`;
+	});
+	const progressLabel = $derived.by(() => {
+		const done = exercise.sets.length;
+		if (exercise.target) return `${done} of ${exercise.target.setCount} sets done`;
+		return `${done} ${done === 1 ? 'set' : 'sets'} done · ${exercise.restSeconds ?? 90}s rest`;
+	});
 	// Alternatives that train the same primary muscle come first when the list opens.
 	const replacementOptions = $derived.by(() => {
 		const current = substitutionOptions.find((option) => option.id === exercise.exerciseId);
@@ -288,12 +311,27 @@
 			<Card.Title class="text-base">{exercise.name}</Card.Title>
 		</div>
 		<Card.Description>
-			{exercise.isSkipped === 1
-				? `Skipped${exercise.skipReason ? ` · ${exercise.skipReason.replaceAll('_', ' ')}` : ''}`
-				: exercise.originalName
-					? `Replaced ${exercise.originalName}${exercise.substitutionReason ? ` · ${exercise.substitutionReason}` : ''}`
-					: `${exercise.sets.length} completed sets · ${exercise.restSeconds ?? 90}s rest`}
+			{#if exercise.isSkipped === 1}
+				Skipped{exercise.skipReason ? ` · ${exercise.skipReason.replaceAll('_', ' ')}` : ''}
+			{:else if exercise.originalName}
+				Replaced {exercise.originalName}{exercise.substitutionReason
+					? ` · ${exercise.substitutionReason}`
+					: ''}
+			{:else}
+				{progressLabel}
+			{/if}
 		</Card.Description>
+		{#if exercise.target && exercise.isSkipped !== 1}
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+				<span class="font-semibold tabular-nums">Target {targetLabel}</span>
+				<span class="text-muted-foreground tabular-nums">{exercise.restSeconds ?? 90}s rest</span>
+			</div>
+			{#if exercise.target.cue}
+				<p class="text-muted-foreground border-primary/50 border-l-2 pl-2 text-sm">
+					{exercise.target.cue}
+				</p>
+			{/if}
+		{/if}
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
 		{#if exercise.isSkipped === 1}
