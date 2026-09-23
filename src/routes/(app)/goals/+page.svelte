@@ -3,6 +3,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -185,5 +186,5 @@
 			</Card.Root>
 		{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">Loading goals…</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading goals" />{/snippet}
 </svelte:boundary>

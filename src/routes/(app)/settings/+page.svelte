@@ -3,6 +3,7 @@
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -241,6 +242,6 @@
 	</div>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground p-4 text-sm">Loading settings…</div>
+		<AppLoading label="Loading settings" />
 	{/snippet}
 </svelte:boundary>

@@ -4,10 +4,12 @@
 	import Clock3Icon from '@lucide/svelte/icons/clock-3';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
+	import { Progress } from '$lib/components/ui/progress';
 	import { Separator } from '$lib/components/ui/separator';
 	import { getTodayData } from '$lib/features/workouts/workouts.remote';
 	import { fly } from 'svelte/transition';
@@ -147,11 +149,27 @@
 						>{(today.nutrition.totals.proteinX10 / 10).toFixed(0)} g</Card.Title
 					>
 				</Card.Header>
-				<Card.Content
-					><p class="text-muted-foreground text-xs">
+				<Card.Content class="flex flex-col gap-2">
+					<p class="text-muted-foreground text-xs">
 						{today.nutrition.totals.calories} kcal today
-					</p></Card.Content
-				>
+					</p>
+					{#if today.nutrition.target?.proteinX10}
+						<Progress
+							value={Math.min(
+								100,
+								Math.round(
+									(today.nutrition.totals.proteinX10 / today.nutrition.target.proteinX10) * 100
+								)
+							)}
+							aria-label="Protein target progress"
+						/>
+						<p class="text-muted-foreground text-xs">
+							{Math.round(
+								(today.nutrition.totals.proteinX10 / today.nutrition.target.proteinX10) * 100
+							)}% of protein target
+						</p>
+					{/if}
+				</Card.Content>
 			</Card.Root>
 		</div>
 
@@ -186,9 +204,7 @@
 	</main>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground flex min-h-dvh items-center justify-center p-4 text-sm">
-			Loading your day…
-		</div>
+		<AppLoading label="Loading your day" />
 	{/snippet}
 
 	{#snippet failed(error)}

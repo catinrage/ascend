@@ -7,6 +7,7 @@
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import { LineChart } from 'layerchart';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -586,6 +587,6 @@
 	</main>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground p-4 text-sm">Loading body…</div>
+		<AppLoading label="Loading body metrics" />
 	{/snippet}
 </svelte:boundary>

@@ -152,6 +152,12 @@
 	background: var(--primary);
 }
 
+@media (prefers-reduced-motion: reduce) {
+	[data-slot='skeleton'] {
+		animation: none;
+	}
+}
+
 @media print {
 	html.dark {
 		--background: oklch(1 0 0);

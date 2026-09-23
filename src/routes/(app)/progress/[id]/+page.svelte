@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
@@ -120,7 +121,5 @@
 			</Empty.Root>
 		{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
-			Loading exercise history…
-		</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading exercise history" />{/snippet}
 </svelte:boundary>

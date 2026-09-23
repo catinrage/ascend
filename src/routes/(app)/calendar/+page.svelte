@@ -4,6 +4,7 @@
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import ListRestartIcon from '@lucide/svelte/icons/list-restart';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -140,7 +141,5 @@
 			</Empty.Root>
 		{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
-			Loading calendar…
-		</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading calendar" />{/snippet}
 </svelte:boundary>

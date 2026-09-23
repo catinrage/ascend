@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
@@ -296,6 +297,6 @@
 	</div>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground p-4 text-sm">Loading exercises…</div>
+		<AppLoading label="Loading exercises" />
 	{/snippet}
 </svelte:boundary>

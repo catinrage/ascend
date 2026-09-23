@@ -9,6 +9,7 @@
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -600,5 +601,5 @@
 		{/if}
 	</main>
 
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">Loading plans…</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading plans" />{/snippet}
 </svelte:boundary>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -74,7 +75,5 @@
 			>
 		{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
-			Loading history…
-		</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading history" />{/snippet}
 </svelte:boundary>

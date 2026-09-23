@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import BarChart3Icon from '@lucide/svelte/icons/bar-chart-3';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
@@ -211,7 +212,5 @@
 				></Empty.Root
 			>{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
-			Loading progress…
-		</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading progress" />{/snippet}
 </svelte:boundary>

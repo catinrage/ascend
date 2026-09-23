@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -367,6 +368,6 @@
 	</div>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground p-4 text-sm">Loading equipment…</div>
+		<AppLoading label="Loading equipment" />
 	{/snippet}
 </svelte:boundary>

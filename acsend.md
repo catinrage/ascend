@@ -6,6 +6,7 @@
 
 - Keep the application in dark theme by default. The interface should use semantic shadcn-svelte tokens with the dark theme applied at the application root; light mode is not part of the initial release.
 - Use shadcn-svelte source components for shared UI primitives. Compose application-specific workout controls from those primitives rather than creating a parallel component library.
+- Keep visible controls consistent with the app: use shadcn-svelte or custom Svelte 5 components for selects, switches, sliders, checkboxes, and file picking instead of browser-default controls. Theme scrollbars, show data-driven charts/progress bars where useful, and provide a branded animated SVG loading state with reduced-motion support.
 - Docker is the deployment unit. The production image must run the SvelteKit Node server, migrate SQLite on startup, and persist the SQLite database through a mounted `/data` volume.
 - Database migration is a startup prerequisite. Never catch and continue after a migration failure: fail startup with the original error so an incomplete schema cannot masquerade as a healthy app.
 - Brand assets live in `static/brand/`: `ascend-logo.png` is the transparent in-app mark and `ascend-icon.png` is the PWA install icon. Use the icon for favicon and manifest references rather than duplicating or recoloring it.

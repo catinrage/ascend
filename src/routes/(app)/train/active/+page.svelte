@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -543,7 +544,5 @@
 		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
 		{#if syncMessage}<p class="text-muted-foreground text-center text-xs">{syncMessage}</p>{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
-			Loading workout…
-		</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading workout" />{/snippet}
 </svelte:boundary>

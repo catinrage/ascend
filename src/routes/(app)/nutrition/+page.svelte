@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
@@ -9,6 +10,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
+	import { Progress } from '$lib/components/ui/progress';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import {
 		addFood,
@@ -27,6 +29,35 @@
 	const foods = $derived(await getFoodsData());
 	const savedMeals = $derived(await getSavedMealsData());
 	const nutritionHistory = $derived(await getNutritionHistoryData());
+	const targetBars = $derived.by(() => {
+		if (!overview.target) return [];
+		return [
+			{
+				label: 'Calories',
+				current: overview.totals.calories,
+				target: overview.target.calories ?? 0,
+				unit: 'kcal'
+			},
+			{
+				label: 'Protein',
+				current: overview.totals.proteinX10 / 10,
+				target: (overview.target.proteinX10 ?? 0) / 10,
+				unit: 'g'
+			},
+			{
+				label: 'Carbs',
+				current: overview.totals.carbsX10 / 10,
+				target: (overview.target.carbsX10 ?? 0) / 10,
+				unit: 'g'
+			},
+			{
+				label: 'Fat',
+				current: overview.totals.fatX10 / 10,
+				target: (overview.target.fatX10 ?? 0) / 10,
+				unit: 'g'
+			}
+		].filter((item) => item.target > 0);
+	});
 	let name = $state('');
 	let calories = $state('');
 	let protein = $state('');
@@ -239,6 +270,24 @@
 				>
 			</Card.Header>
 			<Card.Content>
+				{#if targetBars.length}
+					<div class="mb-5 flex flex-col gap-3">
+						{#each targetBars as item}
+							<div class="flex flex-col gap-1.5">
+								<div class="flex justify-between gap-2 text-xs">
+									<span class="font-medium">{item.label}</span><span
+										class="text-muted-foreground tabular-nums"
+										>{Math.round(item.current)} / {Math.round(item.target)} {item.unit}</span
+									>
+								</div>
+								<Progress
+									value={Math.min(100, Math.round((item.current / item.target) * 100))}
+									aria-label={`${item.label} target progress`}
+								/>
+							</div>
+						{/each}
+					</div>
+				{/if}
 				<Field.FieldGroup>
 					<Field.Field>
 						<Field.FieldLabel for="target-calories">Daily calories</Field.FieldLabel>
@@ -520,7 +569,5 @@
 			</Card.Root>
 		{/if}
 	</main>
-	{#snippet pending()}<div class="text-muted-foreground p-4 text-sm">
-			Loading nutrition…
-		</div>{/snippet}
+	{#snippet pending()}<AppLoading label="Loading nutrition" />{/snippet}
 </svelte:boundary>

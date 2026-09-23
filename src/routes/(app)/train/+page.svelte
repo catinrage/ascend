@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import { getActiveWorkoutData } from '$lib/features/workouts/workouts.remote';
@@ -41,6 +42,6 @@
 	</div>
 
 	{#snippet pending()}
-		<div class="text-muted-foreground p-4 text-sm">Loading train…</div>
+		<AppLoading label="Loading training" />
 	{/snippet}
 </svelte:boundary>
