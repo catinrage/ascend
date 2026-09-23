@@ -37,9 +37,10 @@
 	}
 </script>
 
+<!-- The ::after strip extends the bar below the screen so toolbar resizes and overscroll never expose content. -->
 <nav
 	aria-label="Main navigation"
-	class="border-border/70 bg-background/95 fixed inset-x-0 bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
+	class="border-border/70 bg-background after:bg-background fixed inset-x-0 bottom-0 z-50 border-t pb-[env(safe-area-inset-bottom)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-32"
 >
 	<div class="relative mx-auto grid w-full max-w-md grid-cols-5 px-2">
 		<span

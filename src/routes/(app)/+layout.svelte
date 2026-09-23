@@ -20,7 +20,9 @@
 	].join(' ');
 </script>
 
-<div class="mx-auto w-full max-w-md pb-24 print:max-w-none print:pb-0 {pageEntrance}">
+<div
+	class="mx-auto w-full max-w-md pt-[env(safe-area-inset-top)] pb-[calc(6rem+env(safe-area-inset-bottom))] print:max-w-none print:pt-0 print:pb-0 {pageEntrance}"
+>
 	<div class="print:hidden"><NetworkStatus /></div>
 	{@render children()}
 </div>

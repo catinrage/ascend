@@ -44,7 +44,9 @@
 </script>
 
 {#if timer && remaining > 0 && !hiddenOnCurrentPage}
-	<div class="pointer-events-none fixed right-0 bottom-20 left-0 z-40 mx-auto w-full max-w-md px-4">
+	<div
+		class="pointer-events-none fixed right-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] left-0 z-40 mx-auto w-full max-w-md px-4"
+	>
 		<div
 			class="bg-card/95 border-border pointer-events-auto flex items-center justify-between gap-3 rounded-xl border p-2 shadow-lg backdrop-blur"
 		>
