@@ -1,37 +1,93 @@
 <script lang="ts">
-	import * as Card from '$lib/components/ui/card';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import AppleIcon from '@lucide/svelte/icons/apple';
+	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
+	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import TargetIcon from '@lucide/svelte/icons/target';
+	import TimerIcon from '@lucide/svelte/icons/timer';
+	import WrenchIcon from '@lucide/svelte/icons/wrench';
+	import ListGroup from '$lib/components/list/ListGroup.svelte';
+	import ListRow from '$lib/components/list/ListRow.svelte';
+	import { Badge } from '$lib/components/ui/badge';
 
-	const links = [
-		{ href: '/nutrition', label: 'Nutrition', note: 'Phase 10' },
-		{ href: '/exercises', label: 'Exercises', note: 'Phase 2' },
-		{ href: '/equipment', label: 'Equipment', note: 'Phase 2' },
-		{ href: '/timers', label: 'Timers', note: 'Phase 5' },
-		{ href: '/goals', label: 'Goals', note: 'Phase 9' },
-		{ href: '/calendar', label: 'Calendar', note: 'Phase 7' },
-		{ href: '/settings', label: 'Settings', note: 'Foundation' }
+	const groups = [
+		{
+			title: 'Training',
+			links: [
+				{
+					href: '/exercises',
+					label: 'Exercises',
+					description: 'Movements, muscles and load tracking',
+					icon: DumbbellIcon
+				},
+				{
+					href: '/equipment',
+					label: 'Equipment',
+					description: 'Bars, plates and the plate calculator',
+					icon: WrenchIcon
+				},
+				{
+					href: '/timers',
+					label: 'Timers',
+					description: 'Rest, stopwatch and intervals',
+					icon: TimerIcon
+				}
+			]
+		},
+		{
+			title: 'Tracking',
+			links: [
+				{
+					href: '/nutrition',
+					label: 'Nutrition',
+					description: 'Calories, macros, foods and meals',
+					icon: AppleIcon
+				},
+				{
+					href: '/goals',
+					label: 'Goals',
+					description: 'Bodyweight, strength and consistency targets',
+					icon: TargetIcon
+				},
+				{
+					href: '/calendar',
+					label: 'Calendar',
+					description: 'Workouts, weigh-ins and nutrition by day',
+					icon: CalendarDaysIcon
+				}
+			]
+		},
+		{
+			title: 'App',
+			links: [
+				{
+					href: '/settings',
+					label: 'Settings',
+					description: 'Workout preferences, backups and data',
+					icon: SettingsIcon
+				}
+			]
+		}
 	];
 </script>
 
-<main class="flex flex-col gap-4 p-4">
-	<h1 class="text-xl font-bold">More</h1>
-	<Card.Root>
-		<Card.Content class="p-0">
-			<ul class="flex flex-col">
-				{#each links as l}
-					<li>
-						<a
-							href={l.href}
-							class="flex items-center justify-between gap-3 border-b px-4 py-3 text-base last:border-0"
-						>
-							<span>{l.label}</span>
-							<span class="text-muted-foreground flex items-center gap-1 text-xs"
-								>{l.note}<ChevronRightIcon /></span
-							>
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</Card.Content>
-	</Card.Root>
+<main class="flex flex-col gap-6 p-4">
+	<header class="flex flex-col gap-1">
+		<Badge variant="outline">MORE</Badge>
+		<h1 class="text-3xl font-semibold tracking-tight">Everything else</h1>
+		<p class="text-muted-foreground text-sm">The tools that support your training.</p>
+	</header>
+	{#each groups as group (group.title)}
+		<ListGroup title={group.title}>
+			{#each group.links as link (link.href)}
+				<ListRow
+					href={link.href}
+					icon={link.icon}
+					label={link.label}
+					description={link.description}
+					tone="primary"
+				/>
+			{/each}
+		</ListGroup>
+	{/each}
 </main>

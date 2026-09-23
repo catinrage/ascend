@@ -1,16 +1,34 @@
 <script lang="ts">
+	import { version } from '$app/environment';
 	import { invalidateAll } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import ActivityIcon from '@lucide/svelte/icons/activity';
+	import BellRingIcon from '@lucide/svelte/icons/bell-ring';
+	import CheckIcon from '@lucide/svelte/icons/check';
+	import ClockIcon from '@lucide/svelte/icons/clock';
+	import DatabaseIcon from '@lucide/svelte/icons/database';
 	import DownloadIcon from '@lucide/svelte/icons/download';
-	import SaveIcon from '@lucide/svelte/icons/save';
-	import AppSelect from '$lib/components/AppSelect.svelte';
+	import GlobeIcon from '@lucide/svelte/icons/globe';
+	import HistoryIcon from '@lucide/svelte/icons/history';
+	import MoonIcon from '@lucide/svelte/icons/moon';
+	import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
+	import SunIcon from '@lucide/svelte/icons/sun';
+	import TableIcon from '@lucide/svelte/icons/table';
+	import TimerIcon from '@lucide/svelte/icons/timer';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import UploadIcon from '@lucide/svelte/icons/upload';
+	import VibrateIcon from '@lucide/svelte/icons/vibrate';
+	import WeightIcon from '@lucide/svelte/icons/weight';
 	import AppLoading from '$lib/components/AppLoading.svelte';
+	import AppSelect from '$lib/components/AppSelect.svelte';
 	import FilePicker from '$lib/components/FilePicker.svelte';
+	import ListGroup from '$lib/components/list/ListGroup.svelte';
+	import ListRow from '$lib/components/list/ListRow.svelte';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import * as Field from '$lib/components/ui/field';
-	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Switch } from '$lib/components/ui/switch';
+	import { listQueuedWorkoutSets } from '$lib/client/offline/workoutQueue';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
 		getBackup,
@@ -18,23 +36,58 @@
 		getDbInfo,
 		restoreBackup
 	} from '$lib/features/backup/backup.remote';
+	import { cn } from '$lib/utils';
+
+	type CsvDataset = 'workouts' | 'sets' | 'body-weight' | 'measurements' | 'nutrition' | 'goals';
+	type PendingRestore = { fileName: string; exportedAt: string; payload: unknown };
+
+	const restPresets = [30, 45, 60, 90, 120, 180, 300];
+	const csvOptions: { value: CsvDataset; label: string }[] = [
+		{ value: 'workouts', label: 'Workout sessions' },
+		{ value: 'sets', label: 'Workout sets' },
+		{ value: 'body-weight', label: 'Body weight' },
+		{ value: 'measurements', label: 'Measurements' },
+		{ value: 'nutrition', label: 'Nutrition' },
+		{ value: 'goals', label: 'Goals' }
+	];
+	const recordTiles = [
+		{ table: 'workout_sessions', label: 'Workouts' },
+		{ table: 'workout_sets', label: 'Sets' },
+		{ table: 'body_weight_entries', label: 'Weigh-ins' },
+		{ table: 'nutrition_entries', label: 'Food logs' },
+		{ table: 'exercises', label: 'Exercises' },
+		{ table: 'progress_photos', label: 'Photos' }
+	];
 
 	const settings = $derived(await getSettings());
 	const dbInfo = $derived(await getDbInfo());
+	const totalRecords = $derived(
+		Object.values(dbInfo.tables as Record<string, number>).reduce((sum, count) => sum + count, 0)
+	);
 
-	let backupMessage = $state('');
-	let csvDataset = $state<
-		'workouts' | 'sets' | 'body-weight' | 'measurements' | 'nutrition' | 'goals'
-	>('workouts');
-	let csvExporting = $state(false);
+	const buildLabel = /^\d{12,}$/.test(version)
+		? new Date(Number(version)).toLocaleString(undefined, {
+				dateStyle: 'medium',
+				timeStyle: 'short'
+			})
+		: version;
+
 	let initialized = $state(false);
 	let autoRest = $state(true);
 	let timerSound = $state(true);
 	let timerVibration = $state(true);
 	let wakeLock = $state(true);
-	let defaultRestSeconds = $state('90');
-	let workoutSaving = $state(false);
-	let workoutMessage = $state('');
+	let defaultRestSeconds = $state(90);
+	let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	let saveError = $state('');
+
+	let csvDataset = $state<CsvDataset>('workouts');
+	let busyAction = $state<'backup' | 'csv' | 'restore' | null>(null);
+	let dataMessage = $state('');
+	let pendingRestore = $state<PendingRestore | null>(null);
+
+	let pendingOfflineSets = $state<number | null>(null);
+	let serviceWorkerStatus = $state('Checking…');
 
 	$effect(() => {
 		if (initialized) return;
@@ -43,202 +96,377 @@
 		timerSound = settings.timerSound === 1;
 		timerVibration = settings.timerVibration === 1;
 		wakeLock = settings.wakeLockDuringWorkout === 1;
-		defaultRestSeconds = settings.defaultRestSeconds.toString();
+		defaultRestSeconds = settings.defaultRestSeconds;
 	});
 
-	async function saveWorkoutPreferences() {
-		const rest = Number(defaultRestSeconds);
-		if (!Number.isInteger(rest) || rest < 0 || rest > 3600) {
-			workoutMessage = 'Default rest must be between 0 and 3600 seconds.';
-			return;
-		}
-		workoutSaving = true;
-		workoutMessage = '';
+	onMount(() => {
+		listQueuedWorkoutSets()
+			.then((sets) => (pendingOfflineSets = sets.length))
+			.catch(() => (pendingOfflineSets = null));
+		if (!('serviceWorker' in navigator)) serviceWorkerStatus = 'Not supported';
+		else
+			navigator.serviceWorker
+				.getRegistration()
+				.then((registration) => {
+					serviceWorkerStatus = registration?.active
+						? 'Active · works offline'
+						: 'Not installed yet';
+				})
+				.catch(() => (serviceWorkerStatus = 'Unavailable'));
+	});
+
+	async function persistWorkoutSettings() {
+		saveState = 'saving';
+		saveError = '';
 		try {
 			await saveWorkoutSettings({
 				autoStartRestTimer: autoRest,
 				timerSound,
 				timerVibration,
 				wakeLockDuringWorkout: wakeLock,
-				defaultRestSeconds: rest
+				defaultRestSeconds
 			});
-			workoutMessage = 'Workout preferences saved.';
+			saveState = 'saved';
 			await invalidateAll();
 		} catch (error) {
-			workoutMessage = error instanceof Error ? error.message : 'Could not save preferences.';
-		} finally {
-			workoutSaving = false;
+			saveState = 'error';
+			saveError = error instanceof Error ? error.message : 'Could not save this change.';
 		}
 	}
 
-	async function doExport() {
-		backupMessage = '';
+	function toggle(setter: (checked: boolean) => void) {
+		return (checked: boolean) => {
+			setter(checked);
+			void persistWorkoutSettings();
+		};
+	}
+
+	function chooseRest(seconds: number) {
+		if (seconds === defaultRestSeconds) return;
+		defaultRestSeconds = seconds;
+		void persistWorkoutSettings();
+	}
+
+	function formatRest(seconds: number) {
+		if (seconds < 60) return `${seconds}s`;
+		const minutes = seconds / 60;
+		return Number.isInteger(minutes) ? `${minutes} min` : `${Math.floor(minutes)}:${seconds % 60}`;
+	}
+
+	function download(content: string, type: string, filename: string) {
+		const url = URL.createObjectURL(new Blob([content], { type }));
+		const anchor = document.createElement('a');
+		anchor.href = url;
+		anchor.download = filename;
+		anchor.click();
+		URL.revokeObjectURL(url);
+	}
+
+	async function exportBackup() {
+		busyAction = 'backup';
+		dataMessage = '';
 		try {
 			const backup = await getBackup();
-			const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = `ascend-backup-${new Date().toISOString().slice(0, 10)}.json`;
-			a.click();
-			URL.revokeObjectURL(url);
-			backupMessage = 'Backup downloaded';
-		} catch (e) {
-			backupMessage = e instanceof Error ? e.message : 'Export failed';
+			download(
+				JSON.stringify(backup, null, 2),
+				'application/json',
+				`ascend-backup-${new Date().toISOString().slice(0, 10)}.json`
+			);
+			dataMessage = 'Backup downloaded. Keep it somewhere safe.';
+		} catch (error) {
+			dataMessage = error instanceof Error ? error.message : 'Backup export failed.';
+		} finally {
+			busyAction = null;
 		}
 	}
 
-	async function doImport(e: Event) {
-		backupMessage = '';
-		const input = e.target as HTMLInputElement;
+	async function exportCsv() {
+		busyAction = 'csv';
+		dataMessage = '';
+		try {
+			const exported = await getCsvExport(csvDataset);
+			download(exported.content, 'text/csv;charset=utf-8', exported.filename);
+			dataMessage = `${exported.rowCount} rows exported to ${exported.filename}.`;
+		} catch (error) {
+			dataMessage = error instanceof Error ? error.message : 'CSV export failed.';
+		} finally {
+			busyAction = null;
+		}
+	}
+
+	async function chooseRestoreFile(event: Event) {
+		dataMessage = '';
+		pendingRestore = null;
+		const input = event.target as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
 		try {
-			const text = await file.text();
-			const json = JSON.parse(text);
-			await restoreBackup(json);
-			backupMessage = 'Backup restored';
-		} catch (err) {
-			backupMessage = err instanceof Error ? err.message : 'Import failed';
+			const payload = JSON.parse(await file.text()) as { format?: string; exportedAt?: string };
+			if (payload.format !== 'ascend') throw new Error('This file is not an Ascend backup.');
+			pendingRestore = { fileName: file.name, exportedAt: payload.exportedAt ?? '', payload };
+		} catch (error) {
+			dataMessage =
+				error instanceof SyntaxError
+					? 'That file is not valid JSON.'
+					: error instanceof Error
+						? error.message
+						: 'Could not read that file.';
 		} finally {
 			input.value = '';
 		}
 	}
 
-	async function doCsvExport() {
-		backupMessage = '';
-		csvExporting = true;
+	async function confirmRestore() {
+		if (!pendingRestore) return;
+		busyAction = 'restore';
+		dataMessage = '';
 		try {
-			const exported = await getCsvExport(csvDataset);
-			const blob = new Blob([exported.content], { type: 'text/csv;charset=utf-8' });
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = exported.filename;
-			a.click();
-			URL.revokeObjectURL(url);
-			backupMessage = `${exported.rowCount} ${csvDataset} rows exported.`;
+			await restoreBackup(pendingRestore.payload as Parameters<typeof restoreBackup>[0]);
+			pendingRestore = null;
+			dataMessage = 'Backup restored.';
+			await invalidateAll();
 		} catch (error) {
-			backupMessage = error instanceof Error ? error.message : 'CSV export failed';
+			dataMessage = error instanceof Error ? error.message : 'Restore failed.';
 		} finally {
-			csvExporting = false;
+			busyAction = null;
 		}
+	}
+
+	function formatDate(iso: string) {
+		const date = new Date(iso);
+		return Number.isNaN(date.getTime())
+			? 'an unknown date'
+			: date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 </script>
 
 <svelte:boundary>
-	<main class="flex flex-col gap-4 p-4">
-		<h1 class="text-xl font-bold">Settings</h1>
+	<main class="flex flex-col gap-6 p-4">
+		<header class="flex flex-col gap-1">
+			<Badge variant="outline">SETTINGS</Badge>
+			<h1 class="text-3xl font-semibold tracking-tight">Settings</h1>
+			<p class="text-muted-foreground text-sm">Changes save as soon as you make them.</p>
+		</header>
 
-		<Card.Root>
-			<Card.Header><Card.Title>Profile / Units</Card.Title></Card.Header>
-			<Card.Content class="flex flex-col gap-1">
-				<p class="text-sm">Weight unit: {settings.weightUnit}</p>
-				<p class="text-muted-foreground text-sm">
-					Theme: {settings.theme} · Rest: {settings.defaultRestSeconds}s
-				</p>
-			</Card.Content>
-		</Card.Root>
-
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Workout experience</Card.Title>
-				<Card.Description>Control rest automation and device feedback.</Card.Description>
-			</Card.Header>
-			<Card.Content>
-				<Field.FieldGroup>
-					<Field.FieldGroup class="grid grid-cols-2 gap-3">
-						<Field.Field>
-							<Field.FieldLabel for="auto-rest">Auto-start rest</Field.FieldLabel>
-							<Switch id="auto-rest" bind:checked={autoRest} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="default-rest">Default rest</Field.FieldLabel>
-							<Input
-								id="default-rest"
-								bind:value={defaultRestSeconds}
-								min="0"
-								max="3600"
-								type="number"
-							/>
-						</Field.Field>
-					</Field.FieldGroup>
-					<Field.FieldGroup class="grid grid-cols-3 gap-3">
-						<Field.Field>
-							<Field.FieldLabel for="timer-sound">Sound</Field.FieldLabel>
-							<Switch id="timer-sound" bind:checked={timerSound} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="timer-vibration">Vibrate</Field.FieldLabel>
-							<Switch id="timer-vibration" bind:checked={timerVibration} />
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="wake-lock">Wake lock</Field.FieldLabel>
-							<Switch id="wake-lock" bind:checked={wakeLock} />
-						</Field.Field>
-					</Field.FieldGroup>
-					<Button class="w-full" disabled={workoutSaving} onclick={saveWorkoutPreferences}>
-						{#if workoutSaving}<Spinner data-icon="inline-start" />{:else}<SaveIcon
-								data-icon="inline-start"
-							/>{/if}Save workout settings
-					</Button>
-					{#if workoutMessage}<p class="text-muted-foreground text-sm">{workoutMessage}</p>{/if}
-				</Field.FieldGroup>
-			</Card.Content>
-		</Card.Root>
-
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Data</Card.Title>
-				<Card.Description>Keep a portable copy or analyze your history elsewhere.</Card.Description>
-			</Card.Header>
-			<Card.Content class="flex flex-col gap-3">
-				<Button class="w-full" variant="secondary" onclick={doExport}>Export Ascend Backup</Button>
-				<Field.FieldGroup class="grid grid-cols-[1fr_auto] gap-2">
-					<Field.Field>
-						<Field.FieldLabel for="csv-dataset">CSV dataset</Field.FieldLabel>
-						<AppSelect
-							id="csv-dataset"
-							bind:value={csvDataset}
-							options={[
-								{ value: 'workouts', label: 'Workout sessions' },
-								{ value: 'sets', label: 'Workout sets' },
-								{ value: 'body-weight', label: 'Body weight' },
-								{ value: 'measurements', label: 'Measurements' },
-								{ value: 'nutrition', label: 'Nutrition' },
-								{ value: 'goals', label: 'Goals' }
-							]}
-						/>
-					</Field.Field>
-					<Button class="self-end" variant="outline" disabled={csvExporting} onclick={doCsvExport}>
-						{#if csvExporting}<Spinner data-icon="inline-start" />{:else}<DownloadIcon
-								data-icon="inline-start"
-							/>{/if}Export CSV
-					</Button>
-				</Field.FieldGroup>
-				<Field.Field>
-					<Field.FieldLabel for="restore-backup">Import Ascend Backup</Field.FieldLabel>
-					<FilePicker
-						id="restore-backup"
-						accept="application/json"
-						label="Choose backup"
-						onchange={doImport}
-					/>
-				</Field.Field>
-				{#if backupMessage}<p class="text-muted-foreground text-sm">{backupMessage}</p>{/if}
-			</Card.Content>
-		</Card.Root>
-
-		<Card.Root>
-			<Card.Header><Card.Title>Diagnostics</Card.Title></Card.Header>
-			<Card.Content
-				><pre class="text-muted-foreground overflow-auto text-xs">{JSON.stringify(
-						dbInfo,
-						null,
-						2
-					)}</pre></Card.Content
+		<ListGroup title="Workout" description="How rest timers behave during a session.">
+			{#snippet status()}
+				<span
+					class={cn(
+						'flex items-center gap-1 text-xs transition-opacity',
+						saveState === 'idle' && 'opacity-0',
+						saveState === 'error' ? 'text-destructive' : 'text-muted-foreground'
+					)}
+					aria-live="polite"
+				>
+					{#if saveState === 'saving'}<Spinner
+							class="size-3"
+						/>Saving{:else if saveState === 'saved'}<CheckIcon
+							class="text-primary size-3.5"
+						/>Saved{:else if saveState === 'error'}Not saved{/if}
+				</span>
+			{/snippet}
+			<ListRow
+				icon={TimerIcon}
+				label="Auto-start rest timer"
+				description="Start the rest countdown when you log a set."
+				labelFor="auto-rest"
 			>
-		</Card.Root>
+				{#snippet control()}
+					<Switch
+						id="auto-rest"
+						checked={autoRest}
+						onCheckedChange={toggle((v) => (autoRest = v))}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={ClockIcon}
+				label="Default rest"
+				description="Used when an exercise has no rest target."
+				value={formatRest(defaultRestSeconds)}
+			>
+				{#snippet below()}
+					<div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Default rest">
+						{#each restPresets as seconds (seconds)}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={seconds === defaultRestSeconds}
+								class={cn(
+									'focus-visible:ring-ring/50 h-9 min-w-14 rounded-lg border px-3 text-sm font-medium tabular-nums transition-colors outline-none focus-visible:ring-3',
+									seconds === defaultRestSeconds
+										? 'border-primary bg-primary/15 text-primary'
+										: 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'
+								)}
+								onclick={() => chooseRest(seconds)}>{formatRest(seconds)}</button
+							>
+						{/each}
+					</div>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={BellRingIcon}
+				label="Timer sound"
+				description="Chime when rest finishes."
+				labelFor="timer-sound"
+			>
+				{#snippet control()}
+					<Switch
+						id="timer-sound"
+						checked={timerSound}
+						onCheckedChange={toggle((v) => (timerSound = v))}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={VibrateIcon}
+				label="Vibration"
+				description="Buzz when rest finishes, where supported."
+				labelFor="timer-vibration"
+			>
+				{#snippet control()}
+					<Switch
+						id="timer-vibration"
+						checked={timerVibration}
+						onCheckedChange={toggle((v) => (timerVibration = v))}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={SunIcon}
+				label="Keep screen awake"
+				description="Stop the phone sleeping during a workout."
+				labelFor="wake-lock"
+			>
+				{#snippet control()}
+					<Switch
+						id="wake-lock"
+						checked={wakeLock}
+						onCheckedChange={toggle((v) => (wakeLock = v))}
+					/>
+				{/snippet}
+			</ListRow>
+		</ListGroup>
+		{#if saveError}<p class="text-destructive -mt-4 px-1 text-sm">{saveError}</p>{/if}
+
+		<ListGroup title="Units & display">
+			<ListRow icon={WeightIcon} label="Weight" value="Kilograms" />
+			<ListRow icon={MoonIcon} label="Theme" value="Dark" />
+			<ListRow icon={GlobeIcon} label="Timezone" value={settings.timezone} />
+		</ListGroup>
+
+		<ListGroup title="Data" description="Your history stays yours. Export it any time.">
+			<ListRow
+				icon={DownloadIcon}
+				label="Full backup"
+				description="Everything, including progress photos, as one JSON file."
+				tone="primary"
+			>
+				{#snippet control()}
+					<Button size="sm" disabled={busyAction !== null} onclick={exportBackup}>
+						{#if busyAction === 'backup'}<Spinner data-icon="inline-start" />{/if}Export
+					</Button>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={TableIcon}
+				label="Spreadsheet export"
+				description="One dataset as CSV for Sheets or Excel."
+			>
+				{#snippet below()}
+					<div class="grid grid-cols-[1fr_auto] gap-2">
+						<AppSelect id="csv-dataset" bind:value={csvDataset} options={csvOptions} />
+						<Button variant="outline" disabled={busyAction !== null} onclick={exportCsv}>
+							{#if busyAction === 'csv'}<Spinner data-icon="inline-start" />{:else}<DownloadIcon
+									data-icon="inline-start"
+								/>{/if}CSV
+						</Button>
+					</div>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={UploadIcon}
+				label="Restore from backup"
+				description="Replaces all current data. You'll confirm first."
+			>
+				{#snippet below()}
+					{#if pendingRestore}
+						<div
+							class="border-destructive/40 bg-destructive/10 flex flex-col gap-3 rounded-xl border p-3"
+							role="alertdialog"
+							aria-labelledby="restore-title"
+						>
+							<div class="flex gap-2">
+								<TriangleAlertIcon class="text-destructive mt-0.5 size-4 shrink-0" />
+								<div class="flex flex-col gap-0.5">
+									<p id="restore-title" class="text-sm font-medium">Replace all data?</p>
+									<p class="text-muted-foreground text-xs">
+										{pendingRestore.fileName} was exported {formatDate(pendingRestore.exportedAt)}.
+										Everything in Ascend now will be replaced by it.
+									</p>
+								</div>
+							</div>
+							<div class="grid grid-cols-2 gap-2">
+								<Button
+									variant="outline"
+									disabled={busyAction === 'restore'}
+									onclick={() => (pendingRestore = null)}>Cancel</Button
+								>
+								<Button
+									variant="destructive"
+									disabled={busyAction === 'restore'}
+									onclick={confirmRestore}
+								>
+									{#if busyAction === 'restore'}<Spinner data-icon="inline-start" />{/if}Replace
+									data
+								</Button>
+							</div>
+						</div>
+					{:else}
+						<FilePicker
+							id="restore-backup"
+							accept="application/json"
+							label="Choose backup file"
+							onchange={chooseRestoreFile}
+						/>
+					{/if}
+				{/snippet}
+			</ListRow>
+		</ListGroup>
+		{#if dataMessage}<p class="text-muted-foreground -mt-4 px-1 text-sm" aria-live="polite">
+				{dataMessage}
+			</p>{/if}
+
+		<ListGroup title="About this install">
+			<div class="bg-border grid grid-cols-3 gap-px">
+				{#each recordTiles as tile (tile.table)}
+					<div class="bg-card flex flex-col gap-0.5 px-3 py-3">
+						<span class="text-lg font-semibold tabular-nums">
+							{((dbInfo.tables as Record<string, number>)[tile.table] ?? 0).toLocaleString()}
+						</span>
+						<span class="text-muted-foreground text-xs">{tile.label}</span>
+					</div>
+				{/each}
+			</div>
+			<ListRow
+				icon={DatabaseIcon}
+				label="Database"
+				description={`${totalRecords.toLocaleString()} records in total`}
+				value={`Schema v${dbInfo.version}`}
+			/>
+			<ListRow
+				icon={HistoryIcon}
+				label="Offline queue"
+				description="Sets saved on this phone, waiting to sync."
+				value={pendingOfflineSets === null
+					? '—'
+					: pendingOfflineSets === 0
+						? 'All synced'
+						: `${pendingOfflineSets} waiting`}
+			/>
+			<ListRow icon={SmartphoneIcon} label="App shell" value={serviceWorkerStatus} />
+			<ListRow icon={ActivityIcon} label="Build" value={buildLabel} />
+		</ListGroup>
 	</main>
 
 	{#snippet pending()}
