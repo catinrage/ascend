@@ -14,3 +14,6 @@ skills-lock.json
 # Deployment files without a Prettier parser
 Dockerfile
 .dockerignore
+
+# Generated exercise library (scripts/build-exercise-library.mjs)
+src/lib/server/library/catalog/exercise-library.json

@@ -15,6 +15,13 @@
 			"when": 1790082275053,
 			"tag": "0001_stiff_patriot",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1790165951213,
+			"tag": "0002_exercise_library",
+			"breakpoints": true
 		}
 	]
 }

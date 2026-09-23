@@ -12,6 +12,13 @@ export const exercises = sqliteTable('exercises', {
 	defaultEquipmentId: text('default_equipment_id'),
 	defaultBarId: text('default_bar_id'),
 	notes: text('notes'),
+	// Catalog metadata. libraryId links rows installed from the bundled exercise library.
+	category: text('category'),
+	equipmentCategory: text('equipment_category'),
+	level: text('level'),
+	mechanic: text('mechanic'),
+	force: text('force'),
+	libraryId: text('library_id').unique(),
 	active: integer('active').notNull().default(1),
 	createdAt: integer('created_at').notNull(),
 	updatedAt: integer('updated_at').notNull()

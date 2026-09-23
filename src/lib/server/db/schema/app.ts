@@ -15,6 +15,8 @@ export const appSettings = sqliteTable('app_settings', {
 	timerVibration: integer('timer_vibration').notNull().default(1),
 	wakeLockDuringWorkout: integer('wake_lock_during_workout').notNull().default(1),
 	defaultRestSeconds: integer('default_rest_seconds').notNull().default(90),
+	// Bundled exercise library release last installed; 0 means never installed.
+	exerciseLibraryVersion: integer('exercise_library_version').notNull().default(0),
 	createdAt: integer('created_at').notNull(),
 	updatedAt: integer('updated_at').notNull()
 });

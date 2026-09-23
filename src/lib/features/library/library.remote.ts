@@ -1,4 +1,5 @@
 import { command, query } from '$app/server';
+import { z } from 'zod';
 import {
 	createBarSchema,
 	createEquipmentSchema,
@@ -8,6 +9,10 @@ import {
 	savePlateInventorySchema
 } from '$lib/schemas/library';
 import * as library from '$lib/server/library/service';
+import {
+	getExerciseLibraryStatus,
+	installExerciseLibrary
+} from '$lib/server/library/catalog/install';
 
 export const getExercises = query(async () => {
 	return library.listExercises();
@@ -36,4 +41,8 @@ export const getExerciseMuscles = query(async () => library.listExerciseMuscles(
 export const addMuscle = command(createMuscleSchema, async (input) => library.createMuscle(input));
 export const setExerciseMuscle = command(assignExerciseMuscleSchema, async (input) =>
 	library.assignExerciseMuscle(input)
+);
+export const getLibraryStatus = query(async () => getExerciseLibraryStatus());
+export const addMissingLibraryExercises = command(z.object({}), async () =>
+	installExerciseLibrary()
 );
