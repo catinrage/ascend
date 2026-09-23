@@ -1,20 +1,16 @@
 <script lang="ts">
 	import AppLoading from '$lib/components/AppLoading.svelte';
+	import TrendChart from '$lib/components/charts/TrendChart.svelte';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
-	import { LineChart } from 'layerchart';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
-	import * as Chart from '$lib/components/ui/chart';
 	import * as Empty from '$lib/components/ui/empty';
 	import { getExerciseProgressData } from '$lib/features/workouts/workouts.remote';
 
 	const progress = $derived(await getExerciseProgressData(page.params.id!));
-	const chartConfig = {
-		estimated1rmKg: { label: 'Estimated 1RM (kg)', color: 'var(--chart-2)' }
-	} satisfies Chart.ChartConfig;
 	const strengthTrend = $derived(
 		progress
 			? progress.sessions
@@ -25,9 +21,9 @@
 							month: 'short',
 							day: 'numeric'
 						}),
-						estimated1rmKg: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
+						value: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
 					}))
-					.filter((point) => point.estimated1rmKg > 0)
+					.filter((point) => point.value > 0)
 			: []
 	);
 </script>
@@ -52,23 +48,7 @@
 						<Card.Description>Best estimated one-rep max in each session</Card.Description>
 					</Card.Header>
 					<Card.Content>
-						<Chart.Container config={chartConfig} class="min-h-56 w-full">
-							<LineChart
-								data={strengthTrend}
-								x="label"
-								y="estimated1rmKg"
-								axis="x"
-								series={[
-									{
-										key: 'estimated1rmKg',
-										label: chartConfig.estimated1rmKg.label,
-										color: chartConfig.estimated1rmKg.color
-									}
-								]}
-							>
-								{#snippet tooltip()}<Chart.Tooltip />{/snippet}
-							</LineChart>
-						</Chart.Container>
+						<TrendChart points={strengthTrend} valueName="Best estimated 1RM" unit="kg" />
 					</Card.Content>
 				</Card.Root>
 			{/if}

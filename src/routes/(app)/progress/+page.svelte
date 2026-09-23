@@ -1,14 +1,12 @@
 <script lang="ts">
 	import AppLoading from '$lib/components/AppLoading.svelte';
+	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import BarChart3Icon from '@lucide/svelte/icons/bar-chart-3';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
-	import { scaleBand } from 'd3-scale';
-	import { BarChart } from 'layerchart';
 	import { SvelteDate } from 'svelte/reactivity';
 	import { Badge } from '$lib/components/ui/badge';
 	import * as Card from '$lib/components/ui/card';
-	import * as Chart from '$lib/components/ui/chart';
 	import * as Empty from '$lib/components/ui/empty';
 	import {
 		getMuscleSetStatsData,
@@ -29,9 +27,6 @@
 	const sessionsLast28Days = $derived(
 		sessions.filter((session) => session.startedAt >= Date.now() - 28 * 86_400_000).length
 	);
-	const chartConfig = {
-		volumeKg: { label: 'Volume (kg)', color: 'var(--chart-1)' }
-	} satisfies Chart.ChartConfig;
 	const weeklyVolume = $derived.by(() => {
 		const weeks = Array.from({ length: 8 }, (_, index) => {
 			const date = new SvelteDate();
@@ -117,25 +112,15 @@
 					<Card.Description>Completed training load by week</Card.Description>
 				</Card.Header>
 				<Card.Content>
-					<Chart.Container config={chartConfig} class="min-h-56 w-full">
-						<BarChart
-							data={weeklyVolume}
-							xScale={scaleBand().padding(0.28)}
-							x="label"
-							axis="x"
-							seriesLayout="group"
-							series={[
-								{
-									key: 'volumeKg',
-									label: chartConfig.volumeKg.label,
-									color: chartConfig.volumeKg.color
-								}
-							]}
-							props={{ xAxis: { format: (value) => String(value).split(' ')[0] } }}
-						>
-							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
-						</BarChart>
-					</Chart.Container>
+					<BarChart
+						bars={weeklyVolume.map((week) => ({
+							label: week.label,
+							value: week.volumeKg,
+							detail: `${week.sessions} ${week.sessions === 1 ? 'session' : 'sessions'}`
+						}))}
+						valueName="week volume"
+						formatValue={(value) => `${value.toLocaleString()} kg`}
+					/>
 				</Card.Content>
 			</Card.Root>
 			{#if muscleStats.length}

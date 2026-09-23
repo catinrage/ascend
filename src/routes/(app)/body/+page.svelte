@@ -6,14 +6,14 @@
 	import FlagIcon from '@lucide/svelte/icons/flag';
 	import RulerIcon from '@lucide/svelte/icons/ruler';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
-	import { LineChart } from 'layerchart';
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import AppLoading from '$lib/components/AppLoading.svelte';
+	import TrendChart from '$lib/components/charts/TrendChart.svelte';
+	import { sevenDayAverage } from '$lib/domain/body';
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
-	import * as Chart from '$lib/components/ui/chart';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
@@ -37,20 +37,21 @@
 	const phases = $derived(await getBodyPhasesData());
 	const photos = $derived(await getProgressPhotosData());
 	const activePhase = $derived(phases.find((phase) => phase.endsAt === null) ?? null);
-	const chartConfig = {
-		weightKg: { label: 'Weight (kg)', color: 'var(--chart-1)' }
-	} satisfies Chart.ChartConfig;
 	const weightPoints = $derived(
 		history
 			.slice(0, 30)
 			.reverse()
-			.map((entry) => ({
-				label: new Date(entry.measuredAt).toLocaleDateString(undefined, {
-					month: 'short',
-					day: 'numeric'
-				}),
-				weightKg: entry.weightG / 1000
-			}))
+			.map((entry) => {
+				const average = sevenDayAverage(history, entry.measuredAt);
+				return {
+					label: new Date(entry.measuredAt).toLocaleDateString(undefined, {
+						month: 'short',
+						day: 'numeric'
+					}),
+					value: entry.weightG / 1000,
+					trend: average === null ? null : average / 1000
+				};
+			})
 	);
 
 	let weightKg = $state('');
@@ -287,24 +288,12 @@
 					<Card.Description>Your latest {weightPoints.length} weigh-ins</Card.Description>
 				</Card.Header>
 				<Card.Content>
-					<Chart.Container config={chartConfig} class="min-h-56 w-full">
-						<LineChart
-							data={weightPoints}
-							x="label"
-							y="weightKg"
-							axis="x"
-							series={[
-								{
-									key: 'weightKg',
-									label: chartConfig.weightKg.label,
-									color: chartConfig.weightKg.color
-								}
-							]}
-							props={{ xAxis: { format: (value) => String(value).split(' ')[0] } }}
-						>
-							{#snippet tooltip()}<Chart.Tooltip />{/snippet}
-						</LineChart>
-					</Chart.Container>
+					<TrendChart
+						points={weightPoints}
+						valueName="Daily weight"
+						trendName="7-day average"
+						unit="kg"
+					/>
 				</Card.Content>
 			</Card.Root>
 		{/if}
