@@ -12,6 +12,6 @@
 	<title>Ascend — Personal Training System</title>
 </svelte:head>
 
-<div class="dark bg-background text-foreground min-h-dvh antialiased">
+<div class="bg-background text-foreground min-h-dvh antialiased">
 	{@render children()}
 </div>
