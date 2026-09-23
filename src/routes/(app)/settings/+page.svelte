@@ -22,6 +22,7 @@
 	import WeightIcon from '@lucide/svelte/icons/weight';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import AiSettingsGroup from '$lib/components/ai/AiSettingsGroup.svelte';
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import ListGroup from '$lib/components/list/ListGroup.svelte';
 	import ListRow from '$lib/components/list/ListRow.svelte';
@@ -384,6 +385,8 @@
 			<ListRow icon={MoonIcon} label="Theme" value="Dark" />
 			<ListRow icon={GlobeIcon} label="Timezone" value={settings.timezone} />
 		</ListGroup>
+
+		<AiSettingsGroup />
 
 		<ListGroup title="Data" description="Your history stays yours. Export it any time.">
 			<ListRow

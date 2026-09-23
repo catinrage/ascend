@@ -17,6 +17,7 @@
 
 	const morePaths = [
 		'/more',
+		'/assistant',
 		'/exercises',
 		'/equipment',
 		'/nutrition',

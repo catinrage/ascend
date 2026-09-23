@@ -3,6 +3,7 @@
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
@@ -11,6 +12,17 @@
 	import { Badge } from '$lib/components/ui/badge';
 
 	const groups = [
+		{
+			title: 'Assistant',
+			links: [
+				{
+					href: '/assistant',
+					label: 'Ask Ascend',
+					description: 'An AI assistant that reads your own training data',
+					icon: SparklesIcon
+				}
+			]
+		},
 		{
 			title: 'Training',
 			links: [
