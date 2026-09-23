@@ -1,11 +1,14 @@
 import { eq, isNotNull, count } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { appSettings, exerciseMuscles, exercises, muscles } from '$lib/server/db/schema';
-import catalog from './exercise-library.json';
+import upstreamCatalog from './exercise-library.json';
+import { ascendAdditions } from './ascend-additions';
 import { planLibraryInstall, type CatalogExercise } from './plan';
 
+const catalog: CatalogExercise[] = [...(upstreamCatalog as CatalogExercise[]), ...ascendAdditions];
+
 /** Bump when exercise-library.json gains exercises so existing installs pick them up once. */
-export const EXERCISE_LIBRARY_VERSION = 1;
+export const EXERCISE_LIBRARY_VERSION = 2;
 export const EXERCISE_LIBRARY_SIZE = catalog.length;
 
 const APP_ID = 'app';
@@ -21,7 +24,7 @@ function chunks<T>(rows: T[]): T[][] {
 export function installExerciseLibrary(now = Date.now()) {
 	return db.transaction((tx) => {
 		const plan = planLibraryInstall(
-			catalog as CatalogExercise[],
+			catalog,
 			{
 				exercises: tx
 					.select({ name: exercises.name, libraryId: exercises.libraryId })
