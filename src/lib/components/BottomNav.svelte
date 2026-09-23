@@ -15,14 +15,23 @@
 		{ href: '/more', label: 'More', icon: EllipsisIcon }
 	];
 
+	const morePaths = [
+		'/more',
+		'/exercises',
+		'/equipment',
+		'/nutrition',
+		'/goals',
+		'/calendar',
+		'/timers',
+		'/settings'
+	];
 	const current = $derived(page.url.pathname);
+	const activeIndex = $derived(tabs.findIndex((tab) => isActive(tab.href)));
 
 	function isActive(href: string): boolean {
 		if (href === '/today') return current === '/' || current === href;
 		if (href === '/more') {
-			return ['/more', '/exercises', '/equipment', '/nutrition', '/goals', '/settings'].some(
-				(path) => current.startsWith(path)
-			);
+			return morePaths.some((path) => current.startsWith(path));
 		}
 		return current.startsWith(href);
 	}
@@ -32,16 +41,24 @@
 	aria-label="Main navigation"
 	class="border-border/70 bg-background/95 fixed inset-x-0 bottom-0 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
 >
-	<div class="mx-auto grid w-full max-w-md grid-cols-5 px-2">
-		{#each tabs as tab}
-			{@const active = isActive(tab.href)}
+	<div class="relative mx-auto grid w-full max-w-md grid-cols-5 px-2">
+		<span
+			aria-hidden="true"
+			class={cn(
+				'pointer-events-none absolute inset-y-2 left-2 w-[calc((100%-1rem)/5)] transition-[translate,opacity] duration-300 ease-out motion-reduce:transition-none',
+				activeIndex < 0 && 'opacity-0'
+			)}
+			style:translate={`${Math.max(activeIndex, 0) * 100}% 0`}
+		>
+			<span class="bg-primary/12 absolute inset-x-2 inset-y-0 rounded-xl"></span>
+		</span>
+		{#each tabs as tab, index (tab.href)}
+			{@const active = index === activeIndex}
 			<a
 				href={tab.href}
 				class={cn(
-					'focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
-					active
-						? 'bg-primary/10 text-primary -translate-y-1'
-						: 'text-muted-foreground hover:bg-muted hover:text-foreground'
+					'focus-visible:ring-ring relative flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium transition-colors duration-200 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
+					active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
 				)}
 				aria-current={active ? 'page' : undefined}
 			>
