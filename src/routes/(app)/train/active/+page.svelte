@@ -352,7 +352,7 @@
 					})} · {formatClock(sessionElapsed)} elapsed
 				</p>
 			</header>
-			<div class="flex flex-col gap-3">
+			<div class="flex flex-col gap-3" data-stagger>
 				{#if lastDeletedSet}
 					<div
 						class="bg-card border-border flex items-center justify-between gap-3 rounded-xl border p-3 shadow-sm"

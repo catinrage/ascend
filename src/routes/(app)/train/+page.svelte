@@ -8,7 +8,7 @@
 </script>
 
 <svelte:boundary>
-	<div class="flex flex-col gap-4 p-4">
+	<main class="flex flex-col gap-4 p-4">
 		<h1 class="text-xl font-bold">Train</h1>
 
 		{#if active}
@@ -39,7 +39,7 @@
 				></Card.Content
 			>
 		</Card.Root>
-	</div>
+	</main>
 
 	{#snippet pending()}
 		<AppLoading label="Loading training" />

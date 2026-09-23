@@ -12,7 +12,6 @@
 	import { Progress } from '$lib/components/ui/progress';
 	import { Separator } from '$lib/components/ui/separator';
 	import { getTodayData } from '$lib/features/workouts/workouts.remote';
-	import { fly } from 'svelte/transition';
 
 	const today = $derived(await getTodayData());
 
@@ -44,7 +43,7 @@
 			class="bg-primary/15 pointer-events-none absolute -top-20 -right-24 -z-10 size-64 rounded-full blur-3xl"
 		></div>
 
-		<header in:fly={{ y: 12, duration: 280 }} class="flex items-end justify-between gap-4">
+		<header class="flex items-end justify-between gap-4">
 			<div class="flex flex-col gap-1">
 				<Badge variant="outline">TODAY</Badge>
 				<h1 class="text-3xl font-semibold tracking-tight">{greeting}</h1>
@@ -53,7 +52,7 @@
 			<img src="/brand/ascend-icon.png" alt="Ascend" class="size-11 rounded-2xl shadow-sm" />
 		</header>
 
-		<div in:fly={{ y: 16, duration: 340, delay: 70 }}>
+		<div>
 			{#if today.activeWorkout}
 				<Card.Root>
 					<Card.Header>
@@ -123,7 +122,7 @@
 			{/if}
 		</div>
 
-		<div in:fly={{ y: 16, duration: 340, delay: 120 }} class="grid grid-cols-2 gap-3">
+		<div class="grid grid-cols-2 gap-3">
 			<Card.Root size="sm">
 				<Card.Header>
 					<Card.Description>Body weight</Card.Description>
@@ -173,7 +172,7 @@
 			</Card.Root>
 		</div>
 
-		<div in:fly={{ y: 16, duration: 340, delay: 170 }}>
+		<div>
 			<Card.Root size="sm">
 				<Card.Header><Card.Title class="text-base">At a glance</Card.Title></Card.Header>
 				<Card.Content class="flex flex-col gap-3">

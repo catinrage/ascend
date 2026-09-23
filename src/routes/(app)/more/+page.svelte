@@ -13,7 +13,7 @@
 	];
 </script>
 
-<div class="flex flex-col gap-4 p-4">
+<main class="flex flex-col gap-4 p-4">
 	<h1 class="text-xl font-bold">More</h1>
 	<Card.Root>
 		<Card.Content class="p-0">
@@ -34,4 +34,4 @@
 			</ul>
 		</Card.Content>
 	</Card.Root>
-</div>
+</main>

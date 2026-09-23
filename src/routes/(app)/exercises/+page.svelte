@@ -125,7 +125,7 @@
 </script>
 
 <svelte:boundary>
-	<div class="flex flex-col gap-4 p-4">
+	<main class="flex flex-col gap-4 p-4">
 		<header class="flex flex-col gap-1">
 			<h1 class="text-xl font-semibold">Exercises</h1>
 			<p class="text-muted-foreground text-sm">
@@ -294,7 +294,7 @@
 				</ul>
 			</Card.Content>
 		</Card.Root>
-	</div>
+	</main>
 
 	{#snippet pending()}
 		<AppLoading label="Loading exercises" />
