@@ -1,12 +1,20 @@
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { env } from '$env/dynamic/private';
 import * as schema from './schema';
 
 function resolveDbPath(): string {
-	return env.DATABASE_URL ?? process.env.DATABASE_URL ?? 'data/ascend.db';
+	// process.env wins so a test (or container) can override the value loaded from .env.
+	const path = process.env.DATABASE_URL ?? env.DATABASE_URL ?? 'data/ascend.db';
+	// Tests must never open the developer's own database: they insert fixtures and erase data.
+	if (process.env.VITEST && resolve(path) === resolve('local.db')) {
+		throw new Error(
+			'Refusing to open local.db under the test runner; set DATABASE_URL to a temp file.'
+		);
+	}
+	return path;
 }
 
 function createClient(dbPath: string): Database.Database {

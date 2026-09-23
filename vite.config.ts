@@ -1,6 +1,8 @@
 import { svelteTesting } from '@testing-library/svelte/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
@@ -34,6 +36,9 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
+					// A throwaway default so no test can fall back to the developer's local.db;
+					// suites that need data point DATABASE_URL at their own temp file.
+					env: { DATABASE_URL: join(tmpdir(), `ascend-vitest-${process.pid}.db`) },
 					include: ['src/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}
