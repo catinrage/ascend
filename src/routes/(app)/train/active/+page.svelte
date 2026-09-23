@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseDecimal } from '$lib/domain/numbers';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
@@ -192,8 +193,7 @@
 	}
 
 	async function finish() {
-		const bodyWeight =
-			finishBodyWeightKg === '' ? null : Number(finishBodyWeightKg.replace(',', '.'));
+		const bodyWeight = parseDecimal(finishBodyWeightKg);
 		if (
 			bodyWeight !== null &&
 			(!Number.isFinite(bodyWeight) || bodyWeight <= 0 || bodyWeight > 500)

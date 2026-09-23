@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
 	import AppSelect from '$lib/components/AppSelect.svelte';
@@ -54,7 +55,7 @@
 	let targetWeightKg = $state('');
 	const plateCalculation = $derived.by(() => {
 		const bar = bars.find((item) => item.id === calculatorBarId);
-		const targetG = Math.round(Number(targetWeightKg.replace(',', '.')) * 1000);
+		const targetG = Math.round((parseDecimal(targetWeightKg) ?? Number.NaN) * 1000);
 		if (!bar || !Number.isFinite(targetG) || targetG <= 0) return null;
 		return calculatePlatesWithInventory(
 			targetG,
@@ -72,7 +73,7 @@
 
 	async function saveEquipment() {
 		equipmentMessage = '';
-		const baseWeightG = Math.round(Number(baseWeightKg.replace(',', '.')) * 1000);
+		const baseWeightG = Math.round((parseDecimal(baseWeightKg) ?? Number.NaN) * 1000);
 		if (!equipmentName.trim() || !Number.isFinite(baseWeightG) || baseWeightG < 0) {
 			equipmentMessage = 'Enter a name and a valid base weight.';
 			return;
@@ -92,7 +93,7 @@
 
 	async function saveBar() {
 		barMessage = '';
-		const weightG = Math.round(Number(barWeightKg.replace(',', '.')) * 1000);
+		const weightG = Math.round((parseDecimal(barWeightKg) ?? Number.NaN) * 1000);
 		if (!barName.trim() || !Number.isFinite(weightG) || weightG <= 0) {
 			barMessage = 'Enter a bar name and a positive weight.';
 			return;
@@ -112,7 +113,7 @@
 
 	async function savePlateEntry() {
 		plateMessage = '';
-		const weightG = Math.round(Number(plateWeightKg.replace(',', '.')) * 1000);
+		const weightG = Math.round((parseDecimal(plateWeightKg) ?? Number.NaN) * 1000);
 		const availableCount = Number(plateCount);
 		if (
 			!Number.isFinite(weightG) ||

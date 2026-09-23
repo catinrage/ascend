@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import TargetIcon from '@lucide/svelte/icons/target';
@@ -35,7 +36,7 @@
 
 	async function save() {
 		message = '';
-		const targetNumber = Number(target.replace(',', '.'));
+		const targetNumber = parseDecimal(target) ?? Number.NaN;
 		const isWeight = type === 'bodyweight' || type === 'strength';
 		const targetValue = isWeight ? Math.round(targetNumber * 1000) : Math.round(targetNumber);
 		if (!name.trim() || !Number.isFinite(targetNumber) || targetNumber <= 0) {

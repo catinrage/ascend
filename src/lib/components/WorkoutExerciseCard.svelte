@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseDecimal } from '$lib/domain/numbers';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import HistoryIcon from '@lucide/svelte/icons/history';
@@ -121,7 +122,7 @@
 	const plateCalculation = $derived.by(() => {
 		if (exercise.loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
 		const bar = bars.find((item) => item.id === selectedBarId);
-		const targetG = Math.round(Number(weightKg.replace(',', '.')) * 1000);
+		const targetG = Math.round((parseDecimal(weightKg) ?? Number.NaN) * 1000);
 		if (!bar || !Number.isFinite(targetG)) return null;
 		return calculatePlatesWithInventory(
 			targetG,
@@ -221,9 +222,10 @@
 	async function save() {
 		message = '';
 		const parsedReps = Number(reps);
-		const displayWeightG = Math.round(Number(weightKg.replace(',', '.')) * 1000);
-		const parsedRir = rir === '' ? null : Number(rir);
-		const parsedRpeX10 = rpe === '' ? null : Math.round(Number(rpe.replace(',', '.')) * 10);
+		const displayWeightG = Math.round((parseDecimal(weightKg) ?? Number.NaN) * 1000);
+		const parsedRir = parseDecimal(rir);
+		const rpeValue = parseDecimal(rpe);
+		const parsedRpeX10 = rpeValue === null ? null : Math.round(rpeValue * 10);
 		if (
 			!Number.isInteger(parsedReps) ||
 			parsedReps < 1 ||

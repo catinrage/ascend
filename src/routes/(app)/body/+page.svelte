@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import CameraIcon from '@lucide/svelte/icons/camera';
@@ -77,7 +78,7 @@
 
 	async function save() {
 		message = '';
-		const n = Number(weightKg.replace(',', '.'));
+		const n = parseDecimal(weightKg) ?? Number.NaN;
 		if (!Number.isFinite(n) || n <= 0 || n > 500) {
 			message = 'Enter a valid weight in kg';
 			return;
@@ -97,7 +98,7 @@
 
 	async function saveMeasurement() {
 		measurementMessage = '';
-		const value = Number(measurementCm.replace(',', '.'));
+		const value = parseDecimal(measurementCm) ?? Number.NaN;
 		if (!Number.isFinite(value) || value <= 0 || value > 300) {
 			measurementMessage = 'Enter a valid measurement in cm.';
 			return;
@@ -126,7 +127,7 @@
 	}
 
 	async function savePhase() {
-		const target = phaseTargetKg === '' ? null : Number(phaseTargetKg.replace(',', '.'));
+		const target = parseDecimal(phaseTargetKg);
 		if (target !== null && (!Number.isFinite(target) || target <= 0 || target > 500)) {
 			phaseMessage = 'Enter a valid target weight or leave it blank.';
 			return;
@@ -184,7 +185,7 @@
 
 	async function savePhoto() {
 		if (!photoDataUrl) return;
-		const weight = photoWeightKg === '' ? null : Number(photoWeightKg.replace(',', '.'));
+		const weight = parseDecimal(photoWeightKg);
 		if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > 500)) {
 			photoMessage = 'Enter a valid body weight or leave it blank.';
 			return;
