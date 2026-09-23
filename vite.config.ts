@@ -5,6 +5,10 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit()],
+	// A second dev server (e.g. against a sandbox database) must use its own dependency cache;
+	// sharing node_modules/.vite lets it re-optimize deps under a running server, which then
+	// serves mixed chunks with two Svelte runtimes.
+	cacheDir: process.env.VITE_CACHE_DIR || undefined,
 	server: {
 		// SQLite writes (including -wal/-shm) and stored photos must not trigger a full page reload.
 		watch: {
