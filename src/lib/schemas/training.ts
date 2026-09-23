@@ -1,35 +1,54 @@
 import { z } from 'zod';
 import { scheduleModeSchema, setTypeSchema, uuidSchema } from '$lib/schemas/common';
 
+const planNameSchema = z.string().trim().min(1).max(120);
+const coachNotesSchema = z.string().trim().max(3000).nullable();
+
 export const createPlanSchema = z.object({
-	name: z.string().trim().min(1).max(120),
-	dayName: z.string().trim().min(1).max(120)
+	name: planNameSchema,
+	dayCount: z.number().int().min(1).max(7),
+	activate: z.boolean(),
+	coachNotes: coachNotesSchema.default(null)
 });
+
+export const duplicatePlanSchema = z.object({
+	id: z.uuid(),
+	name: planNameSchema.optional()
+});
+
+export const updatePlanSchema = z.object({
+	id: z.uuid(),
+	name: planNameSchema,
+	description: z.string().trim().max(1000).nullable(),
+	coachNotes: coachNotesSchema
+});
+
+const plannedTargetShape = {
+	setCount: z.number().int().min(1).max(12),
+	restSeconds: z.number().int().min(0).max(3600),
+	minReps: z.number().int().min(1).max(1000),
+	maxReps: z.number().int().min(1).max(1000),
+	targetRir: z.number().int().min(0).max(10).nullable(),
+	notes: z.string().trim().max(1000).nullable()
+};
+const repRangeIsOrdered = (input: { minReps: number; maxReps: number }) =>
+	input.maxReps >= input.minReps;
+const repRangeIssue = {
+	path: ['maxReps'],
+	message: 'Maximum reps must be at least the minimum reps.'
+};
+
+export const updatePlannedExerciseSchema = z
+	.object({ id: z.uuid(), ...plannedTargetShape })
+	.refine(repRangeIsOrdered, repRangeIssue);
 
 export const addPlanExerciseSchema = z
-	.object({
-		planDayId: z.uuid(),
-		exerciseId: z.uuid(),
-		setCount: z.number().int().min(1).max(12).default(3),
-		restSeconds: z.number().int().min(0).max(3600).default(90),
-		minReps: z.number().int().min(1).max(1000),
-		maxReps: z.number().int().min(1).max(1000),
-		targetRir: z.number().int().min(0).max(10).nullable(),
-		notes: z.string().trim().max(1000).nullable()
-	})
-	.refine((input) => input.maxReps >= input.minReps, {
-		path: ['maxReps'],
-		message: 'Maximum reps must be at least the minimum reps.'
-	});
+	.object({ planDayId: z.uuid(), exerciseId: z.uuid(), ...plannedTargetShape })
+	.refine(repRangeIsOrdered, repRangeIssue);
 
 export const addPlanDaySchema = z.object({
-	name: z.string().trim().min(1).max(120)
-});
-
-export const updateActivePlanSchema = z.object({
-	name: z.string().trim().min(1).max(120),
-	description: z.string().trim().max(1000).nullable(),
-	coachNotes: z.string().trim().max(3000).nullable()
+	planId: z.uuid(),
+	name: z.string().trim().min(1).max(120).optional()
 });
 
 export const planIdSchema = z.object({ id: z.uuid() });

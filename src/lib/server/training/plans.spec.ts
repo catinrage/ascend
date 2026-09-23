@@ -1,0 +1,113 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+// Library ids are stable (see scripts/build-exercise-library.mjs).
+const BENCH_PRESS = '43c1b8eb-5e52-53ab-85fe-a67004330d45';
+
+const directory = mkdtempSync(join(tmpdir(), 'ascend-plans-'));
+let plans: typeof import('./plans');
+
+beforeAll(async () => {
+	process.env.DATABASE_URL = join(directory, 'ascend.db');
+	const { initDatabase } = await import('$lib/server/db/migrate');
+	await initDatabase();
+	plans = await import('./plans');
+});
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const target = { setCount: 4, restSeconds: 120, minReps: 8, maxReps: 10, targetRir: 2 };
+
+describe('training plans', () => {
+	it("stores a coach's four-day plan with exercises and planned sets", async () => {
+		const plan = await plans.createPlan({
+			name: 'Month 1',
+			dayCount: 4,
+			activate: true,
+			coachNotes: null
+		});
+		const editor = await plans.getPlanEditor(plan.id);
+		await plans.addPlanExercise({
+			planDayId: editor!.days[1].id,
+			exerciseId: BENCH_PRESS,
+			...target,
+			notes: 'Pause on the chest'
+		});
+
+		const updated = await plans.getPlanEditor(plan.id);
+
+		expect(updated?.plan.status).toBe('active');
+		expect(updated?.days.map((day) => day.name)).toEqual(['Day 1', 'Day 2', 'Day 3', 'Day 4']);
+		expect(updated?.days[1].exercises[0]).toMatchObject({
+			name: 'Barbell Bench Press - Medium Grip',
+			setCount: 4,
+			minReps: 8,
+			maxReps: 10,
+			restSeconds: 120,
+			targetRir: 2,
+			notes: 'Pause on the chest',
+			primaryMuscles: ['Chest']
+		});
+	});
+
+	it('edits targets in place and keeps existing planned sets', async () => {
+		const plan = await plans.createPlan({
+			name: 'Edit me',
+			dayCount: 1,
+			activate: false,
+			coachNotes: null
+		});
+		const day = (await plans.getPlanEditor(plan.id))!.days[0];
+		const planned = await plans.addPlanExercise({
+			planDayId: day.id,
+			exerciseId: BENCH_PRESS,
+			...target,
+			notes: null
+		});
+
+		await plans.updatePlannedExercise({
+			id: planned.id,
+			...target,
+			setCount: 3,
+			minReps: 5,
+			maxReps: 5,
+			notes: 'Heavy'
+		});
+		const shrunk = (await plans.getPlanEditor(plan.id))!.days[0].exercises[0];
+		await plans.updatePlannedExercise({ id: planned.id, ...target, setCount: 5, notes: null });
+		const grown = (await plans.getPlanEditor(plan.id))!.days[0].exercises[0];
+
+		expect(shrunk).toMatchObject({ setCount: 3, minReps: 5, maxReps: 5, notes: 'Heavy' });
+		expect(grown).toMatchObject({ setCount: 5, minReps: 8, maxReps: 10 });
+	});
+
+	it('prepares next month as a draft copy without touching the active plan', async () => {
+		const active = (await plans.listPlanSummaries()).find((item) => item.status === 'active')!;
+
+		const copy = await plans.duplicatePlan({ id: active.id, name: 'Month 2' });
+		const summaries = await plans.listPlanSummaries();
+		const copied = await plans.getPlanEditor(copy.id);
+
+		expect(summaries.filter((item) => item.status === 'active').map((item) => item.name)).toEqual([
+			'Month 1'
+		]);
+		expect(copied?.plan).toMatchObject({ name: 'Month 2', status: 'draft' });
+		expect(copied?.days[1].exercises[0]).toMatchObject({
+			setCount: 4,
+			notes: 'Pause on the chest'
+		});
+
+		await plans.activatePlan(copy.id);
+		const after = await plans.listPlanSummaries();
+		expect(after.find((item) => item.name === 'Month 1')?.status).toBe('archived');
+		expect(after.find((item) => item.name === 'Month 2')?.status).toBe('active');
+	});
+
+	it('keeps archived plans read-only', async () => {
+		const archived = (await plans.listPlanSummaries()).find((item) => item.name === 'Month 1')!;
+
+		await expect(plans.addPlanDay({ planId: archived.id })).rejects.toThrow(/read-only/);
+	});
+});

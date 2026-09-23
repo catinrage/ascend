@@ -29,6 +29,7 @@ export type ExerciseSummary = {
 	category: string | null;
 	equipmentCategory: string | null;
 	level: string | null;
+	defaultRestSeconds: number;
 	isLibrary: boolean;
 	primaryMuscles: string[];
 	secondaryMuscles: string[];
@@ -44,6 +45,7 @@ export function listExerciseSummaries(): ExerciseSummary[] {
 			category: exercises.category,
 			equipmentCategory: exercises.equipmentCategory,
 			level: exercises.level,
+			defaultRestSeconds: exercises.defaultRestSeconds,
 			libraryId: exercises.libraryId
 		})
 		.from(exercises)
