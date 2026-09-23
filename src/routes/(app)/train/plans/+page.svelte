@@ -9,6 +9,7 @@
 	import SaveIcon from '@lucide/svelte/icons/save';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -17,7 +18,7 @@
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
-	import { getExercises } from '$lib/features/library/library.remote';
+	import { getExerciseSummaries } from '$lib/features/library/library.remote';
 	import {
 		activateTrainingPlan,
 		addPlanDay,
@@ -36,7 +37,7 @@
 
 	const plans = $derived(await getPlans());
 	const builder = $derived(await getActivePlanBuilderData());
-	const exercises = $derived(await getExercises());
+	const exercises = $derived(await getExerciseSummaries());
 	let name = $state('');
 	let dayName = $state('Day 1');
 	let saving = $state(false);
@@ -419,14 +420,7 @@
 						</Button>
 						<Field.Field>
 							<Field.FieldLabel for="plan-exercise">Exercise</Field.FieldLabel>
-							<AppSelect
-								id="plan-exercise"
-								bind:value={selectedExerciseId}
-								options={[
-									{ value: '', label: 'Choose an exercise' },
-									...exercises.map((exercise) => ({ value: exercise.id, label: exercise.name }))
-								]}
-							/>
+							<ExercisePicker id="plan-exercise" {exercises} bind:value={selectedExerciseId} />
 						</Field.Field>
 						<Field.FieldGroup class="grid grid-cols-2 gap-3">
 							<Field.Field>

@@ -1,5 +1,6 @@
 import { command, query } from '$app/server';
 import { z } from 'zod';
+import { uuidSchema } from '$lib/schemas/common';
 import {
 	createBarSchema,
 	createEquipmentSchema,
@@ -17,6 +18,8 @@ import {
 export const getExercises = query(async () => {
 	return library.listExercises();
 });
+export const getExerciseSummaries = query(async () => library.listExerciseSummaries());
+export const getExerciseDetailData = query(uuidSchema, async (id) => library.getExerciseDetail(id));
 export const addExercise = command(createExerciseSchema, async (input) => {
 	return library.createExercise(input);
 });

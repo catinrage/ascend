@@ -4,6 +4,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -11,12 +12,12 @@
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
-	import { getExercises } from '$lib/features/library/library.remote';
+	import { getExerciseSummaries } from '$lib/features/library/library.remote';
 	import { addGoal, getGoals, markGoalComplete } from '$lib/features/goals/goals.remote';
 
 	type GoalType = 'bodyweight' | 'strength' | 'reps' | 'consistency';
 	const goals = $derived(await getGoals());
-	const exercises = $derived(await getExercises());
+	const exercises = $derived(await getExerciseSummaries());
 	const activeGoals = $derived(goals.filter((goal) => goal.status === 'active'));
 	const completedGoals = $derived(goals.filter((goal) => goal.status === 'completed'));
 	let type = $state<GoalType>('bodyweight');
@@ -119,14 +120,7 @@
 					{#if type === 'strength' || type === 'reps'}
 						<Field.Field>
 							<Field.FieldLabel for="goal-exercise">Exercise</Field.FieldLabel>
-							<AppSelect
-								id="goal-exercise"
-								bind:value={exerciseId}
-								options={[
-									{ value: '', label: 'Choose an exercise' },
-									...exercises.map((exercise) => ({ value: exercise.id, label: exercise.name }))
-								]}
-							/>
+							<ExercisePicker id="goal-exercise" {exercises} bind:value={exerciseId} />
 						</Field.Field>
 					{/if}
 					<Field.Field>

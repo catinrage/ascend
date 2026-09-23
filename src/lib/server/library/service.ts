@@ -22,6 +22,81 @@ export async function listExercises() {
 	return db.select().from(exercises).where(eq(exercises.active, 1)).orderBy(asc(exercises.name));
 }
 
+export type ExerciseSummary = {
+	id: string;
+	name: string;
+	loadType: string;
+	category: string | null;
+	equipmentCategory: string | null;
+	level: string | null;
+	isLibrary: boolean;
+	primaryMuscles: string[];
+	secondaryMuscles: string[];
+};
+
+/** Active exercises with their muscles, without long text fields, for browsing and pickers. */
+export function listExerciseSummaries(): ExerciseSummary[] {
+	const rows = db
+		.select({
+			id: exercises.id,
+			name: exercises.name,
+			loadType: exercises.loadType,
+			category: exercises.category,
+			equipmentCategory: exercises.equipmentCategory,
+			level: exercises.level,
+			libraryId: exercises.libraryId
+		})
+		.from(exercises)
+		.where(eq(exercises.active, 1))
+		.orderBy(asc(exercises.name))
+		.all();
+	const muscleNames = musclesByExercise();
+	return rows.map(({ libraryId, ...row }) => ({
+		...row,
+		isLibrary: libraryId !== null,
+		primaryMuscles: muscleNames.get(row.id)?.primary ?? [],
+		secondaryMuscles: muscleNames.get(row.id)?.secondary ?? []
+	}));
+}
+
+export function getExerciseDetail(id: string) {
+	const exercise = db.select().from(exercises).where(eq(exercises.id, id)).get();
+	if (!exercise) return null;
+	const muscleLinks = db
+		.select({
+			muscleId: exerciseMuscles.muscleId,
+			name: muscles.name,
+			role: exerciseMuscles.role,
+			contribution: exerciseMuscles.contribution
+		})
+		.from(exerciseMuscles)
+		.innerJoin(muscles, eq(exerciseMuscles.muscleId, muscles.id))
+		.where(eq(exerciseMuscles.exerciseId, id))
+		.orderBy(asc(muscles.name))
+		.all();
+	return { ...exercise, muscles: muscleLinks };
+}
+
+function musclesByExercise() {
+	const links = db
+		.select({
+			exerciseId: exerciseMuscles.exerciseId,
+			role: exerciseMuscles.role,
+			name: muscles.name
+		})
+		.from(exerciseMuscles)
+		.innerJoin(muscles, eq(exerciseMuscles.muscleId, muscles.id))
+		.orderBy(asc(muscles.name))
+		.all();
+	const grouped = new Map<string, { primary: string[]; secondary: string[] }>();
+	for (const link of links) {
+		const entry = grouped.get(link.exerciseId) ?? { primary: [], secondary: [] };
+		(link.role === 'primary' ? entry.primary : entry.secondary).push(link.name);
+		grouped.set(link.exerciseId, entry);
+	}
+	return grouped;
+}
+
 export async function createExercise(input: typeof createExerciseSchema._output) {
 	const timestamp = nowMs();
 	const exercise = {

@@ -10,6 +10,8 @@
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import AppSelect from '$lib/components/AppSelect.svelte';
+	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
+	import type { SearchableExercise } from '$lib/domain/exercise-search';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -64,7 +66,7 @@
 		};
 		bars: { id: string; name: string; weightG: number }[];
 		plates: { weightG: number; availableCount: number }[];
-		substitutionOptions: { id: string; name: string }[];
+		substitutionOptions: SearchableExercise[];
 		pendingSets: QueuedWorkoutSet[];
 		onLog: (input: {
 			sessionExerciseId: string;
@@ -118,6 +120,15 @@
 	let substituteExerciseId = $state('');
 	let substitutionReason = $state('');
 	let substituteSaving = $state(false);
+	// Alternatives that train the same primary muscle come first when the list opens.
+	const replacementOptions = $derived.by(() => {
+		const current = substitutionOptions.find((option) => option.id === exercise.exerciseId);
+		const targets = new Set(current?.primaryMuscles ?? []);
+		const others = substitutionOptions.filter((option) => option.id !== exercise.exerciseId);
+		const trainsTarget = (option: SearchableExercise) =>
+			option.primaryMuscles?.some((muscle) => targets.has(muscle)) ?? false;
+		return [...others.filter(trainsTarget), ...others.filter((option) => !trainsTarget(option))];
+	});
 	let selectedBarId = $state('');
 	const plateCalculation = $derived.by(() => {
 		if (exercise.loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
@@ -296,15 +307,11 @@
 				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
 					<Field.Field>
 						<Field.FieldLabel for={`${exercise.id}-replacement`}>Replacement</Field.FieldLabel>
-						<AppSelect
+						<ExercisePicker
 							id={`${exercise.id}-replacement`}
+							exercises={replacementOptions}
 							bind:value={substituteExerciseId}
-							options={[
-								{ value: '', label: 'Choose exercise' },
-								...substitutionOptions
-									.filter((option) => option.id !== exercise.exerciseId)
-									.map((option) => ({ value: option.id, label: option.name }))
-							]}
+							placeholder="Choose replacement"
 						/>
 					</Field.Field>
 					<Field.Field>

@@ -1,5 +1,6 @@
 import { desc, eq, and, asc, gte, lte } from 'drizzle-orm';
 import { db } from '$lib/server/db';
+import { listExerciseSummaries } from '$lib/server/library/service';
 import {
 	bodyWeightEntries,
 	bars,
@@ -452,11 +453,7 @@ export async function getActiveWorkoutDetail() {
 		.leftJoin(plannedExercises, eq(workoutSessionExercises.plannedExerciseId, plannedExercises.id))
 		.where(eq(workoutSessionExercises.sessionId, session.id))
 		.orderBy(asc(workoutSessionExercises.position));
-	const substitutionOptions = await db
-		.select({ id: exercises.id, name: exercises.name })
-		.from(exercises)
-		.where(eq(exercises.active, 1))
-		.orderBy(asc(exercises.name));
+	const substitutionOptions = listExerciseSummaries();
 	return {
 		...session,
 		planName: plan[0]?.name ?? null,

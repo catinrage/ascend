@@ -1,73 +1,107 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
-	import ActivityIcon from '@lucide/svelte/icons/activity';
-	import AppSelect from '$lib/components/AppSelect.svelte';
+	import { goto, invalidateAll } from '$app/navigation';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import LibraryIcon from '@lucide/svelte/icons/library';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import XIcon from '@lucide/svelte/icons/x';
 	import AppLoading from '$lib/components/AppLoading.svelte';
+	import AppSelect from '$lib/components/AppSelect.svelte';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
+	import * as Empty from '$lib/components/ui/empty';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
+	import * as InputGroup from '$lib/components/ui/input-group';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import * as ToggleGroup from '$lib/components/ui/toggle-group';
+	import {
+		EQUIPMENT_CATEGORIES,
+		EXERCISE_CATEGORIES,
+		LOAD_TYPES,
+		equipmentLabel,
+		levelLabel
+	} from '$lib/domain/exercise-labels';
+	import { searchExercises } from '$lib/domain/exercise-search';
+	import { parseDecimal } from '$lib/domain/numbers';
 	import {
 		addExercise,
-		addMuscle,
-		getExerciseMuscles,
-		getExercises,
-		getMuscles,
-		setExerciseMuscle
+		addMissingLibraryExercises,
+		getExerciseSummaries,
+		getLibraryStatus,
+		getMuscles
 	} from '$lib/features/library/library.remote';
 
-	const exercises = $derived(await getExercises());
-	const muscles = $derived(await getMuscles());
-	const exerciseMuscles = $derived(await getExerciseMuscles());
-	const loadTypes = [
-		['barbell', 'Barbell'],
-		['dumbbell_per_hand', 'Dumbbell per hand'],
-		['machine_stack', 'Machine stack'],
-		['plate_loaded_machine', 'Plate-loaded machine'],
-		['bodyweight', 'Bodyweight'],
-		['bodyweight_plus_weight', 'Bodyweight + weight'],
-		['bodyweight_assisted', 'Assisted bodyweight'],
-		['cable', 'Cable'],
-		['fixed_weight', 'Fixed weight'],
-		['other', 'Other']
-	] as const;
+	const PAGE_SIZE = 40;
+	type LoadType = (typeof LOAD_TYPES)[number][0];
 
-	type LoadType = (typeof loadTypes)[number][0];
+	const exercises = $derived(await getExerciseSummaries());
+	const muscles = $derived(await getMuscles());
+	const libraryStatus = $derived(await getLibraryStatus());
+
+	let query = $state('');
+	let category = $state('');
+	let muscle = $state('');
+	let equipment = $state('');
+	let visibleCount = $state(PAGE_SIZE);
+
+	const results = $derived(searchExercises(exercises, query, { category, muscle, equipment }));
+	const visible = $derived(results.items.slice(0, visibleCount));
+	const hasFilters = $derived(Boolean(query || category || muscle || equipment));
+	const muscleOptions = $derived([
+		{ value: '', label: 'All muscles' },
+		...muscles.map((item) => ({ value: item.name, label: item.name }))
+	]);
+	const equipmentOptions = [
+		{ value: '', label: 'All equipment' },
+		...EQUIPMENT_CATEGORIES.map(([value, label]) => ({ value, label }))
+	];
+
+	$effect(() => {
+		// Any change to the search resets paging back to the first page of results.
+		void [query, category, muscle, equipment];
+		visibleCount = PAGE_SIZE;
+	});
+
+	let createOpen = $state(false);
 	let name = $state('');
 	let loadType = $state<LoadType>('machine_stack');
 	let restSeconds = $state('90');
 	let notes = $state('');
 	let saving = $state(false);
 	let message = $state('');
-	let muscleName = $state('');
-	let selectedExerciseId = $state('');
-	let selectedMuscleId = $state('');
-	let muscleRole = $state<'primary' | 'secondary' | 'stabilizer'>('primary');
-	let muscleContribution = $state('1');
-	let muscleSaving = $state(false);
-	let muscleMessage = $state('');
+	let libraryBusy = $state(false);
+	let libraryMessage = $state('');
 
-	async function save() {
+	function clearFilters() {
+		query = '';
+		category = '';
+		muscle = '';
+		equipment = '';
+	}
+
+	async function create() {
 		message = '';
-		const defaultRestSeconds = Number(restSeconds);
-		if (!name.trim() || !Number.isInteger(defaultRestSeconds) || defaultRestSeconds < 0) {
+		const defaultRestSeconds = parseDecimal(restSeconds);
+		if (
+			!name.trim() ||
+			defaultRestSeconds === null ||
+			!Number.isInteger(defaultRestSeconds) ||
+			defaultRestSeconds < 0
+		) {
 			message = 'Enter an exercise name and a valid rest time.';
 			return;
 		}
-
 		saving = true;
 		try {
-			await addExercise({
+			const exercise = await addExercise({
 				name,
 				loadType,
 				defaultRestSeconds,
 				notes: notes.trim() || undefined
 			});
-			name = '';
-			notes = '';
-			message = 'Exercise added.';
-			await invalidateAll();
+			await goto(`/exercises/${exercise.id}`);
 		} catch (error) {
 			message = error instanceof Error ? error.message : 'Could not add exercise.';
 		} finally {
@@ -75,225 +109,188 @@
 		}
 	}
 
-	async function saveMuscle() {
-		if (!muscleName.trim()) {
-			muscleMessage = 'Name the muscle first.';
-			return;
-		}
-		muscleSaving = true;
+	async function restoreLibrary() {
+		libraryBusy = true;
+		libraryMessage = '';
 		try {
-			const muscle = await addMuscle({ name: muscleName });
-			muscleName = '';
-			selectedMuscleId = muscle.id;
-			muscleMessage = 'Muscle saved.';
+			const result = await addMissingLibraryExercises({});
+			libraryMessage =
+				result.added > 0
+					? `Added ${result.added} library exercises.`
+					: 'Every library exercise is already here.';
 			await invalidateAll();
 		} catch (error) {
-			muscleMessage = error instanceof Error ? error.message : 'Could not save muscle.';
+			libraryMessage = error instanceof Error ? error.message : 'Could not add library exercises.';
 		} finally {
-			muscleSaving = false;
-		}
-	}
-
-	async function assignMuscle() {
-		const contribution = Number(muscleContribution);
-		if (
-			!selectedExerciseId ||
-			!selectedMuscleId ||
-			!Number.isFinite(contribution) ||
-			contribution < 0 ||
-			contribution > 1
-		) {
-			muscleMessage = 'Choose an exercise, muscle, role, and contribution from 0 to 1.';
-			return;
-		}
-		muscleSaving = true;
-		try {
-			await setExerciseMuscle({
-				exerciseId: selectedExerciseId,
-				muscleId: selectedMuscleId,
-				role: muscleRole,
-				contribution
-			});
-			muscleMessage = 'Exercise anatomy updated.';
-			await invalidateAll();
-		} catch (error) {
-			muscleMessage = error instanceof Error ? error.message : 'Could not assign muscle.';
-		} finally {
-			muscleSaving = false;
+			libraryBusy = false;
 		}
 	}
 </script>
 
 <svelte:boundary>
-	<main class="flex flex-col gap-4 p-4">
-		<header class="flex flex-col gap-1">
-			<h1 class="text-xl font-semibold">Exercises</h1>
-			<p class="text-muted-foreground text-sm">
-				Build the movements available to your training plans.
-			</p>
+	<main class="flex flex-col gap-5 p-4">
+		<header class="flex items-end justify-between gap-3">
+			<div class="flex flex-col gap-1">
+				<Badge variant="outline">LIBRARY</Badge>
+				<h1 class="text-3xl font-semibold tracking-tight">Exercises</h1>
+				<p class="text-muted-foreground text-sm">
+					{exercises.length.toLocaleString()} movements · search by name, muscle or equipment.
+				</p>
+			</div>
+			<Button
+				size="sm"
+				variant={createOpen ? 'secondary' : 'default'}
+				aria-expanded={createOpen}
+				onclick={() => (createOpen = !createOpen)}
+			>
+				{#if createOpen}<XIcon data-icon="inline-start" />Close{:else}<PlusIcon
+						data-icon="inline-start"
+					/>New{/if}
+			</Button>
 		</header>
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Add exercise</Card.Title>
-				<Card.Description>Choose how the load should be tracked during a workout.</Card.Description>
-			</Card.Header>
-			<Card.Content>
-				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="exercise-name">Name</Field.FieldLabel>
-						<Input id="exercise-name" bind:value={name} placeholder="e.g. Incline dumbbell press" />
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="exercise-load-type">Load type</Field.FieldLabel>
-						<AppSelect
-							id="exercise-load-type"
-							bind:value={loadType}
-							options={loadTypes.map(([value, label]) => ({ value, label }))}
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="exercise-rest">Default rest (seconds)</Field.FieldLabel>
-						<Input
-							id="exercise-rest"
-							bind:value={restSeconds}
-							inputmode="numeric"
-							min="0"
-							type="number"
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Field.FieldLabel for="exercise-notes"
-							>Notes <span class="text-muted-foreground">optional</span></Field.FieldLabel
-						>
-						<Input
-							id="exercise-notes"
-							bind:value={notes}
-							placeholder="Technique cues or setup notes"
-						/>
-					</Field.Field>
-					<Field.Field>
-						<Button class="w-full" disabled={saving} onclick={save}>
-							{#if saving}<Spinner data-icon="inline-start" />{/if}
-							{saving ? 'Adding…' : 'Add exercise'}
-						</Button>
-					</Field.Field>
-				</Field.FieldGroup>
-				{#if message}<p class="text-muted-foreground mt-3 text-sm">{message}</p>{/if}
-			</Card.Content>
-		</Card.Root>
-
-		<Card.Root>
-			<Card.Header>
-				<div class="flex items-center gap-2">
-					<ActivityIcon /><Card.Title>Muscle map</Card.Title>
-				</div>
-				<Card.Description>Describe what each movement trains for volume analytics.</Card.Description
-				>
-			</Card.Header>
-			<Card.Content>
-				<Field.FieldGroup>
-					<Field.Field>
-						<Field.FieldLabel for="muscle-name">Add muscle</Field.FieldLabel>
-						<div class="flex gap-2">
-							<Input id="muscle-name" bind:value={muscleName} placeholder="e.g. Rear delts" />
-							<Button variant="outline" disabled={muscleSaving} onclick={saveMuscle}>Add</Button>
-						</div>
-					</Field.Field>
-					<Field.FieldGroup class="grid grid-cols-2 gap-3">
+		{#if createOpen}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title>Custom exercise</Card.Title>
+					<Card.Description>For a machine or variation the library doesn't have.</Card.Description>
+				</Card.Header>
+				<Card.Content>
+					<Field.FieldGroup>
 						<Field.Field>
-							<Field.FieldLabel for="muscle-exercise">Exercise</Field.FieldLabel>
-							<AppSelect
-								id="muscle-exercise"
-								bind:value={selectedExerciseId}
-								options={[
-									{ value: '', label: 'Choose' },
-									...exercises.map((exercise) => ({ value: exercise.id, label: exercise.name }))
-								]}
-							/>
+							<Field.FieldLabel for="exercise-name">Name</Field.FieldLabel>
+							<Input id="exercise-name" bind:value={name} placeholder="e.g. Hammer Strength row" />
 						</Field.Field>
+						<Field.FieldGroup class="grid grid-cols-2 gap-3">
+							<Field.Field>
+								<Field.FieldLabel for="exercise-load-type">Load type</Field.FieldLabel>
+								<AppSelect
+									id="exercise-load-type"
+									bind:value={loadType}
+									options={LOAD_TYPES.map(([value, label]) => ({ value, label }))}
+								/>
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="exercise-rest">Rest (seconds)</Field.FieldLabel>
+								<Input id="exercise-rest" bind:value={restSeconds} inputmode="numeric" />
+							</Field.Field>
+						</Field.FieldGroup>
 						<Field.Field>
-							<Field.FieldLabel for="muscle-select">Muscle</Field.FieldLabel>
-							<AppSelect
-								id="muscle-select"
-								bind:value={selectedMuscleId}
-								options={[
-									{ value: '', label: 'Choose' },
-									...muscles.map((muscle) => ({ value: muscle.id, label: muscle.name }))
-								]}
-							/>
+							<Field.FieldLabel for="exercise-notes"
+								>Notes <span class="text-muted-foreground">optional</span></Field.FieldLabel
+							>
+							<Input id="exercise-notes" bind:value={notes} placeholder="Setup or technique cues" />
 						</Field.Field>
 					</Field.FieldGroup>
-					<Field.FieldGroup class="grid grid-cols-2 gap-3">
-						<Field.Field>
-							<Field.FieldLabel for="muscle-role">Role</Field.FieldLabel>
-							<AppSelect
-								id="muscle-role"
-								bind:value={muscleRole}
-								options={[
-									{ value: 'primary', label: 'Primary' },
-									{ value: 'secondary', label: 'Secondary' },
-									{ value: 'stabilizer', label: 'Stabilizer' }
-								]}
-							/>
-						</Field.Field>
-						<Field.Field>
-							<Field.FieldLabel for="muscle-contribution">Contribution</Field.FieldLabel>
-							<Input
-								id="muscle-contribution"
-								bind:value={muscleContribution}
-								min="0"
-								max="1"
-								step="0.1"
-								type="number"
-							/>
-						</Field.Field>
-					</Field.FieldGroup>
-					<Button
-						class="w-full"
-						disabled={muscleSaving || exercises.length === 0 || muscles.length === 0}
-						onclick={assignMuscle}
-					>
-						{#if muscleSaving}<Spinner data-icon="inline-start" />{/if}Assign muscle
+				</Card.Content>
+				<Card.Footer class="flex flex-col items-stretch gap-2">
+					<Button disabled={saving} onclick={create}>
+						{#if saving}<Spinner data-icon="inline-start" />{/if}Create and map muscles
 					</Button>
-				</Field.FieldGroup>
-				{#if muscleMessage}<p class="text-muted-foreground mt-3 text-sm">{muscleMessage}</p>{/if}
-			</Card.Content>
-		</Card.Root>
+					{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
+				</Card.Footer>
+			</Card.Root>
+		{/if}
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Your exercises</Card.Title>
-				<Card.Description>{exercises.length} active</Card.Description>
-			</Card.Header>
-			<Card.Content class="p-0">
-				<ul class="divide-border divide-y">
-					{#each exercises as exercise}
-						<li class="flex flex-col gap-1 px-6 py-4">
-							<span class="font-medium">{exercise.name}</span>
-							<span class="text-muted-foreground text-sm">
-								{loadTypes.find(([value]) => value === exercise.loadType)?.[1] ?? exercise.loadType}
-								· {exercise.defaultRestSeconds}s rest
-							</span>
-							{#if exerciseMuscles.some((assignment) => assignment.exerciseId === exercise.id)}
-								<div class="mt-1 flex flex-wrap gap-1">
-									{#each exerciseMuscles.filter((assignment) => assignment.exerciseId === exercise.id) as assignment}
-										<span
-											class="bg-secondary text-secondary-foreground rounded-md px-2 py-0.5 text-xs capitalize"
-											>{assignment.muscleName} · {assignment.role}</span
-										>
-									{/each}
-								</div>
-							{/if}
-						</li>
-					{:else}
-						<li class="text-muted-foreground px-6 py-5 text-sm">
-							No exercises yet. Add your first movement above.
-						</li>
+		<section class="flex flex-col gap-3" aria-label="Search and filters">
+			<InputGroup.Root>
+				<InputGroup.Addon><SearchIcon /></InputGroup.Addon>
+				<InputGroup.Input
+					type="search"
+					bind:value={query}
+					placeholder="Bench, lats, kettlebell…"
+					aria-label="Search exercises"
+				/>
+			</InputGroup.Root>
+			<div class="-mx-4 overflow-x-auto px-4 pb-1">
+				<ToggleGroup.Root
+					type="single"
+					variant="outline"
+					size="sm"
+					class="w-max"
+					value={category}
+					onValueChange={(value) => (category = value)}
+					aria-label="Category"
+				>
+					<ToggleGroup.Item value="">All</ToggleGroup.Item>
+					{#each EXERCISE_CATEGORIES as [value, label] (value)}
+						<ToggleGroup.Item {value}>{label}</ToggleGroup.Item>
 					{/each}
-				</ul>
-			</Card.Content>
-		</Card.Root>
+				</ToggleGroup.Root>
+			</div>
+			<div class="grid grid-cols-2 gap-2">
+				<AppSelect id="filter-muscle" bind:value={muscle} options={muscleOptions} />
+				<AppSelect id="filter-equipment" bind:value={equipment} options={equipmentOptions} />
+			</div>
+			<div class="flex items-center justify-between gap-3 px-1 text-sm">
+				<span class="text-muted-foreground" aria-live="polite">
+					{results.total.toLocaleString()}
+					{results.total === 1 ? 'exercise' : 'exercises'}
+				</span>
+				{#if hasFilters}
+					<Button variant="ghost" size="sm" onclick={clearFilters}>Clear filters</Button>
+				{/if}
+			</div>
+		</section>
+
+		{#if visible.length}
+			<ul
+				class="bg-card border-border divide-border flex flex-col divide-y overflow-hidden rounded-2xl border"
+			>
+				{#each visible as exercise (exercise.id)}
+					<li>
+						<a
+							href={`/exercises/${exercise.id}`}
+							class="hover:bg-muted/50 active:bg-muted/70 flex items-center gap-3 px-4 py-3 transition-colors"
+						>
+							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+								<span class="truncate text-sm font-medium">{exercise.name}</span>
+								<span class="text-muted-foreground truncate text-xs">
+									{[exercise.primaryMuscles.join(', '), equipmentLabel(exercise.equipmentCategory)]
+										.filter(Boolean)
+										.join(' · ') || 'No muscles mapped yet'}
+								</span>
+							</span>
+							{#if !exercise.isLibrary}
+								<Badge variant="secondary">Custom</Badge>
+							{:else if exercise.level}
+								<Badge variant="outline">{levelLabel(exercise.level)}</Badge>
+							{/if}
+							<ChevronRightIcon class="text-muted-foreground size-4 shrink-0" />
+						</a>
+					</li>
+				{/each}
+			</ul>
+			{#if results.total > visible.length}
+				<Button variant="outline" onclick={() => (visibleCount += PAGE_SIZE)}>
+					Show {Math.min(PAGE_SIZE, results.total - visible.length)} more
+				</Button>
+			{/if}
+		{:else}
+			<Empty.Root class="border-border border">
+				<Empty.Header>
+					<Empty.Media variant="icon"><SearchIcon /></Empty.Media>
+					<Empty.Title>No exercise matches</Empty.Title>
+					<Empty.Description>Try fewer words, or create it as a custom exercise.</Empty.Description>
+				</Empty.Header>
+				<Empty.Content>
+					<Button variant="outline" onclick={clearFilters}>Clear filters</Button>
+				</Empty.Content>
+			</Empty.Root>
+		{/if}
+
+		<div class="text-muted-foreground flex items-center justify-between gap-3 px-1 text-xs">
+			<span class="flex items-center gap-1.5">
+				<LibraryIcon class="size-3.5" />
+				{libraryStatus.installed} of {libraryStatus.available} library exercises installed
+			</span>
+			{#if libraryStatus.installed < libraryStatus.available}
+				<Button variant="outline" size="sm" disabled={libraryBusy} onclick={restoreLibrary}>
+					{#if libraryBusy}<Spinner data-icon="inline-start" />{/if}Add missing
+				</Button>
+			{/if}
+		</div>
+		{#if libraryMessage}<p class="text-muted-foreground px-1 text-xs">{libraryMessage}</p>{/if}
 	</main>
 
 	{#snippet pending()}
