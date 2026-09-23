@@ -141,6 +141,11 @@ export async function getProgressPhotoFile(id: string) {
 	};
 }
 
+/** Removes every stored progress photo file. Used when erasing all data. */
+export async function clearProgressPhotoFiles() {
+	await rm(photoDirectory, { recursive: true, force: true });
+}
+
 export async function exportProgressPhotoAttachment(filePath: string) {
 	return (await readFile(photoFilePath(filePath))).toString('base64');
 }

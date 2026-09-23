@@ -89,3 +89,17 @@ export async function getActiveWorkoutSnapshot<T>(): Promise<T | null> {
 export async function clearActiveWorkoutSnapshot() {
 	await transact(activeWorkoutStoreName, 'readwrite', (store) => store.delete('active'));
 }
+
+/** Deletes everything Ascend keeps in this browser: the offline queue and saved timers. */
+export async function clearLocalAscendData() {
+	for (const key of Object.keys(localStorage)) {
+		if (key.startsWith('ascend:')) localStorage.removeItem(key);
+	}
+	await new Promise<void>((resolve, reject) => {
+		const request = indexedDB.deleteDatabase(databaseName);
+		request.onsuccess = () => resolve();
+		// Another tab still has it open; it is removed once that tab closes.
+		request.onblocked = () => resolve();
+		request.onerror = () => reject(request.error ?? new Error('Could not clear offline storage.'));
+	});
+}

@@ -3,9 +3,12 @@ import * as schema from '$lib/server/db/schema';
 import { BACKUP_VERSION, backupEnvelopeSchema, type BackupEnvelope } from '$lib/schemas/backup';
 import { encodeCsv, type CsvValue } from './csv';
 import {
+	clearProgressPhotoFiles,
 	exportProgressPhotoAttachment,
 	restoreProgressPhotoAttachment
 } from '$lib/server/body/service';
+import { installExerciseLibrary } from '$lib/server/library/catalog/install';
+import { ensureAppInitialized } from '$lib/server/settings/service';
 
 export const CSV_DATASETS = [
 	'workouts',
@@ -150,6 +153,33 @@ export async function importBackup(raw: unknown): Promise<{ importedTables: numb
 		sqlite.pragma('foreign_keys=ON');
 	}
 	return { importedTables: TABLE_ORDER.length };
+}
+
+/**
+ * Erases every table (including settings) and stored photos, then recreates the default
+ * settings and the bundled exercise library, leaving the app as after a fresh install.
+ */
+export async function resetAllData() {
+	const tables = (
+		sqlite
+			.prepare(
+				`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__drizzle%'`
+			)
+			.all() as { name: string }[]
+	).map((table) => table.name);
+	const erase = sqlite.transaction(() => {
+		for (const table of tables) sqlite.prepare(`DELETE FROM "${table}"`).run();
+	});
+	sqlite.pragma('foreign_keys=OFF');
+	try {
+		erase();
+	} finally {
+		sqlite.pragma('foreign_keys=ON');
+	}
+	await clearProgressPhotoFiles();
+	await ensureAppInitialized();
+	const library = installExerciseLibrary();
+	return { erasedTables: tables.length, exercises: library.added };
 }
 
 function parseProgressPhotoFiles(parsed: BackupEnvelope) {

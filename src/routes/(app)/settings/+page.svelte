@@ -15,6 +15,7 @@
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import TableIcon from '@lucide/svelte/icons/table';
 	import TimerIcon from '@lucide/svelte/icons/timer';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import UploadIcon from '@lucide/svelte/icons/upload';
 	import VibrateIcon from '@lucide/svelte/icons/vibrate';
@@ -27,10 +28,12 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
-	import { listQueuedWorkoutSets } from '$lib/client/offline/workoutQueue';
+	import { clearLocalAscendData, listQueuedWorkoutSets } from '$lib/client/offline/workoutQueue';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
+		eraseAllData,
 		getBackup,
 		getCsvExport,
 		getDbInfo,
@@ -85,6 +88,11 @@
 	let busyAction = $state<'backup' | 'csv' | 'restore' | null>(null);
 	let dataMessage = $state('');
 	let pendingRestore = $state<PendingRestore | null>(null);
+
+	let eraseOpen = $state(false);
+	let eraseConfirmation = $state('');
+	let erasing = $state(false);
+	let eraseError = $state('');
 
 	let pendingOfflineSets = $state<number | null>(null);
 	let serviceWorkerStatus = $state('Checking…');
@@ -229,6 +237,28 @@
 			dataMessage = error instanceof Error ? error.message : 'Restore failed.';
 		} finally {
 			busyAction = null;
+		}
+	}
+
+	function closeErase() {
+		eraseOpen = false;
+		eraseConfirmation = '';
+		eraseError = '';
+	}
+
+	async function eraseEverything() {
+		if (eraseConfirmation.trim() !== 'DELETE') return;
+		erasing = true;
+		eraseError = '';
+		try {
+			await eraseAllData({ confirmation: 'DELETE' });
+			await clearLocalAscendData();
+			// A full reload drops every cached query so the app starts exactly like a new install.
+			location.assign('/today');
+		} catch (error) {
+			eraseError =
+				error instanceof Error ? error.message : 'Could not erase data. Nothing was changed.';
+			erasing = false;
 		}
 	}
 
@@ -466,6 +496,75 @@
 			/>
 			<ListRow icon={SmartphoneIcon} label="App shell" value={serviceWorkerStatus} />
 			<ListRow icon={ActivityIcon} label="Build" value={buildLabel} />
+		</ListGroup>
+
+		<ListGroup title="Start over">
+			<ListRow
+				icon={Trash2Icon}
+				label="Erase all data"
+				description="Deletes every plan, workout, weigh-in, meal, goal, photo and setting on this install. The exercise library is reinstalled."
+			>
+				{#snippet control()}
+					{#if !eraseOpen}
+						<Button size="sm" variant="destructive" onclick={() => (eraseOpen = true)}
+							>Erase…</Button
+						>
+					{/if}
+				{/snippet}
+				{#snippet below()}
+					{#if eraseOpen}
+						<div
+							class="border-destructive/40 bg-destructive/10 flex flex-col gap-3 rounded-xl border p-3"
+							role="alertdialog"
+							aria-labelledby="erase-title"
+							aria-describedby="erase-description"
+						>
+							<div class="flex gap-2">
+								<TriangleAlertIcon class="text-destructive mt-0.5 size-4 shrink-0" />
+								<div class="flex flex-col gap-0.5">
+									<p id="erase-title" class="text-sm font-medium">This cannot be undone</p>
+									<p id="erase-description" class="text-muted-foreground text-xs">
+										Ascend will be exactly like a fresh install. Export a backup first if you might
+										want any of it back.
+									</p>
+								</div>
+							</div>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={busyAction !== null || erasing}
+								onclick={exportBackup}
+							>
+								{#if busyAction === 'backup'}<Spinner
+										data-icon="inline-start"
+									/>{:else}<DownloadIcon data-icon="inline-start" />{/if}Export backup first
+							</Button>
+							<label for="erase-confirmation" class="text-sm">
+								Type <span class="font-mono font-semibold">DELETE</span> to confirm
+							</label>
+							<Input
+								id="erase-confirmation"
+								bind:value={eraseConfirmation}
+								autocomplete="off"
+								autocapitalize="characters"
+								spellcheck={false}
+								placeholder="DELETE"
+							/>
+							<div class="grid grid-cols-2 gap-2">
+								<Button variant="outline" disabled={erasing} onclick={closeErase}>Cancel</Button>
+								<Button
+									variant="destructive"
+									disabled={erasing || eraseConfirmation.trim() !== 'DELETE'}
+									onclick={eraseEverything}
+								>
+									{#if erasing}<Spinner data-icon="inline-start" />{/if}Erase everything
+								</Button>
+							</div>
+							{#if eraseError}<p class="text-destructive text-sm">{eraseError}</p>{/if}
+						</div>
+					{/if}
+				{/snippet}
+			</ListRow>
 		</ListGroup>
 	</main>
 

@@ -3,7 +3,8 @@ import {
 	exportBackup,
 	exportCsvDataset,
 	getDatabaseInfo,
-	importBackup
+	importBackup,
+	resetAllData
 } from '$lib/server/backup/service';
 import { backupEnvelopeSchema } from '$lib/schemas/backup';
 import { z } from 'zod';
@@ -24,3 +25,8 @@ export const getCsvExport = query(
 export const restoreBackup = command(backupEnvelopeSchema, async (input) => {
 	return importBackup(input);
 });
+
+/** Erases everything. The literal confirmation guards against accidental or scripted calls. */
+export const eraseAllData = command(z.object({ confirmation: z.literal('DELETE') }), async () =>
+	resetAllData()
+);
