@@ -55,6 +55,9 @@ export const workoutSets = sqliteTable('workout_sets', {
 	repsLeft: integer('reps_left'),
 	repsRight: integer('reps_right'),
 	durationSeconds: integer('duration_seconds'),
+	// JSON array of bouts when a set was broken up (e.g. [10,10,10] seconds); reps or
+	// duration_seconds hold the total.
+	boutsJson: text('bouts_json'),
 	loadType: text('load_type').notNull().default('machine_stack'),
 	displayWeightG: integer('display_weight_g'),
 	normalizedExternalWeightG: integer('normalized_external_weight_g'),

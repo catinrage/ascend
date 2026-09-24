@@ -61,6 +61,7 @@ export const getTrainOverview = query(async () => {
 	return {
 		overview,
 		nextDayId: today.nextDay?.id ?? null,
+		restDay: today.restDay,
 		activeWorkout: activeWorkout
 			? { id: activeWorkout.id, startedAt: activeWorkout.startedAt }
 			: null

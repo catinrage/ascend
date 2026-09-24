@@ -29,3 +29,33 @@ export function resolveSequentialDay(
 export function orderDaysByPosition(days: PlanDayRef[]): string[] {
 	return [...days].sort((a, b) => a.position - b.position).map((d) => d.id);
 }
+
+/** The first scheduled training day after `weekday`, looking up to a week ahead. */
+export function nextScheduledDay(
+	slots: ScheduleSlot[],
+	weekday: number
+): (ScheduleSlot & { daysAway: number }) | null {
+	for (let daysAway = 1; daysAway <= 7; daysAway++) {
+		const next = (weekday + daysAway) % 7;
+		const slot = slots.find((item) => item.weekday === next);
+		if (slot) return { planDayId: slot.planDayId, weekday: slot.weekday, daysAway };
+	}
+	return null;
+}
+
+export const WEEKDAY_NAMES = [
+	'Sunday',
+	'Monday',
+	'Tuesday',
+	'Wednesday',
+	'Thursday',
+	'Friday',
+	'Saturday'
+] as const;
+
+/** `today`, `tomorrow` or `on Tuesday` for a scheduled day `daysAway` from today. */
+export function whenLabel(weekday: number, daysAway: number): string {
+	if (daysAway === 0) return 'today';
+	if (daysAway === 1) return 'tomorrow';
+	return `on ${WEEKDAY_NAMES[weekday]}`;
+}

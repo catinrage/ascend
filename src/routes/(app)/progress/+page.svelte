@@ -168,8 +168,8 @@
 					<Card.Header>
 						<Card.Title>Records</Card.Title>
 						<Card.Description
-							>Estimated one-rep max from sets of 12 reps or fewer, or the longest set for timed
-							exercises</Card.Description
+							>Estimated one-rep max from sets of 12 reps or fewer, or the longest unbroken hold for
+							timed exercises</Card.Description
 						>
 					</Card.Header>
 					<Card.Content class="flex flex-col gap-3">

@@ -101,13 +101,16 @@ export const movePlanDaySchema = z.object({
 });
 
 // A set records reps for rep-counted exercises and durationSeconds for timed ones.
+// A set broken into bouts ("10+10+10" seconds) also lists them; the total is in
+// reps or durationSeconds.
 const setAmountShape = {
 	reps: z.number().int().min(1).max(1000).nullable().default(null),
-	durationSeconds: durationSecondsSchema.nullable().default(null)
+	durationSeconds: durationSecondsSchema.nullable().default(null),
+	bouts: z.array(z.number().int().min(1).max(86_400)).min(2).max(20).nullable().default(null)
 };
 
 function checkSetAmount(
-	input: { reps: number | null; durationSeconds: number | null },
+	input: { reps: number | null; durationSeconds: number | null; bouts: number[] | null },
 	context: z.RefinementCtx
 ) {
 	if ((input.reps === null) === (input.durationSeconds === null)) {
@@ -115,6 +118,15 @@ function checkSetAmount(
 			code: 'custom',
 			path: ['reps'],
 			message: 'Log either reps or a duration for the set.'
+		});
+		return;
+	}
+	const total = input.reps ?? input.durationSeconds;
+	if (input.bouts && input.bouts.reduce((sum, bout) => sum + bout, 0) !== total) {
+		context.addIssue({
+			code: 'custom',
+			path: ['bouts'],
+			message: 'The bouts must add up to the set total.'
 		});
 	}
 }

@@ -8,12 +8,13 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
+	import { longestBout } from '$lib/domain/set-entry';
 	import { setLabel } from '$lib/domain/set-label';
 	import { getExerciseProgressData } from '$lib/features/workouts/workouts.remote';
 
 	const progress = $derived(await getExerciseProgressData(page.params.id!));
 	const timed = $derived(progress?.exercise.measure === 'duration');
-	// Rep exercises trend by best estimated 1RM (kg); timed ones by the longest set (seconds).
+	// Rep exercises trend by best estimated 1RM (kg); timed ones by the longest unbroken hold (s).
 	const trend = $derived(
 		progress
 			? progress.sessions
@@ -25,7 +26,7 @@
 							day: 'numeric'
 						}),
 						value: timed
-							? Math.max(0, ...session.sets.map((set) => set.durationSeconds ?? 0))
+							? Math.max(0, ...session.sets.map(longestBout))
 							: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
 					}))
 					.filter((point) => point.value > 0)
@@ -52,13 +53,13 @@
 						<Card.Title>{timed ? 'Time trend' : 'Strength trend'}</Card.Title>
 						<Card.Description
 							>{timed
-								? 'Longest set in each session'
+								? 'Longest unbroken hold in each session'
 								: 'Best estimated one-rep max in each session'}</Card.Description
 						>
 					</Card.Header>
 					<Card.Content>
 						{#if timed}
-							<TrendChart points={trend} valueName="Longest set" unit="s" decimals={0} />
+							<TrendChart points={trend} valueName="Longest hold" unit="s" decimals={0} />
 						{:else}
 							<TrendChart points={trend} valueName="Best estimated 1RM" unit="kg" />
 						{/if}

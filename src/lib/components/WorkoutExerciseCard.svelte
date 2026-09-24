@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { durationInputValue, formatDuration, parseDuration } from '$lib/domain/duration';
+	import { durationInputValue, formatDuration } from '$lib/domain/duration';
+	import { parseSetEntry, setEntryInputValue } from '$lib/domain/set-entry';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { setLabel, targetLabel as formatTarget } from '$lib/domain/set-label';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -36,6 +37,8 @@
 		type: string;
 		reps: number | null;
 		durationSeconds: number | null;
+		/** Missing on workouts saved offline before broken sets existed. */
+		bouts?: number[] | null;
 		displayWeightG: number | null;
 		rir: number | null;
 		rpeX10: number | null;
@@ -88,6 +91,7 @@
 			sessionExerciseId: string;
 			reps: number | null;
 			durationSeconds: number | null;
+			bouts: number[] | null;
 			displayWeightG: number;
 			type: SetType;
 			rir: number | null;
@@ -100,6 +104,7 @@
 			id: string;
 			reps: number | null;
 			durationSeconds: number | null;
+			bouts: number[] | null;
 			displayWeightG: number;
 			type: SetType;
 			rir: number | null;
@@ -162,7 +167,9 @@
 			return;
 		}
 		clearInterval(holdInterval);
-		duration = durationInputValue(Math.max(1, Math.round((Date.now() - holdStartedAt) / 1000)));
+		const bout = durationInputValue(Math.max(1, Math.round((Date.now() - holdStartedAt) / 1000)));
+		// Stopping again after a rest adds a bout: a 30 s hang done as 10+12+8.
+		duration = parseSetEntry(duration, 'duration') ? `${duration.trim()}+${bout}` : bout;
 		holdStartedAt = null;
 	}
 
@@ -216,8 +223,12 @@
 
 	function edit(set: WorkoutSet) {
 		editingId = set.id;
-		reps = set.reps?.toString() ?? '';
-		duration = set.durationSeconds === null ? '' : durationInputValue(set.durationSeconds);
+		const bouts = set.bouts ?? null;
+		reps = set.reps === null ? '' : setEntryInputValue({ total: set.reps, bouts }, 'reps');
+		duration =
+			set.durationSeconds === null
+				? ''
+				: setEntryInputValue({ total: set.durationSeconds, bouts }, 'duration');
 		weightKg = ((set.displayWeightG ?? 0) / 1000).toString();
 		setType = set.type as SetType;
 		rir = set.rir?.toString() ?? '';
@@ -286,20 +297,20 @@
 
 	async function save() {
 		message = '';
-		const parsedReps = timed ? null : Number(reps);
-		const durationSeconds = timed ? parseDuration(duration) : null;
+		const entry = parseSetEntry(timed ? duration : reps, timed ? 'duration' : 'reps');
 		// Timed sets are often unloaded, so an empty weight means none.
 		const weight = timed && String(weightKg ?? '').trim() === '' ? 0 : parseDecimal(weightKg);
 		const displayWeightG = Math.round((weight ?? Number.NaN) * 1000);
 		const parsedRir = parseDecimal(rir);
 		const rpeValue = parseDecimal(rpe);
 		const parsedRpeX10 = rpeValue === null ? null : Math.round(rpeValue * 10);
-		if (timed && durationSeconds === null) {
-			message = 'Enter how long the set lasted, like 45 or 1:30.';
+		if (!entry) {
+			message = timed
+				? 'Enter how long the set lasted, like 45, 1:30 or 10+10+10.'
+				: 'Enter the reps, like 10, or 5+3+2 if you had to pause.';
 			return;
 		}
 		if (
-			(parsedReps !== null && (!Number.isInteger(parsedReps) || parsedReps < 1)) ||
 			!Number.isFinite(displayWeightG) ||
 			displayWeightG < 0 ||
 			(parsedRir !== null && (!Number.isInteger(parsedRir) || parsedRir < 0 || parsedRir > 10)) ||
@@ -312,8 +323,9 @@
 		saving = true;
 		try {
 			const values = {
-				reps: parsedReps,
-				durationSeconds,
+				reps: timed ? null : entry.total,
+				durationSeconds: timed ? entry.total : null,
+				bouts: entry.bouts,
 				displayWeightG,
 				type: setType,
 				rir: parsedRir,
@@ -431,7 +443,7 @@
 								><span class="capitalize">{set.type}</span>
 								{set.position + 1}: {set.durationSeconds !== null
 									? setLabel(set)
-									: `${set.reps} reps · ${((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg`}{set.rir !==
+									: `${set.bouts?.join('+') ?? set.reps} reps · ${((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg`}{set.rir !==
 								null
 									? ` · ${set.rir} RIR`
 									: ''}</span
@@ -471,7 +483,7 @@
 							<span class="tabular-nums"
 								>{set.durationSeconds
 									? setLabel({ ...set, durationSeconds: set.durationSeconds })
-									: `${set.reps} reps · ${(set.displayWeightG / 1000).toFixed(1)} kg`}</span
+									: `${set.bouts?.join('+') ?? set.reps} reps · ${(set.displayWeightG / 1000).toFixed(1)} kg`}</span
 							>
 						</div>
 					{/each}
@@ -485,8 +497,9 @@
 							<Input
 								id={`${exercise.id}-duration`}
 								bind:value={duration}
-								inputmode="numeric"
-								placeholder="sec or m:ss"
+								inputmode="tel"
+								autocomplete="off"
+								placeholder="45 or 10+10+10"
 								disabled={holdStartedAt !== null}
 							/>
 							<Button
@@ -506,9 +519,9 @@
 						<Input
 							id={`${exercise.id}-reps`}
 							bind:value={reps}
-							inputmode="numeric"
-							min="1"
-							type="number"
+							inputmode="tel"
+							autocomplete="off"
+							placeholder="10 or 5+3+2"
 						/>
 					</Field.Field>
 				{/if}
@@ -535,7 +548,11 @@
 					<span class="text-primary text-2xl font-semibold tabular-nums"
 						>{formatDuration(holdSeconds)}</span
 					>
-					<span class="text-muted-foreground text-xs">Tap stop when the set ends</span>
+					<span class="text-muted-foreground text-xs"
+						>{parseSetEntry(duration, 'duration')
+							? 'Adding a bout to this set'
+							: 'Tap stop when the set ends'}</span
+					>
 				</div>
 			{/if}
 			{#if exercise.loadType === 'barbell'}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
 	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
 	import HistoryIcon from '@lucide/svelte/icons/history';
@@ -12,10 +13,23 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import { WEEKDAY_NAMES, whenLabel } from '$lib/domain/schedule';
 	import { getTrainOverview } from '$lib/features/training/training.remote';
 	import { startActiveWorkout } from '$lib/features/workouts/workouts.remote';
 
 	const data = $derived(await getTrainOverview());
+	const weekly = $derived(data.overview?.plan.scheduleMode === 'weekly');
+	// On a rest day the next scheduled session is marked instead of today's.
+	const markedDayId = $derived(data.nextDayId ?? data.restDay?.id ?? null);
+
+	function dayDescription(day: { exerciseCount: number; weekday: number | null }) {
+		const exercises =
+			day.exerciseCount === 0
+				? 'No exercises yet'
+				: `${day.exerciseCount} ${day.exerciseCount === 1 ? 'exercise' : 'exercises'}`;
+		if (!weekly) return exercises;
+		return `${day.weekday === null ? 'Not scheduled' : WEEKDAY_NAMES[day.weekday]} · ${exercises}`;
+	}
 
 	let startingDayId = $state<string | null>(null);
 	let message = $state('');
@@ -47,9 +61,16 @@
 				{data.overview?.plan.name ?? 'Training'}
 			</h1>
 			<p class="text-muted-foreground text-sm">
-				{data.overview
-					? 'Pick the day you are training. The next one in order is marked.'
-					: 'Add the plan from your coach to start logging workouts.'}
+				{#if !data.overview}
+					Add the plan from your coach to start logging workouts.
+				{:else if data.restDay}
+					Rest day today. Next is {data.restDay.name}
+					{whenLabel(data.restDay.weekday, data.restDay.daysAway)}; you can still start any day.
+				{:else if weekly}
+					Today's day from your weekly schedule is marked. You can start any day.
+				{:else}
+					Pick the day you are training. The next one in order is marked.
+				{/if}
 			</p>
 		</header>
 
@@ -74,14 +95,13 @@
 				{#each data.overview.days as day (day.id)}
 					<ListRow
 						label={day.title ? `${day.name} · ${day.title}` : day.name}
-						description={day.exerciseCount === 0
-							? 'No exercises yet'
-							: `${day.exerciseCount} ${day.exerciseCount === 1 ? 'exercise' : 'exercises'}`}
+						description={dayDescription(day)}
 						icon={ClipboardListIcon}
-						tone={day.id === data.nextDayId ? 'primary' : 'default'}
+						tone={day.id === markedDayId ? 'primary' : 'default'}
 					>
 						{#snippet control()}
-							{#if day.id === data.nextDayId}<Badge>Next</Badge>{/if}
+							{#if day.id === data.nextDayId}<Badge>{weekly ? 'Today' : 'Next'}</Badge
+								>{:else if day.id === data.restDay?.id}<Badge variant="secondary">Next</Badge>{/if}
 							<Button
 								size="sm"
 								variant={day.id === data.nextDayId ? 'default' : 'outline'}
@@ -111,6 +131,16 @@
 		{/if}
 
 		<ListGroup title="More">
+			{#if data.overview}
+				<ListRow
+					href="/calendar"
+					icon={CalendarCheckIcon}
+					label="Schedule"
+					description={weekly
+						? 'Fixed weekdays for each training day'
+						: 'In order, one after another · set fixed weekdays'}
+				/>
+			{/if}
 			<ListRow
 				href="/train/plans"
 				icon={ClipboardListIcon}

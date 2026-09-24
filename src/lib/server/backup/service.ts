@@ -320,6 +320,7 @@ function csvRows(dataset: CsvDataset): {
 					ROUND(wset.normalized_external_weight_g / 1000.0, 3) AS normalized_weight_kg,
 					wset.reps,
 					wset.duration_seconds,
+					wset.bouts_json AS bouts,
 					wset.rir,
 					ROUND(wset.rpe_x10 / 10.0, 1) AS rpe,
 					wset.is_failure,

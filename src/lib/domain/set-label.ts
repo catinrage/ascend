@@ -4,6 +4,8 @@ type SetAmount = {
 	reps: number | null;
 	durationSeconds: number | null;
 	displayWeightG: number | null;
+	/** Set broken into bouts, e.g. [10, 10, 10] seconds or [5, 3, 2] reps. */
+	bouts?: number[] | null;
 };
 type TargetAmount = {
 	setCount: number;
@@ -14,13 +16,23 @@ type TargetAmount = {
 
 const kg = (grams: number | null) => `${((grams ?? 0) / 1000).toFixed(1)} kg`;
 
-/** `80.0 kg × 10` for counted sets; `45 s` or `10.0 kg · 1:30` for timed ones. */
+/**
+ * `80.0 kg × 10` for counted sets; `45 s` or `10.0 kg · 1:30` for timed ones. Broken
+ * sets show their bouts: `80.0 kg × 5+3+2`, `10+10+10 s`.
+ */
 export function setLabel(set: SetAmount): string {
+	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
 	if (set.durationSeconds !== null) {
-		const time = formatDuration(set.durationSeconds);
+		const time = bouts ? boutTimes(bouts) : formatDuration(set.durationSeconds);
 		return set.displayWeightG ? `${kg(set.displayWeightG)} · ${time}` : time;
 	}
-	return `${kg(set.displayWeightG)} × ${set.reps ?? '—'}`;
+	return `${kg(set.displayWeightG)} × ${bouts ? bouts.join('+') : (set.reps ?? '—')}`;
+}
+
+function boutTimes(bouts: number[]) {
+	return bouts.every((bout) => bout < 60)
+		? `${bouts.join('+')} s`
+		: bouts.map(formatDuration).join(' + ');
 }
 
 /** `4 × 8–10`, `3 × 5` or `3 × 45 s`. */

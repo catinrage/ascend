@@ -3,6 +3,7 @@
 	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
 	import Clock3Icon from '@lucide/svelte/icons/clock-3';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import MoonIcon from '@lucide/svelte/icons/moon';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { Badge } from '$lib/components/ui/badge';
@@ -11,6 +12,7 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import { Progress } from '$lib/components/ui/progress';
 	import { Separator } from '$lib/components/ui/separator';
+	import { whenLabel } from '$lib/domain/schedule';
 	import { getTodayData } from '$lib/features/workouts/workouts.remote';
 
 	const today = $derived(await getTodayData());
@@ -71,6 +73,36 @@
 						<Button href="/train/active" class="w-full">
 							<DumbbellIcon data-icon="inline-start" />
 							Resume workout
+							<ArrowRightIcon data-icon="inline-end" />
+						</Button>
+					</Card.Footer>
+				</Card.Root>
+			{:else if today.plan && today.restDay}
+				<Card.Root>
+					<Card.Header>
+						<div class="flex items-center justify-between gap-3">
+							<Card.Description class="font-medium uppercase">{today.plan.name}</Card.Description>
+							<Badge variant="secondary"><MoonIcon />Rest day</Badge>
+						</div>
+						<Card.Title class="text-2xl tracking-tight">Nothing scheduled today</Card.Title>
+						<Card.Description>
+							Next: {today.restDay.title
+								? `${today.restDay.name} · ${today.restDay.title}`
+								: today.restDay.name}
+							{whenLabel(today.restDay.weekday, today.restDay.daysAway)}
+						</Card.Description>
+					</Card.Header>
+					{#if lastSessionLabel}
+						<Card.Content>
+							<div class="text-muted-foreground flex items-center gap-2 text-sm">
+								<Clock3Icon />
+								<span>You {lastSessionLabel}</span>
+							</div>
+						</Card.Content>
+					{/if}
+					<Card.Footer>
+						<Button href="/train" variant="outline" class="w-full">
+							Train anyway
 							<ArrowRightIcon data-icon="inline-end" />
 						</Button>
 					</Card.Footer>

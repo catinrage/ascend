@@ -94,6 +94,7 @@
 		sessionExerciseId: string;
 		reps: number | null;
 		durationSeconds: number | null;
+		bouts: number[] | null;
 		displayWeightG: number;
 		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 		rir: number | null;
@@ -157,6 +158,7 @@
 					sessionExerciseId: queued.sessionExerciseId,
 					reps: queued.reps,
 					durationSeconds: queued.durationSeconds ?? null,
+					bouts: queued.bouts ?? null,
 					displayWeightG: queued.displayWeightG,
 					type: queued.type,
 					rir: queued.rir,
@@ -188,7 +190,10 @@
 			await startActiveWorkout({});
 			await invalidateAll();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not start workout.';
+			message =
+				error instanceof Error
+					? error.message
+					: 'Could not start a workout. If today is a rest day, choose a day on Train.';
 		} finally {
 			busy = false;
 		}
@@ -232,6 +237,7 @@
 		sessionExerciseId: string;
 		reps: number | null;
 		durationSeconds: number | null;
+		bouts: number[] | null;
 		displayWeightG: number;
 		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 		rir: number | null;
@@ -295,6 +301,7 @@
 		id: string;
 		reps: number | null;
 		durationSeconds: number | null;
+		bouts: number[] | null;
 		displayWeightG: number;
 		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 		rir: number | null;
@@ -541,7 +548,7 @@
 						>{#if busy}<Spinner data-icon="inline-start" />{/if}<PlayIcon
 							data-icon="inline-start"
 						/>Start workout</Button
-					></Empty.Content
+					><Button href="/train" variant="outline">Choose a day</Button></Empty.Content
 				></Empty.Root
 			>
 		{/if}

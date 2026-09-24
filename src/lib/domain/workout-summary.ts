@@ -5,6 +5,7 @@ type SummarySet = {
 	displayWeightG: number | null;
 	reps: number | null;
 	durationSeconds: number | null;
+	bouts?: number[] | null;
 	rir: number | null;
 };
 

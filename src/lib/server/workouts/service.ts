@@ -12,6 +12,7 @@ import {
 	workoutSessions,
 	plannedExercises,
 	plannedSets,
+	planScheduleSlots,
 	workoutSessionExercises,
 	exercises,
 	exerciseMuscles,
@@ -20,7 +21,13 @@ import {
 } from '$lib/server/db/schema';
 import { sevenDayAverage } from '$lib/domain/body';
 import { epley1RM } from '$lib/domain/oneRM';
-import { orderDaysByPosition, resolveSequentialDay, resolveWeeklyDay } from '$lib/domain/schedule';
+import { longestBout, parseBouts } from '$lib/domain/set-entry';
+import {
+	nextScheduledDay,
+	orderDaysByPosition,
+	resolveSequentialDay,
+	resolveWeeklyDay
+} from '$lib/domain/schedule';
 import { setTypeSchema } from '$lib/schemas/common';
 import type {
 	logWorkoutSetSchema,
@@ -30,6 +37,16 @@ import type {
 	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
+
+/** Replaces the stored bouts column with the parsed list. */
+function withBouts<T extends { boutsJson: string | null }>({ boutsJson, ...set }: T) {
+	return { ...set, bouts: parseBouts(boutsJson) };
+}
+
+/** A rest-paused set ("5+3+2") estimates strength from its biggest unbroken part. */
+function unbrokenReps(reps: number, bouts: number[] | null) {
+	return bouts?.length ? Math.max(...bouts) : reps;
+}
 
 /** Timed exercises log a duration per set; everything else logs reps. */
 function requireMatchingAmount(
@@ -157,6 +174,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 						type: workoutSets.type,
 						reps: workoutSets.reps,
 						durationSeconds: workoutSets.durationSeconds,
+						boutsJson: workoutSets.boutsJson,
 						displayWeightG: workoutSets.displayWeightG,
 						rir: workoutSets.rir,
 						rpeX10: workoutSets.rpeX10,
@@ -167,6 +185,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 					.from(workoutSets)
 					.where(eq(workoutSets.sessionExerciseId, exercise.id))
 					.orderBy(asc(workoutSets.position))
+					.then((sets) => sets.map(withBouts))
 			};
 		})
 	);
@@ -190,6 +209,7 @@ export async function getPersonalRecords() {
 			weightG: workoutSets.displayWeightG,
 			reps: workoutSets.reps,
 			durationSeconds: workoutSets.durationSeconds,
+			boutsJson: workoutSets.boutsJson,
 			completedAt: workoutSets.completedAt
 		})
 		.from(workoutSets)
@@ -215,10 +235,12 @@ export async function getPersonalRecords() {
 	>();
 	for (const set of sets) {
 		const weightG = set.weightG ?? 0;
+		const bouts = parseBouts(set.boutsJson);
 		const reps = set.reps ?? 0;
-		const durationSeconds = set.durationSeconds ?? 0;
-		// Timed sets have no one-rep max; their record is the longest hold.
-		const estimate = set.reps === null ? 0 : (epley1RM(weightG, reps) ?? weightG);
+		// Timed sets have no one-rep max; their record is the longest unbroken hold.
+		const durationSeconds = longestBout({ durationSeconds: set.durationSeconds, bouts });
+		const estimate =
+			set.reps === null ? 0 : (epley1RM(weightG, unbrokenReps(reps, bouts)) ?? weightG);
 		const current = records.get(set.exerciseId);
 		if (!current) {
 			records.set(set.exerciseId, {
@@ -275,6 +297,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			type: workoutSets.type,
 			reps: workoutSets.reps,
 			durationSeconds: workoutSets.durationSeconds,
+			boutsJson: workoutSets.boutsJson,
 			displayWeightG: workoutSets.displayWeightG,
 			rir: workoutSets.rir,
 			rpeX10: workoutSets.rpeX10,
@@ -306,6 +329,7 @@ export async function getExerciseProgress(exerciseId: string) {
 				type: string;
 				reps: number | null;
 				durationSeconds: number | null;
+				bouts: number[] | null;
 				displayWeightG: number | null;
 				rir: number | null;
 				rpeX10: number | null;
@@ -322,12 +346,14 @@ export async function getExerciseProgress(exerciseId: string) {
 			name: row.dayTitle ?? row.dayName ?? 'Workout',
 			sets: []
 		};
+		const bouts = parseBouts(row.boutsJson);
 		session.sets.push({
 			id: row.setId,
 			position: row.position,
 			type: row.type,
 			reps: row.reps,
 			durationSeconds: row.durationSeconds,
+			bouts,
 			displayWeightG: row.displayWeightG,
 			rir: row.rir,
 			rpeX10: row.rpeX10,
@@ -335,7 +361,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			estimated1rmG:
 				row.reps === null || row.displayWeightG === null
 					? null
-					: epley1RM(row.displayWeightG, row.reps)
+					: epley1RM(row.displayWeightG, unbrokenReps(row.reps, bouts))
 		});
 		sessions.set(row.sessionId, session);
 	}
@@ -395,8 +421,10 @@ export async function startWorkout(planDayId?: string) {
 	if (existing) return existing;
 
 	const resolution = await resolveToday();
-	if (!resolution.plan || !resolution.nextDay)
-		throw new Error('Create an active plan before starting a workout.');
+	if (!resolution.plan) throw new Error('Create an active plan before starting a workout.');
+	if (!planDayId && resolution.restDay) {
+		throw new Error('Today is a rest day in your schedule. Choose a day on Train to train anyway.');
+	}
 	const chosenDay = planDayId
 		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === planDayId)
 		: resolution.nextDay;
@@ -538,6 +566,7 @@ export async function getActiveWorkoutDetail() {
 					type: workoutSets.type,
 					reps: workoutSets.reps,
 					durationSeconds: workoutSets.durationSeconds,
+					boutsJson: workoutSets.boutsJson,
 					displayWeightG: workoutSets.displayWeightG,
 					rir: workoutSets.rir,
 					rpeX10: workoutSets.rpeX10,
@@ -575,13 +604,15 @@ export async function getActiveWorkoutDetail() {
 						})
 						.from(workoutSets)
 						.where(eq(workoutSets.sessionExerciseId, exercise.id))
-						.orderBy(asc(workoutSets.position)),
+						.orderBy(asc(workoutSets.position))
+						.then((sets) => sets.map(withBouts)),
 					previousSets: previousExercise
 						? await db
 								.select({ ...setSelection })
 								.from(workoutSets)
 								.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
 								.orderBy(asc(workoutSets.position))
+								.then((sets) => sets.map(withBouts))
 						: []
 				};
 			})
@@ -668,6 +699,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		repsLeft: null,
 		repsRight: null,
 		durationSeconds: input.durationSeconds,
+		boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
 		loadType: row.loadType,
 		displayWeightG: input.displayWeightG,
 		normalizedExternalWeightG: input.displayWeightG,
@@ -731,6 +763,7 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 		.set({
 			reps: input.reps,
 			durationSeconds: input.durationSeconds,
+			boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
 			displayWeightG: input.displayWeightG,
 			normalizedExternalWeightG: input.displayWeightG,
 			type: input.type,
@@ -759,6 +792,7 @@ export async function deleteLatestWorkoutSet(id: string) {
 				type: workoutSets.type,
 				reps: workoutSets.reps,
 				durationSeconds: workoutSets.durationSeconds,
+				boutsJson: workoutSets.boutsJson,
 				displayWeightG: workoutSets.displayWeightG,
 				rir: workoutSets.rir,
 				rpeX10: workoutSets.rpeX10,
@@ -795,6 +829,7 @@ export async function deleteLatestWorkoutSet(id: string) {
 		sessionExerciseId: existing.sessionExerciseId,
 		reps: existing.reps,
 		durationSeconds: existing.durationSeconds,
+		bouts: parseBouts(existing.boutsJson),
 		displayWeightG: existing.displayWeightG,
 		type: setTypeSchema.parse(existing.type),
 		rir: existing.rir,
@@ -915,60 +950,66 @@ export async function finishActiveWorkout(input: typeof finishWorkoutSchema._out
 	return { id: session.id, endedAt: timestamp };
 }
 
+type RestDay = {
+	id: string;
+	name: string;
+	title: string | null;
+	weekday: number;
+	daysAway: number;
+};
+
 export async function resolveToday() {
 	const plan = await getActivePlan();
 	const lastSession = await getLastCompletedSession();
 	const activeWorkout = await getActiveWorkout();
 
 	let nextDay: { id: string; name: string | null; title: string | null } | null = null;
+	// With a weekly schedule, a weekday with nothing mapped is a rest day; Today then
+	// names the next scheduled session instead of pulling one forward.
+	let restDay: RestDay | null = null;
 
 	if (plan) {
 		const days = await getPlanDays(plan.id);
 		const orderedIds = orderDaysByPosition(days.map((d) => ({ id: d.id, position: d.position })));
-		if (plan.scheduleMode === 'weekly') {
-			const { planScheduleSlots } = await import('$lib/server/db/schema');
-			const slots = await db
-				.select()
-				.from(planScheduleSlots)
-				.where(eq(planScheduleSlots.planId, plan.id));
-			const weekday = new Date().getDay();
-			const dayId =
-				resolveWeeklyDay(slots, weekday) ??
-				resolveSequentialDay(orderedIds, lastSession?.trainingPlanDayId ?? null);
-			const found = days.find((d) => d.id === dayId);
-			if (found) nextDay = { id: found.id, name: found.name, title: found.title };
-		} else {
-			const dayId = resolveSequentialDay(orderedIds, lastSession?.trainingPlanDayId ?? null);
-			const found = days.find((d) => d.id === dayId);
-			if (found) nextDay = { id: found.id, name: found.name, title: found.title };
-		}
-
-		if (nextDay) {
-			const exercises = await db
-				.select()
-				.from(plannedExercises)
-				.where(eq(plannedExercises.planDayId, nextDay.id));
-			const count = exercises.length;
-			return {
-				plan: { id: plan.id, name: plan.name, scheduleMode: plan.scheduleMode },
-				nextDay: { ...nextDay, exerciseCount: count },
-				lastSession: lastSession
-					? {
-							id: lastSession.id,
-							endedAt: lastSession.endedAt,
-							status: lastSession.status
-						}
-					: null,
-				activeWorkout: activeWorkout
-					? { id: activeWorkout.id, startedAt: activeWorkout.startedAt }
-					: null
+		const slots =
+			plan.scheduleMode === 'weekly'
+				? await db
+						.select({ planDayId: planScheduleSlots.planDayId, weekday: planScheduleSlots.weekday })
+						.from(planScheduleSlots)
+						.where(eq(planScheduleSlots.planId, plan.id))
+				: [];
+		const weekday = new Date().getDay();
+		const scheduledId = resolveWeeklyDay(slots, weekday);
+		const upcoming = slots.length && !scheduledId ? nextScheduledDay(slots, weekday) : null;
+		const upcomingDay = upcoming && days.find((d) => d.id === upcoming.planDayId);
+		if (upcoming && upcomingDay) {
+			restDay = {
+				id: upcomingDay.id,
+				name: upcomingDay.name,
+				title: upcomingDay.title,
+				weekday: upcoming.weekday,
+				daysAway: upcoming.daysAway
 			};
+		} else {
+			const dayId =
+				scheduledId ?? resolveSequentialDay(orderedIds, lastSession?.trainingPlanDayId ?? null);
+			const found = days.find((d) => d.id === dayId);
+			if (found) nextDay = { id: found.id, name: found.name, title: found.title };
 		}
 	}
 
+	const exerciseCount = nextDay
+		? (
+				await db
+					.select({ id: plannedExercises.id })
+					.from(plannedExercises)
+					.where(eq(plannedExercises.planDayId, nextDay.id))
+			).length
+		: 0;
 	return {
 		plan: plan ? { id: plan.id, name: plan.name, scheduleMode: plan.scheduleMode } : null,
-		nextDay,
+		nextDay: nextDay ? { ...nextDay, exerciseCount } : null,
+		restDay,
 		lastSession: lastSession
 			? { id: lastSession.id, endedAt: lastSession.endedAt, status: lastSession.status }
 			: null,

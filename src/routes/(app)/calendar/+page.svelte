@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { WEEKDAY_NAMES } from '$lib/domain/schedule';
 	import { invalidateAll } from '$app/navigation';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
@@ -16,7 +17,7 @@
 		savePlanSchedule
 	} from '$lib/features/training/training.remote';
 
-	const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+	const weekdays = WEEKDAY_NAMES;
 	const schedule = $derived(await getActivePlanScheduleData());
 	let scheduleMode = $state<'sequential' | 'weekly'>('sequential');
 	let selections = $state<Record<string, string>>({});
@@ -100,7 +101,7 @@
 					<Card.Title>Expected training days</Card.Title>
 					<Card.Description>
 						{scheduleMode === 'weekly'
-							? 'Today will use this weekly map.'
+							? 'Today shows the day mapped to its weekday; other weekdays are rest days.'
 							: 'Optional dates for your calendar; the rotation remains in control.'}
 					</Card.Description>
 				</Card.Header>

@@ -8,6 +8,7 @@ import {
 	muscles,
 	plannedExercises,
 	plannedSets,
+	planScheduleSlots,
 	trainingPlanDays,
 	trainingPlans,
 	workoutSessions
@@ -616,8 +617,23 @@ export async function getActivePlanOverview() {
 					.map((row) => [row.dayId, row.exercises])
 			: []
 	);
+	// Weekday each day is scheduled on (0 = Sunday), only when the plan follows a weekly schedule.
+	const weekdays = new Map(
+		plan.scheduleMode === 'weekly'
+			? db
+					.select({ dayId: planScheduleSlots.planDayId, weekday: planScheduleSlots.weekday })
+					.from(planScheduleSlots)
+					.where(eq(planScheduleSlots.planId, plan.id))
+					.all()
+					.map((slot) => [slot.dayId, slot.weekday])
+			: []
+	);
 	return {
-		plan: { id: plan.id, name: plan.name },
-		days: days.map((day) => ({ ...day, exerciseCount: counts.get(day.id) ?? 0 }))
+		plan: { id: plan.id, name: plan.name, scheduleMode: plan.scheduleMode },
+		days: days.map((day) => ({
+			...day,
+			exerciseCount: counts.get(day.id) ?? 0,
+			weekday: weekdays.get(day.id) ?? null
+		}))
 	};
 }

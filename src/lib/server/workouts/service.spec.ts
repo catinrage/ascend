@@ -58,7 +58,8 @@ const setInput = {
 	rpeX10: null,
 	notes: null,
 	barId: null,
-	platesPerSideG: null
+	platesPerSideG: null,
+	bouts: null
 };
 
 describe('timed exercises in a workout', () => {
@@ -135,5 +136,53 @@ describe('timed exercises in a workout', () => {
 			durationSeconds: 75,
 			estimated1rmG: null
 		});
+	});
+});
+
+describe('broken sets', () => {
+	it('logs a set done in bouts and keeps records to the longest unbroken hold', async () => {
+		await workouts.startWorkout();
+		const [plank] = (await workouts.getActiveWorkoutDetail())!.exercises;
+
+		await workouts.logWorkoutSet({
+			id: crypto.randomUUID(),
+			sessionExerciseId: plank.id,
+			...setInput,
+			reps: null,
+			durationSeconds: 80,
+			bouts: [40, 40]
+		});
+		const logged = (await workouts.getActiveWorkoutDetail())!.exercises[0].sets[0];
+		await workouts.finishActiveWorkout({
+			energyAfter: null,
+			difficulty: null,
+			painLevel: null,
+			bodyWeightG: null
+		});
+		const records = await workouts.getPersonalRecords();
+		const progress = await workouts.getExerciseProgress(PLANK);
+
+		expect(logged).toMatchObject({ durationSeconds: 80, bouts: [40, 40] });
+		// The earlier unbroken 75 s hold is still the record; 40+40 is not a longer hold.
+		expect(records.find((record) => record.exerciseId === PLANK)?.maxDurationSeconds).toBe(75);
+		expect(progress?.sessions[0].sets[0]).toMatchObject({ bouts: [40, 40] });
+	});
+
+	it('restores the bouts when an undone set is logged again', async () => {
+		await workouts.startWorkout();
+		const [plank] = (await workouts.getActiveWorkoutDetail())!.exercises;
+		const id = crypto.randomUUID();
+		await workouts.logWorkoutSet({
+			id,
+			sessionExerciseId: plank.id,
+			...setInput,
+			reps: null,
+			durationSeconds: 30,
+			bouts: [10, 10, 10]
+		});
+
+		const removed = await workouts.deleteLatestWorkoutSet(id);
+
+		expect(removed).toMatchObject({ durationSeconds: 30, bouts: [10, 10, 10] });
 	});
 });
