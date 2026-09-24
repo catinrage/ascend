@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { untrack } from 'svelte';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import SaveIcon from '@lucide/svelte/icons/save';
@@ -55,7 +56,7 @@
 			});
 			message = 'Session details saved.';
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not save session details.';
+			message = errorMessage(error, 'Could not save session details.');
 		} finally {
 			saving = false;
 		}

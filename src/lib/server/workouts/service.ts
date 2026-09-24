@@ -37,6 +37,7 @@ import type {
 	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
+import { UserError } from '$lib/server/errors';
 
 /** Replaces the stored bouts column with the parsed list. */
 function withBouts<T extends { boutsJson: string | null }>({ boutsJson, ...set }: T) {
@@ -54,10 +55,10 @@ function requireMatchingAmount(
 	set: { reps: number | null; durationSeconds: number | null }
 ) {
 	if (exercise.measure === 'duration' && set.durationSeconds === null) {
-		throw new Error(`${exercise.name} is timed. Log how long the set lasted.`);
+		throw new UserError(`${exercise.name} is timed. Log how long the set lasted.`);
 	}
 	if (exercise.measure !== 'duration' && set.reps === null) {
-		throw new Error(`${exercise.name} is counted in reps. Log the reps for the set.`);
+		throw new UserError(`${exercise.name} is counted in reps. Log the reps for the set.`);
 	}
 }
 
@@ -421,14 +422,16 @@ export async function startWorkout(planDayId?: string) {
 	if (existing) return existing;
 
 	const resolution = await resolveToday();
-	if (!resolution.plan) throw new Error('Create an active plan before starting a workout.');
+	if (!resolution.plan) throw new UserError('Create an active plan before starting a workout.');
 	if (!planDayId && resolution.restDay) {
-		throw new Error('Today is a rest day in your schedule. Choose a day on Train to train anyway.');
+		throw new UserError(
+			'Today is a rest day in your schedule. Choose a day on Train to train anyway.'
+		);
 	}
 	const chosenDay = planDayId
 		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === planDayId)
 		: resolution.nextDay;
-	if (!chosenDay) throw new Error('That day is not part of your current plan.');
+	if (!chosenDay) throw new UserError('That day is not part of your current plan.');
 
 	const timestamp = Date.now();
 	const session = {
@@ -626,7 +629,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 	)[0];
 	if (existing) return existing;
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('Start a workout before logging sets.');
+	if (!session) throw new UserError('Start a workout before logging sets.');
 	const row = (
 		await db
 			.select({
@@ -651,7 +654,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 				)
 			)
 	)[0];
-	if (!row) throw new Error('Exercise not found in this workout.');
+	if (!row) throw new UserError('Exercise not found in this workout.');
 	requireMatchingAmount(row, input);
 	const bar = input.barId
 		? (
@@ -662,9 +665,9 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 					.limit(1)
 			)[0]
 		: null;
-	if (input.barId && !bar) throw new Error('Selected bar is not available.');
+	if (input.barId && !bar) throw new UserError('Selected bar is not available.');
 	if (bar && input.displayWeightG < bar.weightG) {
-		throw new Error('Total weight cannot be lighter than the selected bar.');
+		throw new UserError('Total weight cannot be lighter than the selected bar.');
 	}
 	const current = await db
 		.select({ position: workoutSets.position })
@@ -729,7 +732,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 
 export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._output) {
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('Start a workout before changing sets.');
+	if (!session) throw new UserError('Start a workout before changing sets.');
 	const existing = (
 		await db
 			.select({ id: workoutSets.id, name: exercises.name, measure: exercises.measure })
@@ -742,7 +745,7 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 			.where(and(eq(workoutSets.id, input.id), eq(workoutSessionExercises.sessionId, session.id)))
 			.limit(1)
 	)[0];
-	if (!existing) throw new Error('Set not found in this workout.');
+	if (!existing) throw new UserError('Set not found in this workout.');
 	requireMatchingAmount(existing, input);
 	const bar = input.barId
 		? (
@@ -753,9 +756,9 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 					.limit(1)
 			)[0]
 		: null;
-	if (input.barId && !bar) throw new Error('Selected bar is not available.');
+	if (input.barId && !bar) throw new UserError('Selected bar is not available.');
 	if (bar && input.displayWeightG < bar.weightG) {
-		throw new Error('Total weight cannot be lighter than the selected bar.');
+		throw new UserError('Total weight cannot be lighter than the selected bar.');
 	}
 	const updatedAt = Date.now();
 	await db
@@ -782,7 +785,7 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 
 export async function deleteLatestWorkoutSet(id: string) {
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('Start a workout before changing sets.');
+	if (!session) throw new UserError('Start a workout before changing sets.');
 	const existing = (
 		await db
 			.select({
@@ -808,7 +811,7 @@ export async function deleteLatestWorkoutSet(id: string) {
 			.where(and(eq(workoutSets.id, id), eq(workoutSessionExercises.sessionId, session.id)))
 			.limit(1)
 	)[0];
-	if (!existing) throw new Error('Set not found in this workout.');
+	if (!existing) throw new UserError('Set not found in this workout.');
 	const latest = (
 		await db
 			.select({ id: workoutSets.id })
@@ -817,12 +820,12 @@ export async function deleteLatestWorkoutSet(id: string) {
 			.orderBy(desc(workoutSets.position))
 			.limit(1)
 	)[0];
-	if (latest?.id !== id) throw new Error('Only the latest set for an exercise can be removed.');
+	if (latest?.id !== id) throw new UserError('Only the latest set for an exercise can be removed.');
 	if (
 		(existing.reps === null && existing.durationSeconds === null) ||
 		existing.displayWeightG === null
 	)
-		throw new Error('This set cannot be restored safely.');
+		throw new UserError('This set cannot be restored safely.');
 	await db.delete(workoutSets).where(eq(workoutSets.id, id));
 	return {
 		id: existing.id,
@@ -846,7 +849,7 @@ export async function setWorkoutExerciseSkipped(
 	input: typeof setWorkoutExerciseSkippedSchema._output
 ) {
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('Start a workout before changing exercises.');
+	if (!session) throw new UserError('Start a workout before changing exercises.');
 	const exercise = (
 		await db
 			.select({ id: workoutSessionExercises.id })
@@ -859,7 +862,7 @@ export async function setWorkoutExerciseSkipped(
 			)
 			.limit(1)
 	)[0];
-	if (!exercise) throw new Error('Exercise not found in this workout.');
+	if (!exercise) throw new UserError('Exercise not found in this workout.');
 	await db
 		.update(workoutSessionExercises)
 		.set({
@@ -875,7 +878,7 @@ export async function substituteWorkoutExercise(
 	input: typeof substituteWorkoutExerciseSchema._output
 ) {
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('Start a workout before replacing exercises.');
+	if (!session) throw new UserError('Start a workout before replacing exercises.');
 	const sessionExercise = (
 		await db
 			.select({
@@ -892,7 +895,7 @@ export async function substituteWorkoutExercise(
 			)
 			.limit(1)
 	)[0];
-	if (!sessionExercise) throw new Error('Exercise not found in this workout.');
+	if (!sessionExercise) throw new UserError('Exercise not found in this workout.');
 	const loggedSet = (
 		await db
 			.select({ id: workoutSets.id })
@@ -900,7 +903,7 @@ export async function substituteWorkoutExercise(
 			.where(eq(workoutSets.sessionExerciseId, sessionExercise.id))
 			.limit(1)
 	)[0];
-	if (loggedSet) throw new Error('Replace an exercise before logging its first set.');
+	if (loggedSet) throw new UserError('Replace an exercise before logging its first set.');
 	const replacement = (
 		await db
 			.select({ id: exercises.id })
@@ -908,7 +911,7 @@ export async function substituteWorkoutExercise(
 			.where(and(eq(exercises.id, input.exerciseId), eq(exercises.active, 1)))
 			.limit(1)
 	)[0];
-	if (!replacement) throw new Error('Replacement exercise is not available.');
+	if (!replacement) throw new UserError('Replacement exercise is not available.');
 	const originalExerciseId = sessionExercise.substitutedForExerciseId ?? sessionExercise.exerciseId;
 	const restoringOriginal = replacement.id === originalExerciseId;
 	await db
@@ -924,7 +927,7 @@ export async function substituteWorkoutExercise(
 
 export async function updateActiveWorkoutSession(input: typeof updateWorkoutSessionSchema._output) {
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('There is no active workout to update.');
+	if (!session) throw new UserError('There is no active workout to update.');
 	const updatedAt = Date.now();
 	await db
 		.update(workoutSessions)
@@ -935,7 +938,7 @@ export async function updateActiveWorkoutSession(input: typeof updateWorkoutSess
 
 export async function finishActiveWorkout(input: typeof finishWorkoutSchema._output) {
 	const session = await getActiveWorkout();
-	if (!session) throw new Error('There is no active workout to finish.');
+	if (!session) throw new UserError('There is no active workout to finish.');
 	const timestamp = Date.now();
 	await db
 		.update(workoutSessions)

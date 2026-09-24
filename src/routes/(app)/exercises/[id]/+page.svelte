@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { page } from '$app/state';
 	import { invalidateAll } from '$app/navigation';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -88,7 +89,7 @@
 			newMuscle = '';
 			await invalidateAll();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not add that muscle.';
+			message = errorMessage(error, 'Could not add that muscle.');
 		} finally {
 			saving = false;
 		}
@@ -112,7 +113,7 @@
 			message = 'Muscle map updated.';
 			await invalidateAll();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not update the muscle map.';
+			message = errorMessage(error, 'Could not update the muscle map.');
 		} finally {
 			saving = false;
 		}

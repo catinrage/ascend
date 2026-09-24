@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
@@ -53,7 +54,7 @@
 		try {
 			await action();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Something went wrong. Try again.';
+			message = errorMessage(error, 'Something went wrong. Try again.');
 		} finally {
 			busy = null;
 		}

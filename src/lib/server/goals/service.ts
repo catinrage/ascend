@@ -2,6 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { exercises, goals } from '$lib/server/db/schema';
 import type { createGoalSchema } from '$lib/schemas/goals';
+import { UserError } from '$lib/server/errors';
 export async function listGoals() {
 	return db.select().from(goals).orderBy(desc(goals.startsAt));
 }
@@ -13,7 +14,7 @@ export async function createGoal(input: typeof createGoalSchema._output) {
 				.from(exercises)
 				.where(eq(exercises.id, input.exerciseId))
 		)[0];
-		if (!exercise) throw new Error('Choose an exercise from your library.');
+		if (!exercise) throw new UserError('Choose an exercise from your library.');
 	}
 	const now = Date.now();
 	const row = {

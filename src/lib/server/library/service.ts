@@ -18,6 +18,7 @@ import type {
 	savePlateInventorySchema,
 	setExerciseMeasureSchema
 } from '$lib/schemas/library';
+import { UserError } from '$lib/server/errors';
 
 export async function listExercises() {
 	return db.select().from(exercises).where(eq(exercises.active, 1)).orderBy(asc(exercises.name));
@@ -123,7 +124,7 @@ export async function setExerciseMeasure(input: typeof setExerciseMeasureSchema.
 		.set({ measure: input.measure, updatedAt: nowMs() })
 		.where(eq(exercises.id, input.id))
 		.run();
-	if (updated.changes === 0) throw new Error('Exercise not found.');
+	if (updated.changes === 0) throw new UserError('Exercise not found.');
 	return input;
 }
 
@@ -218,7 +219,7 @@ export async function assignExerciseMuscle(input: typeof assignExerciseMuscleSch
 			.limit(1),
 		db.select({ id: muscles.id }).from(muscles).where(eq(muscles.id, input.muscleId)).limit(1)
 	]);
-	if (!exercise[0] || !muscle[0]) throw new Error('Choose a valid exercise and muscle.');
+	if (!exercise[0] || !muscle[0]) throw new UserError('Choose a valid exercise and muscle.');
 	const existing = (
 		await db
 			.select({ exerciseId: exerciseMuscles.exerciseId })

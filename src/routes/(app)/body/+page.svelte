@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
@@ -91,7 +92,7 @@
 			message = 'Saved';
 			await invalidateAll();
 		} catch (e) {
-			message = e instanceof Error ? e.message : 'Save failed';
+			message = errorMessage(e, 'Save failed');
 		} finally {
 			saving = false;
 		}
@@ -121,7 +122,7 @@
 			measurementMessage = 'Measurement saved.';
 			await invalidateAll();
 		} catch (error) {
-			measurementMessage = error instanceof Error ? error.message : 'Could not save measurement.';
+			measurementMessage = errorMessage(error, 'Could not save measurement.');
 		} finally {
 			measurementSaving = false;
 		}
@@ -146,7 +147,7 @@
 			phaseMessage = 'New body phase started.';
 			await invalidateAll();
 		} catch (error) {
-			phaseMessage = error instanceof Error ? error.message : 'Could not start the phase.';
+			phaseMessage = errorMessage(error, 'Could not start the phase.');
 		} finally {
 			phaseSaving = false;
 		}
@@ -207,7 +208,7 @@
 			photoMessage = 'Progress photo saved.';
 			await invalidateAll();
 		} catch (error) {
-			photoMessage = error instanceof Error ? error.message : 'Could not save the photo.';
+			photoMessage = errorMessage(error, 'Could not save the photo.');
 		} finally {
 			photoSaving = false;
 		}
@@ -220,7 +221,7 @@
 			photoMessage = 'Progress photo deleted.';
 			await invalidateAll();
 		} catch (error) {
-			photoMessage = error instanceof Error ? error.message : 'Could not delete the photo.';
+			photoMessage = errorMessage(error, 'Could not delete the photo.');
 		}
 	}
 

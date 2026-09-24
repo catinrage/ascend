@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { version } from '$app/environment';
 	import { invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
@@ -139,7 +140,7 @@
 			await invalidateAll();
 		} catch (error) {
 			saveState = 'error';
-			saveError = error instanceof Error ? error.message : 'Could not save this change.';
+			saveError = errorMessage(error, 'Could not save this change.');
 		}
 	}
 
@@ -183,7 +184,7 @@
 			);
 			dataMessage = 'Backup downloaded. Keep it somewhere safe.';
 		} catch (error) {
-			dataMessage = error instanceof Error ? error.message : 'Backup export failed.';
+			dataMessage = errorMessage(error, 'Backup export failed.');
 		} finally {
 			busyAction = null;
 		}
@@ -197,7 +198,7 @@
 			download(exported.content, 'text/csv;charset=utf-8', exported.filename);
 			dataMessage = `${exported.rowCount} rows exported to ${exported.filename}.`;
 		} catch (error) {
-			dataMessage = error instanceof Error ? error.message : 'CSV export failed.';
+			dataMessage = errorMessage(error, 'CSV export failed.');
 		} finally {
 			busyAction = null;
 		}
@@ -217,9 +218,7 @@
 			dataMessage =
 				error instanceof SyntaxError
 					? 'That file is not valid JSON.'
-					: error instanceof Error
-						? error.message
-						: 'Could not read that file.';
+					: errorMessage(error, 'Could not read that file.');
 		} finally {
 			input.value = '';
 		}
@@ -235,7 +234,7 @@
 			dataMessage = 'Backup restored.';
 			await invalidateAll();
 		} catch (error) {
-			dataMessage = error instanceof Error ? error.message : 'Restore failed.';
+			dataMessage = errorMessage(error, 'Restore failed.');
 		} finally {
 			busyAction = null;
 		}
@@ -257,8 +256,7 @@
 			// A full reload drops every cached query so the app starts exactly like a new install.
 			location.assign('/today');
 		} catch (error) {
-			eraseError =
-				error instanceof Error ? error.message : 'Could not erase data. Nothing was changed.';
+			eraseError = errorMessage(error, 'Could not erase data. Nothing was changed.');
 			erasing = false;
 		}
 	}

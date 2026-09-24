@@ -14,6 +14,7 @@ import type {
 	StartBodyPhaseInput
 } from '$lib/schemas/body';
 import { decodeProgressPhoto } from './photo-file';
+import { UserError } from '$lib/server/errors';
 
 const photoDirectory = join(dirname(databasePath), 'progress-photos');
 
@@ -89,7 +90,7 @@ export async function endBodyPhase(id: string) {
 	const phase = (
 		await db.select({ id: bodyPhases.id }).from(bodyPhases).where(eq(bodyPhases.id, id)).limit(1)
 	)[0];
-	if (!phase) throw new Error('Body phase not found.');
+	if (!phase) throw new UserError('Body phase not found.');
 	await db.update(bodyPhases).set({ endsAt: Date.now() }).where(eq(bodyPhases.id, id));
 	return { id };
 }
@@ -124,7 +125,7 @@ export async function saveProgressPhoto(input: SaveProgressPhotoInput) {
 
 export async function deleteProgressPhoto(id: string) {
 	const row = (await db.select().from(progressPhotos).where(eq(progressPhotos.id, id)).limit(1))[0];
-	if (!row) throw new Error('Progress photo not found.');
+	if (!row) throw new UserError('Progress photo not found.');
 
 	await db.delete(progressPhotos).where(eq(progressPhotos.id, id));
 	await rm(photoFilePath(row.filePath), { force: true });
@@ -155,13 +156,13 @@ export async function restoreProgressPhotoAttachment(filePath: string, dataBase6
 	const mime = extension === 'jpg' ? 'image/jpeg' : `image/${extension}`;
 	const decoded = decodeProgressPhoto(`data:${mime};base64,${dataBase64}`);
 	if (decoded.extension !== extension)
-		throw new Error('Progress photo extension does not match its data.');
+		throw new UserError('Progress photo extension does not match its data.');
 	await mkdir(photoDirectory, { recursive: true });
 	await writeFile(photoFilePath(filePath), decoded.buffer);
 }
 
 function photoFilePath(filePath: string) {
-	if (basename(filePath) !== filePath) throw new Error('Invalid progress photo path.');
+	if (basename(filePath) !== filePath) throw new UserError('Invalid progress photo path.');
 	return join(photoDirectory, filePath);
 }
 

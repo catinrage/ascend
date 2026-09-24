@@ -25,6 +25,7 @@ import type {
 	updatePlanSchema,
 	updatePlannedExerciseSchema
 } from '$lib/schemas/training';
+import { UserError } from '$lib/server/errors';
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -336,14 +337,14 @@ export async function removePlanDay(id: string) {
 		.from(workoutSessions)
 		.where(eq(workoutSessions.trainingPlanDayId, day.id))
 		.get();
-	if (used) throw new Error('This day already has workout history and cannot be removed.');
+	if (used) throw new UserError('This day already has workout history and cannot be removed.');
 	const days = db
 		.select({ id: trainingPlanDays.id })
 		.from(trainingPlanDays)
 		.where(eq(trainingPlanDays.planId, day.planId))
 		.orderBy(asc(trainingPlanDays.position))
 		.all();
-	if (days.length <= 1) throw new Error('A plan needs at least one training day.');
+	if (days.length <= 1) throw new UserError('A plan needs at least one training day.');
 	db.transaction((tx) => {
 		tx.delete(trainingPlanDays).where(eq(trainingPlanDays.id, day.id)).run();
 		const remaining = days.filter((item) => item.id !== day.id);
@@ -358,7 +359,7 @@ export async function removePlanDay(id: string) {
 export async function addPlanExercise(input: typeof addPlanExerciseSchema._output) {
 	const day = requireEditableDay(input.planDayId);
 	const exercise = db.select().from(exercises).where(eq(exercises.id, input.exerciseId)).get();
-	if (!exercise || exercise.active !== 1) throw new Error('Choose an active exercise.');
+	if (!exercise || exercise.active !== 1) throw new UserError('Choose an active exercise.');
 	requireMatchingTarget(exercise, input);
 	const last = db
 		.select({ position: plannedExercises.position })
@@ -494,10 +495,12 @@ type TargetAmount = {
 function requireMatchingTarget(exercise: { name: string; measure: string }, target: TargetAmount) {
 	const timed = exercise.measure === 'duration';
 	if (timed && target.durationSeconds === null) {
-		throw new Error(`${exercise.name} is timed. Set a duration per set instead of reps.`);
+		throw new UserError(`${exercise.name} is timed. Set a duration per set instead of reps.`);
 	}
 	if (!timed && target.durationSeconds !== null) {
-		throw new Error(`${exercise.name} is counted in reps. Set a rep range instead of a duration.`);
+		throw new UserError(
+			`${exercise.name} is counted in reps. Set a rep range instead of a duration.`
+		);
 	}
 }
 
@@ -541,14 +544,14 @@ function touchPlan(tx: Transaction, planId: string) {
 
 function requirePlan(id: string) {
 	const plan = db.select().from(trainingPlans).where(eq(trainingPlans.id, id)).get();
-	if (!plan) throw new Error('Plan not found.');
+	if (!plan) throw new UserError('Plan not found.');
 	return plan;
 }
 
 function requireEditablePlan(id: string) {
 	const plan = requirePlan(id);
 	if (plan.status === 'archived') {
-		throw new Error('Archived plans are read-only. Duplicate it to make changes.');
+		throw new UserError('Archived plans are read-only. Duplicate it to make changes.');
 	}
 	return plan;
 }
@@ -563,7 +566,7 @@ function requireEditableDay(id: string) {
 		.from(trainingPlanDays)
 		.where(eq(trainingPlanDays.id, id))
 		.get();
-	if (!day) throw new Error('Training day not found.');
+	if (!day) throw new UserError('Training day not found.');
 	requireEditablePlan(day.planId);
 	return day;
 }
@@ -581,7 +584,7 @@ function requireEditablePlannedExercise(id: string) {
 		.innerJoin(trainingPlanDays, eq(plannedExercises.planDayId, trainingPlanDays.id))
 		.where(eq(plannedExercises.id, id))
 		.get();
-	if (!planned) throw new Error('Exercise not found in this plan.');
+	if (!planned) throw new UserError('Exercise not found in this plan.');
 	requireEditablePlan(planned.planId);
 	return planned;
 }

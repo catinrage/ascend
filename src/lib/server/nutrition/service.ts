@@ -14,6 +14,7 @@ import type {
 	logSavedMealSchema,
 	setNutritionTargetSchema
 } from '$lib/schemas/nutrition';
+import { UserError } from '$lib/server/errors';
 
 export async function logNutrition(input: {
 	name: string;
@@ -142,7 +143,7 @@ function servingEntry(
 
 export async function logFoodServing(input: typeof logFoodServingSchema._output) {
 	const food = (await db.select().from(foods).where(eq(foods.id, input.foodId)).limit(1))[0];
-	if (!food) throw new Error('Food not found.');
+	if (!food) throw new UserError('Food not found.');
 	const entry = servingEntry(food, input.amountG, input.meal);
 	await db.insert(nutritionEntries).values(entry);
 	return entry;
@@ -172,7 +173,7 @@ export async function createSavedMeal(input: typeof createSavedMealSchema._outpu
 	const knownFoods = await db.select({ id: foods.id }).from(foods);
 	const knownIds = new Set(knownFoods.map((food) => food.id));
 	if (input.items.some((item) => !knownIds.has(item.foodId))) {
-		throw new Error('A saved-meal food no longer exists.');
+		throw new UserError('A saved-meal food no longer exists.');
 	}
 	const meal = { id: crypto.randomUUID(), name: input.name, createdAt: Date.now() };
 	db.transaction((tx) => {
@@ -194,13 +195,13 @@ export async function createSavedMeal(input: typeof createSavedMealSchema._outpu
 
 export async function logSavedMeal(input: typeof logSavedMealSchema._output) {
 	const meal = (await db.select().from(savedMeals).where(eq(savedMeals.id, input.id)).limit(1))[0];
-	if (!meal) throw new Error('Saved meal not found.');
+	if (!meal) throw new UserError('Saved meal not found.');
 	const items = await db
 		.select({ item: savedMealItems, food: foods })
 		.from(savedMealItems)
 		.innerJoin(foods, eq(savedMealItems.foodId, foods.id))
 		.where(eq(savedMealItems.savedMealId, meal.id));
-	if (items.length === 0) throw new Error('This saved meal has no available foods.');
+	if (items.length === 0) throw new UserError('This saved meal has no available foods.');
 	const consumedAt = Date.now();
 	const entries = items.map(({ item, food }) =>
 		servingEntry(food, item.amountG, input.meal, consumedAt)

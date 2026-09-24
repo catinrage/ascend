@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { WEEKDAY_NAMES } from '$lib/domain/schedule';
 	import { invalidateAll } from '$app/navigation';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
@@ -51,7 +52,7 @@
 			await savePlanSchedule({ scheduleMode, slots });
 			await invalidateAll();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not save the schedule.';
+			message = errorMessage(error, 'Could not save the schedule.');
 		} finally {
 			saving = false;
 		}

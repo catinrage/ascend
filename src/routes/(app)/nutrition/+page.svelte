@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { invalidateAll } from '$app/navigation';
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import AppLoading from '$lib/components/AppLoading.svelte';
@@ -122,7 +123,7 @@
 			fat = '';
 			await invalidateAll();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not log food.';
+			message = errorMessage(error, 'Could not log food.');
 		} finally {
 			saving = false;
 		}
@@ -150,7 +151,7 @@
 			targetMessage = 'Daily targets updated.';
 			await invalidateAll();
 		} catch (error) {
-			targetMessage = error instanceof Error ? error.message : 'Could not save targets.';
+			targetMessage = errorMessage(error, 'Could not save targets.');
 		} finally {
 			targetSaving = false;
 		}
@@ -185,7 +186,7 @@
 			foodMessage = 'Food saved to your library.';
 			await invalidateAll();
 		} catch (error) {
-			foodMessage = error instanceof Error ? error.message : 'Could not save food.';
+			foodMessage = errorMessage(error, 'Could not save food.');
 		} finally {
 			foodSaving = false;
 		}
@@ -203,7 +204,7 @@
 			foodMessage = 'Serving logged.';
 			await invalidateAll();
 		} catch (error) {
-			foodMessage = error instanceof Error ? error.message : 'Could not log serving.';
+			foodMessage = errorMessage(error, 'Could not log serving.');
 		} finally {
 			servingSaving = false;
 		}
@@ -232,7 +233,7 @@
 			savedMealMessage = 'Meal saved.';
 			await invalidateAll();
 		} catch (error) {
-			savedMealMessage = error instanceof Error ? error.message : 'Could not save meal.';
+			savedMealMessage = errorMessage(error, 'Could not save meal.');
 		} finally {
 			savedMealSaving = false;
 		}

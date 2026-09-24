@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { durationInputValue, formatDuration } from '$lib/domain/duration';
 	import { parseSetEntry, setEntryInputValue } from '$lib/domain/set-entry';
@@ -245,7 +246,7 @@
 			await onDelete(id);
 			if (editingId === id) clearForm();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not remove the set.';
+			message = errorMessage(error, 'Could not remove the set.');
 		} finally {
 			deletingId = null;
 		}
@@ -257,7 +258,7 @@
 		try {
 			await onToggleSkip(exercise.id, exercise.isSkipped !== 1, null);
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not update the exercise.';
+			message = errorMessage(error, 'Could not update the exercise.');
 		} finally {
 			skipSaving = false;
 		}
@@ -270,7 +271,7 @@
 			await onToggleSkip(exercise.id, true, skipReason);
 			skipOpen = false;
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not skip the exercise.';
+			message = errorMessage(error, 'Could not skip the exercise.');
 		} finally {
 			skipSaving = false;
 		}
@@ -289,7 +290,7 @@
 			substituteExerciseId = '';
 			substitutionReason = '';
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not replace the exercise.';
+			message = errorMessage(error, 'Could not replace the exercise.');
 		} finally {
 			substituteSaving = false;
 		}
@@ -343,7 +344,7 @@
 			}
 			clearForm();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not save set.';
+			message = errorMessage(error, 'Could not save set.');
 		} finally {
 			saving = false;
 		}

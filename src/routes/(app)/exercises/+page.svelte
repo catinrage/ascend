@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { goto, invalidateAll } from '$app/navigation';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import LibraryIcon from '@lucide/svelte/icons/library';
@@ -105,7 +106,7 @@
 			});
 			await goto(`/exercises/${exercise.id}`);
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not add exercise.';
+			message = errorMessage(error, 'Could not add exercise.');
 		} finally {
 			saving = false;
 		}
@@ -122,7 +123,7 @@
 					: 'Every library exercise is already here.';
 			await invalidateAll();
 		} catch (error) {
-			libraryMessage = error instanceof Error ? error.message : 'Could not add library exercises.';
+			libraryMessage = errorMessage(error, 'Could not add library exercises.');
 		} finally {
 			libraryBusy = false;
 		}

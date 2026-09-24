@@ -15,6 +15,7 @@ import {
 } from '$lib/server/body/service';
 import { applyCatalogMeasures, installExerciseLibrary } from '$lib/server/library/catalog/install';
 import { ensureAppInitialized } from '$lib/server/settings/service';
+import { UserError } from '$lib/server/errors';
 
 export const CSV_DATASETS = [
 	'workouts',
@@ -111,7 +112,7 @@ export async function exportBackup(): Promise<BackupEnvelope> {
 
 export async function importBackup(raw: unknown): Promise<{ importedTables: number }> {
 	const parsed = backupEnvelopeSchema.parse(raw);
-	if (parsed.format !== 'ascend') throw new Error('Not an Ascend backup');
+	if (parsed.format !== 'ascend') throw new UserError('Not an Ascend backup');
 	const photoFiles = parseProgressPhotoFiles(parsed);
 	for (const photo of photoFiles) {
 		await restoreProgressPhotoAttachment(photo.filePath, photo.dataBase64);
@@ -193,7 +194,7 @@ function parseProgressPhotoFiles(parsed: BackupEnvelope) {
 	const photoRows = (parsed.data.progressPhotos ?? []) as Record<string, unknown>[];
 	const attachments = (parsed.data.progressPhotoFiles ?? []).map((row) => {
 		if (typeof row.filePath !== 'string' || typeof row.dataBase64 !== 'string') {
-			throw new Error('Backup contains an invalid progress photo attachment.');
+			throw new UserError('Backup contains an invalid progress photo attachment.');
 		}
 		return { filePath: row.filePath, dataBase64: row.dataBase64 };
 	});
@@ -202,7 +203,7 @@ function parseProgressPhotoFiles(parsed: BackupEnvelope) {
 		const attachedPaths = new Set(attachments.map((attachment) => attachment.filePath));
 		for (const photo of photoRows) {
 			if (typeof photo.filePath !== 'string' || !attachedPaths.has(photo.filePath)) {
-				throw new Error('Backup is missing a progress photo attachment.');
+				throw new UserError('Backup is missing a progress photo attachment.');
 			}
 		}
 	}

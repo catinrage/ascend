@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import CalculatorIcon from '@lucide/svelte/icons/calculator';
@@ -85,7 +86,7 @@
 			equipmentMessage = 'Equipment added.';
 			await invalidateAll();
 		} catch (error) {
-			equipmentMessage = error instanceof Error ? error.message : 'Could not add equipment.';
+			equipmentMessage = errorMessage(error, 'Could not add equipment.');
 		} finally {
 			equipmentSaving = false;
 		}
@@ -105,7 +106,7 @@
 			barMessage = 'Bar added.';
 			await invalidateAll();
 		} catch (error) {
-			barMessage = error instanceof Error ? error.message : 'Could not add bar.';
+			barMessage = errorMessage(error, 'Could not add bar.');
 		} finally {
 			barSaving = false;
 		}
@@ -130,7 +131,7 @@
 			plateMessage = 'Plate inventory updated.';
 			await invalidateAll();
 		} catch (error) {
-			plateMessage = error instanceof Error ? error.message : 'Could not update plate inventory.';
+			plateMessage = errorMessage(error, 'Could not update plate inventory.');
 		} finally {
 			plateSaving = false;
 		}

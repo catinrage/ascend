@@ -1,11 +1,13 @@
+import { UserError } from '$lib/server/errors';
+
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 
 export function decodeProgressPhoto(dataUrl: string) {
 	const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
-	if (!match) throw new Error('Choose a JPEG, PNG, or WebP photo.');
+	if (!match) throw new UserError('Choose a JPEG, PNG, or WebP photo.');
 	const buffer = Buffer.from(match[2], 'base64');
 	if (buffer.length === 0 || buffer.length > PHOTO_MAX_BYTES) {
-		throw new Error('Progress photos must be smaller than 8 MB.');
+		throw new UserError('Progress photos must be smaller than 8 MB.');
 	}
 
 	const mime = match[1];
@@ -16,7 +18,7 @@ export function decodeProgressPhoto(dataUrl: string) {
 		(mime === 'image/webp' &&
 			buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
 			buffer.subarray(8, 12).toString('ascii') === 'WEBP');
-	if (!valid) throw new Error('The selected file is not a valid image.');
+	if (!valid) throw new UserError('The selected file is not a valid image.');
 
 	return {
 		buffer,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -190,10 +191,10 @@
 			await startActiveWorkout({});
 			await invalidateAll();
 		} catch (error) {
-			message =
-				error instanceof Error
-					? error.message
-					: 'Could not start a workout. If today is a rest day, choose a day on Train.';
+			message = errorMessage(
+				error,
+				'Could not start a workout. If today is a rest day, choose a day on Train.'
+			);
 		} finally {
 			busy = false;
 		}
@@ -227,7 +228,7 @@
 			await clearActiveWorkoutSnapshot();
 			await goto(`/train/history/${completed.id}`);
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not finish workout.';
+			message = errorMessage(error, 'Could not finish workout.');
 		} finally {
 			busy = false;
 		}

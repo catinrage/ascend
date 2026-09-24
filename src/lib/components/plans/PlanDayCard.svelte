@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -114,7 +115,7 @@
 			await onChanged();
 			return true;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : 'Something went wrong. Try again.';
+			error = errorMessage(cause, 'Something went wrong. Try again.');
 			return false;
 		} finally {
 			busy = false;

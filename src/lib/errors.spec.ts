@@ -2,14 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { errorMessage } from './errors';
 
 describe('errorMessage', () => {
-	it('reads the message a remote function rejected with', () => {
-		expect(errorMessage({ status: 400, body: { message: 'Choose a model first.' } }, 'x')).toBe(
-			'Choose a model first.'
-		);
+	it('shows the message of a user-facing server error', () => {
+		const rejected = { status: 500, body: { message: 'Today is a rest day.', userFacing: true } };
+		expect(errorMessage(rejected, 'Could not start.')).toBe('Today is a rest day.');
 	});
 
-	it('reads ordinary errors and falls back otherwise', () => {
-		expect(errorMessage(new Error('Offline'), 'x')).toBe('Offline');
-		expect(errorMessage(undefined, 'Request failed')).toBe('Request failed');
+	it('shows messages of deliberate client errors (4xx)', () => {
+		const rejected = { status: 400, body: { message: 'Enter the proxy host.' } };
+		expect(errorMessage(rejected, 'Could not save.')).toBe('Enter the proxy host.');
+	});
+
+	it('uses the fallback for unexpected server errors', () => {
+		const rejected = { status: 500, body: { message: 'Something went wrong. Try again.' } };
+		expect(errorMessage(rejected, 'Could not save the set.')).toBe('Could not save the set.');
+	});
+
+	it('uses the message of ordinary errors thrown in the browser', () => {
+		expect(errorMessage(new Error('No active workout was found.'), 'x')).toBe(
+			'No active workout was found.'
+		);
+		expect(errorMessage(undefined, 'Could not save.')).toBe('Could not save.');
 	});
 });

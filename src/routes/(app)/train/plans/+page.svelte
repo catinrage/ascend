@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { goto } from '$app/navigation';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
@@ -57,7 +58,7 @@
 			});
 			await goto(`/train/plans/${plan.id}`);
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not create the plan.';
+			message = errorMessage(error, 'Could not create the plan.');
 		} finally {
 			saving = false;
 		}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { goto } from '$app/navigation';
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
@@ -41,7 +42,7 @@
 			await startActiveWorkout({ planDayId });
 			await goto('/train/active');
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not start the workout.';
+			message = errorMessage(error, 'Could not start the workout.');
 		} finally {
 			startingDayId = null;
 		}

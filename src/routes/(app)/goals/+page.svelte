@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '$lib/errors';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -62,7 +63,7 @@
 			exerciseId = '';
 			await invalidateAll();
 		} catch (error) {
-			message = error instanceof Error ? error.message : 'Could not save goal.';
+			message = errorMessage(error, 'Could not save goal.');
 		} finally {
 			saving = false;
 		}
