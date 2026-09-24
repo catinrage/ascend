@@ -64,8 +64,8 @@
 		{ table: 'progress_photos', label: 'Photos' }
 	];
 
-	const settings = $derived(await getSettings());
-	const dbInfo = $derived(await getDbInfo());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [settings, dbInfo] = $derived(await Promise.all([getSettings(), getDbInfo()]));
 	const totalRecords = $derived(
 		Object.values(dbInfo.tables as Record<string, number>).reduce((sum, count) => sum + count, 0)
 	);

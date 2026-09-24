@@ -29,8 +29,10 @@
 		savePlan
 	} from '$lib/features/training/training.remote';
 
-	const editor = $derived(await getPlanEditorData(page.params.id!));
-	const library = $derived(await getExerciseSummaries());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [editor, library] = $derived(
+		await Promise.all([getPlanEditorData(page.params.id!), getExerciseSummaries()])
+	);
 	const statusLabel: Record<string, string> = {
 		active: 'CURRENT PLAN',
 		draft: 'UPCOMING',

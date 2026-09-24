@@ -37,9 +37,10 @@
 	const PAGE_SIZE = 40;
 	type LoadType = (typeof LOAD_TYPES)[number][0];
 
-	const exercises = $derived(await getExerciseSummaries());
-	const muscles = $derived(await getMuscles());
-	const libraryStatus = $derived(await getLibraryStatus());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [exercises, muscles, libraryStatus] = $derived(
+		await Promise.all([getExerciseSummaries(), getMuscles(), getLibraryStatus()])
+	);
 
 	let query = $state('');
 	let category = $state('');

@@ -32,11 +32,16 @@
 		startPhase
 	} from '$lib/features/body/body.remote';
 
-	const overview = $derived(await getBodyOverviewData());
-	const history = $derived(await getWeightHistoryData());
-	const measurements = $derived(await getMeasurementHistoryData());
-	const phases = $derived(await getBodyPhasesData());
-	const photos = $derived(await getProgressPhotosData());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [overview, history, measurements, phases, photos] = $derived(
+		await Promise.all([
+			getBodyOverviewData(),
+			getWeightHistoryData(),
+			getMeasurementHistoryData(),
+			getBodyPhasesData(),
+			getProgressPhotosData()
+		])
+	);
 	const activePhase = $derived(phases.find((phase) => phase.endsAt === null) ?? null);
 	const weightPoints = $derived(
 		history

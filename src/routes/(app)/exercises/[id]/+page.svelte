@@ -32,8 +32,10 @@
 
 	type Role = 'primary' | 'secondary' | 'stabilizer';
 
-	const exercise = $derived(await getExerciseDetailData(page.params.id!));
-	const muscles = $derived(await getMuscles());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [exercise, muscles] = $derived(
+		await Promise.all([getExerciseDetailData(page.params.id!), getMuscles()])
+	);
 	const steps = $derived(
 		exercise?.instructions
 			?.split('\n')

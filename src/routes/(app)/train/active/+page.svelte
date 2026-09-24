@@ -58,19 +58,22 @@
 		toggleExerciseSkipped
 	} from '$lib/features/workouts/workouts.remote';
 
-	const serverResult = $derived(
-		await getActiveWorkoutDetailData().then(
-			(value) => ({ reachable: true as const, value }),
-			() => ({ reachable: false as const, value: null })
-		)
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [serverResult, settings, bars, plates] = $derived(
+		await Promise.all([
+			getActiveWorkoutDetailData().then(
+				(value) => ({ reachable: true as const, value }),
+				() => ({ reachable: false as const, value: null })
+			),
+			getSettings().catch(() => null),
+			getBars().catch(() => []),
+			getPlateInventory().catch(() => [])
+		])
 	);
 	const serverWorkout = $derived(serverResult.value);
 	type ActiveWorkout = NonNullable<typeof serverWorkout>;
 	let offlineWorkout = $state<ActiveWorkout | null>(null);
 	const workout = $derived(serverWorkout ?? offlineWorkout);
-	const settings = $derived(await getSettings().catch(() => null));
-	const bars = $derived(await getBars().catch(() => []));
-	const plates = $derived(await getPlateInventory().catch(() => []));
 	const restTimerStorageKey = 'ascend:rest-timer';
 	let busy = $state(false);
 	let message = $state('');

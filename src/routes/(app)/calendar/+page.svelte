@@ -113,7 +113,10 @@
 								<Field.FieldLabel for={`day-${day.id}`}>{day.name}</Field.FieldLabel>
 								<AppSelect
 									id={`day-${day.id}`}
-									bind:value={selections[day.id]}
+									bind:value={
+										// Selections fill in after the first render; until then show "Not scheduled".
+										() => selections[day.id] ?? '', (weekday) => (selections[day.id] = weekday)
+									}
 									options={[
 										{ value: '', label: 'Not scheduled' },
 										...weekdays.map((weekday, index) => ({ value: String(index), label: weekday }))

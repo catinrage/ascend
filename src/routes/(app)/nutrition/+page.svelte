@@ -25,11 +25,16 @@
 		getSavedMealsData,
 		saveNutritionTarget
 	} from '$lib/features/nutrition/nutrition.remote';
-	const overview = $derived(await getNutritionOverviewData());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [overview, foods, savedMeals, nutritionHistory] = $derived(
+		await Promise.all([
+			getNutritionOverviewData(),
+			getFoodsData(),
+			getSavedMealsData(),
+			getNutritionHistoryData()
+		])
+	);
 	const entries = $derived(overview.entries);
-	const foods = $derived(await getFoodsData());
-	const savedMeals = $derived(await getSavedMealsData());
-	const nutritionHistory = $derived(await getNutritionHistoryData());
 	const targetBars = $derived.by(() => {
 		if (!overview.target) return [];
 		return [

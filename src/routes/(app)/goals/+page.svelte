@@ -17,8 +17,8 @@
 	import { addGoal, getGoals, markGoalComplete } from '$lib/features/goals/goals.remote';
 
 	type GoalType = 'bodyweight' | 'strength' | 'reps' | 'consistency';
-	const goals = $derived(await getGoals());
-	const exercises = $derived(await getExerciseSummaries());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [goals, exercises] = $derived(await Promise.all([getGoals(), getExerciseSummaries()]));
 	const activeGoals = $derived(goals.filter((goal) => goal.status === 'active'));
 	const completedGoals = $derived(goals.filter((goal) => goal.status === 'completed'));
 	let type = $state<GoalType>('bodyweight');

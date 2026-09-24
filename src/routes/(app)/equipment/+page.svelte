@@ -21,9 +21,10 @@
 		savePlate
 	} from '$lib/features/library/library.remote';
 
-	const equipment = $derived(await getEquipment());
-	const bars = $derived(await getBars());
-	const plates = $derived(await getPlateInventory());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [equipment, bars, plates] = $derived(
+		await Promise.all([getEquipment(), getBars(), getPlateInventory()])
+	);
 	const equipmentTypes = [
 		['barbell', 'Barbell'],
 		['ez_bar', 'EZ bar'],

@@ -14,9 +14,10 @@
 		getPersonalRecordsData,
 		getWorkoutHistoryData
 	} from '$lib/features/workouts/workouts.remote';
-	const sessions = $derived(await getWorkoutHistoryData());
-	const records = $derived(await getPersonalRecordsData());
-	const muscleStats = $derived(await getMuscleSetStatsData());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [sessions, records, muscleStats] = $derived(
+		await Promise.all([getWorkoutHistoryData(), getPersonalRecordsData(), getMuscleSetStatsData()])
+	);
 	const volume = $derived(sessions.reduce((total, session) => total + session.volumeG, 0));
 	const sets = $derived(sessions.reduce((total, session) => total + session.setCount, 0));
 	const best = $derived(
