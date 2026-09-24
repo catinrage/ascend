@@ -67,6 +67,11 @@ describe('Ascend library additions', () => {
 		}
 	});
 
+	it('include movements the owner asked for that free-exercise-db lacks', () => {
+		const names = new Set(catalog.map((exercise) => exercise.name));
+		expect(['Prone Swimmers'].filter((name) => !names.has(name))).toEqual([]);
+	});
+
 	it("cover every movement in the coach's Month 1 plan", () => {
 		const names = new Set(catalog.map((exercise) => exercise.name));
 		expect(month1.filter((name) => !names.has(name))).toEqual([]);

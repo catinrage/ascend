@@ -138,5 +138,25 @@ export const ascendAdditions: CatalogExercise[] = [
 		].join('\n'),
 		primaryMuscles: ['Glutes'],
 		secondaryMuscles: ['Hamstrings']
+	},
+	{
+		id: 'e4eea0a6-e320-4525-905b-eff0ac5dbed0',
+		libraryId: 'ascend:prone-swimmers',
+		name: 'Prone Swimmers',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'isolation',
+		force: 'pull',
+		defaultRestSeconds: 60,
+		instructions: [
+			'Lie face down with the forehead just off the floor and the arms stretched overhead, thumbs up.',
+			'Lift the arms and chest slightly, squeezing the shoulder blades back and down.',
+			'Keeping the arms off the floor, sweep them out to the sides and down until the hands reach the lower back, turning the palms up as the elbows bend.',
+			'Reverse the path back overhead under control. Keep the neck long and the lower back relaxed.'
+		].join('\n'),
+		primaryMuscles: ['Shoulders', 'Middle Back'],
+		secondaryMuscles: ['Traps', 'Lower Back']
 	}
 ];
