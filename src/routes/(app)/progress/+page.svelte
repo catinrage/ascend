@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDuration } from '$lib/domain/duration';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
 	import BarChart3Icon from '@lucide/svelte/icons/bar-chart-3';
@@ -165,8 +166,11 @@
 			{#if records.length}
 				<Card.Root>
 					<Card.Header>
-						<Card.Title>Strength records</Card.Title>
-						<Card.Description>Estimated one-rep max from sets of 12 reps or fewer</Card.Description>
+						<Card.Title>Records</Card.Title>
+						<Card.Description
+							>Estimated one-rep max from sets of 12 reps or fewer, or the longest set for timed
+							exercises</Card.Description
+						>
 					</Card.Header>
 					<Card.Content class="flex flex-col gap-3">
 						{#each records.slice(0, 8) as record}
@@ -176,10 +180,19 @@
 							>
 								<span class="truncate font-medium">{record.name}</span>
 								<div class="ml-auto text-right tabular-nums">
-									<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
-									<p class="text-muted-foreground text-xs">
-										Best load {(record.maxWeightG / 1000).toFixed(1)} kg
-									</p>
+									{#if record.measure === 'duration'}
+										<p>{formatDuration(record.maxDurationSeconds)} longest</p>
+										{#if record.maxWeightG > 0}
+											<p class="text-muted-foreground text-xs">
+												Best load {(record.maxWeightG / 1000).toFixed(1)} kg
+											</p>
+										{/if}
+									{:else}
+										<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
+										<p class="text-muted-foreground text-xs">
+											Best load {(record.maxWeightG / 1000).toFixed(1)} kg
+										</p>
+									{/if}
 								</div>
 								<ChevronRightIcon class="text-muted-foreground" />
 							</a>

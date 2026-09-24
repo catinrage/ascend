@@ -67,6 +67,7 @@
 	let createOpen = $state(false);
 	let name = $state('');
 	let loadType = $state<LoadType>('machine_stack');
+	let measure = $state<'reps' | 'duration'>('reps');
 	let restSeconds = $state('90');
 	let notes = $state('');
 	let saving = $state(false);
@@ -98,6 +99,7 @@
 			const exercise = await addExercise({
 				name,
 				loadType,
+				measure,
 				defaultRestSeconds,
 				notes: notes.trim() || undefined
 			});
@@ -175,6 +177,28 @@
 								<Input id="exercise-rest" bind:value={restSeconds} inputmode="numeric" />
 							</Field.Field>
 						</Field.FieldGroup>
+						<Field.Field>
+							<Field.FieldLabel id="exercise-measure-label">Sets are tracked by</Field.FieldLabel>
+							<ToggleGroup.Root
+								type="single"
+								variant="outline"
+								class="w-full"
+								bind:value={
+									() => measure,
+									(value) => {
+										// Tapping the selected option must not leave neither selected.
+										if (value === 'reps' || value === 'duration') measure = value;
+									}
+								}
+								aria-labelledby="exercise-measure-label"
+							>
+								<ToggleGroup.Item value="reps" class="flex-1">Reps</ToggleGroup.Item>
+								<ToggleGroup.Item value="duration" class="flex-1">Time</ToggleGroup.Item>
+							</ToggleGroup.Root>
+							<Field.FieldDescription
+								>Choose Time for holds, stretches and cardio: sets are logged as a duration.</Field.FieldDescription
+							>
+						</Field.Field>
 						<Field.Field>
 							<Field.FieldLabel for="exercise-notes"
 								>Notes <span class="text-muted-foreground">optional</span></Field.FieldLabel

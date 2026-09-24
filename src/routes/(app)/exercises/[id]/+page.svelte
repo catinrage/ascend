@@ -13,6 +13,7 @@
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import {
 		categoryLabel,
 		equipmentLabel,
@@ -24,6 +25,7 @@
 		addMuscle,
 		getExerciseDetailData,
 		getMuscles,
+		saveExerciseMeasure,
 		setExerciseMuscle
 	} from '$lib/features/library/library.remote';
 
@@ -59,6 +61,23 @@
 	let newMuscle = $state('');
 	let saving = $state(false);
 	let message = $state('');
+	let measureSaving = $state(false);
+	let measureMessage = $state('');
+
+	async function changeMeasure(value: string) {
+		if (!exercise || (value !== 'reps' && value !== 'duration') || value === exercise.measure)
+			return;
+		measureSaving = true;
+		measureMessage = '';
+		try {
+			await saveExerciseMeasure({ id: exercise.id, measure: value });
+			await invalidateAll();
+		} catch {
+			measureMessage = 'Could not change how this exercise is tracked. Try again.';
+		} finally {
+			measureSaving = false;
+		}
+	}
 
 	async function createMuscle() {
 		if (!newMuscle.trim()) return;
@@ -128,6 +147,35 @@
 					</div>
 				{/each}
 			</div>
+
+			<section
+				class="bg-card border-border flex flex-col gap-2.5 rounded-xl border p-3"
+				aria-labelledby="measure-heading"
+			>
+				<div class="flex items-center justify-between gap-3">
+					<div class="flex flex-col gap-0.5">
+						<h2 id="measure-heading" class="text-sm font-medium">Sets are tracked by</h2>
+						<p class="text-muted-foreground text-xs">
+							{exercise.measure === 'duration'
+								? 'Plans set a time per set; workouts log how long each set lasted.'
+								: 'Plans set a rep range; workouts log reps and weight.'}
+						</p>
+					</div>
+					{#if measureSaving}<Spinner class="text-muted-foreground shrink-0" />{/if}
+				</div>
+				<ToggleGroup.Root
+					type="single"
+					variant="outline"
+					class="w-full"
+					bind:value={() => exercise.measure, changeMeasure}
+					disabled={measureSaving}
+					aria-labelledby="measure-heading"
+				>
+					<ToggleGroup.Item value="reps" class="flex-1">Reps</ToggleGroup.Item>
+					<ToggleGroup.Item value="duration" class="flex-1">Time</ToggleGroup.Item>
+				</ToggleGroup.Root>
+				{#if measureMessage}<p class="text-destructive text-sm">{measureMessage}</p>{/if}
+			</section>
 
 			<Card.Root>
 				<Card.Header>

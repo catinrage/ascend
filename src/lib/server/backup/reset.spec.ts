@@ -45,3 +45,41 @@ describe('resetAllData', () => {
 		expect(fresh).toMatchObject({ defaultRestSeconds: 90, timerSound: 1, autoStartRestTimer: 1 });
 	});
 });
+
+describe('timed exercises from older data', () => {
+	const PLANK = '96aab32c-f313-5674-9af4-7384a124100f';
+	const measureOf = async (id: string) => {
+		const { db } = await import('$lib/server/db');
+		const { exercises } = await import('$lib/server/db/schema');
+		const { eq } = await import('drizzle-orm');
+		return db
+			.select({ measure: exercises.measure })
+			.from(exercises)
+			.where(eq(exercises.id, id))
+			.get()?.measure;
+	};
+
+	it('installs the library with holds and cardio already timed', async () => {
+		expect(await measureOf(PLANK)).toBe('duration');
+	});
+
+	it('marks timed exercises when restoring a backup made before they existed', async () => {
+		const current = await backup.exportBackup();
+		const old = {
+			...current,
+			version: 4,
+			data: {
+				...current.data,
+				exercises: current.data.exercises.map((row) => {
+					// eslint-disable-next-line @typescript-eslint/no-unused-vars
+					const { measure, ...rest } = row;
+					return rest;
+				})
+			}
+		};
+
+		await backup.importBackup(old);
+
+		expect(await measureOf(PLANK)).toBe('duration');
+	});
+});

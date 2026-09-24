@@ -54,6 +54,7 @@ export const workoutSets = sqliteTable('workout_sets', {
 	reps: integer('reps'),
 	repsLeft: integer('reps_left'),
 	repsRight: integer('reps_right'),
+	durationSeconds: integer('duration_seconds'),
 	loadType: text('load_type').notNull().default('machine_stack'),
 	displayWeightG: integer('display_weight_g'),
 	normalizedExternalWeightG: integer('normalized_external_weight_g'),

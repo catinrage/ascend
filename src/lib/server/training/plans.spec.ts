@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // Library ids are stable (see scripts/build-exercise-library.mjs).
 const BENCH_PRESS = '43c1b8eb-5e52-53ab-85fe-a67004330d45';
+const PLANK = '96aab32c-f313-5674-9af4-7384a124100f';
 
 const directory = mkdtempSync(join(tmpdir(), 'ascend-plans-'));
 let plans: typeof import('./plans');
@@ -18,7 +19,15 @@ beforeAll(async () => {
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-const target = { setCount: 4, restSeconds: 120, minReps: 8, maxReps: 10, targetRir: 2 };
+const target = {
+	setCount: 4,
+	restSeconds: 120,
+	minReps: 8,
+	maxReps: 10,
+	durationSeconds: null,
+	targetRir: 2
+};
+const timed = { ...target, minReps: null, maxReps: null, durationSeconds: 45, targetRir: null };
 
 describe('training plans', () => {
 	it("stores a coach's four-day plan with exercises and planned sets", async () => {
@@ -109,5 +118,59 @@ describe('training plans', () => {
 		const archived = (await plans.listPlanSummaries()).find((item) => item.name === 'Month 1')!;
 
 		await expect(plans.addPlanDay({ planId: archived.id })).rejects.toThrow(/read-only/);
+	});
+
+	it('prescribes timed exercises as sets × duration', async () => {
+		const plan = await plans.createPlan({
+			name: 'Core',
+			dayCount: 1,
+			activate: false,
+			coachNotes: null
+		});
+		const day = (await plans.getPlanEditor(plan.id))!.days[0];
+
+		const planned = await plans.addPlanExercise({
+			planDayId: day.id,
+			exerciseId: PLANK,
+			...timed,
+			setCount: 3,
+			notes: null
+		});
+		const added = (await plans.getPlanEditor(plan.id))!.days[0].exercises[0];
+		await plans.updatePlannedExercise({
+			id: planned.id,
+			...timed,
+			setCount: 4,
+			durationSeconds: 60,
+			notes: null
+		});
+		const updated = (await plans.getPlanEditor(plan.id))!.days[0].exercises[0];
+
+		expect(added).toMatchObject({
+			name: 'Plank',
+			measure: 'duration',
+			setCount: 3,
+			minReps: null,
+			maxReps: null,
+			durationSeconds: 45
+		});
+		expect(updated).toMatchObject({ setCount: 4, durationSeconds: 60 });
+	});
+
+	it('rejects reps for a timed exercise and a duration for a rep exercise', async () => {
+		const plan = await plans.createPlan({
+			name: 'Mixed',
+			dayCount: 1,
+			activate: false,
+			coachNotes: null
+		});
+		const day = (await plans.getPlanEditor(plan.id))!.days[0];
+
+		await expect(
+			plans.addPlanExercise({ planDayId: day.id, exerciseId: PLANK, ...target, notes: null })
+		).rejects.toThrow(/timed/);
+		await expect(
+			plans.addPlanExercise({ planDayId: day.id, exerciseId: BENCH_PRESS, ...timed, notes: null })
+		).rejects.toThrow(/reps/);
 	});
 });

@@ -1,13 +1,19 @@
+import { getTableColumns, type Table } from 'drizzle-orm';
 import { db, sqlite } from '$lib/server/db';
 import * as schema from '$lib/server/db/schema';
-import { BACKUP_VERSION, backupEnvelopeSchema, type BackupEnvelope } from '$lib/schemas/backup';
+import {
+	BACKUP_MEASURE_VERSION,
+	BACKUP_VERSION,
+	backupEnvelopeSchema,
+	type BackupEnvelope
+} from '$lib/schemas/backup';
 import { encodeCsv, type CsvValue } from './csv';
 import {
 	clearProgressPhotoFiles,
 	exportProgressPhotoAttachment,
 	restoreProgressPhotoAttachment
 } from '$lib/server/body/service';
-import { installExerciseLibrary } from '$lib/server/library/catalog/install';
+import { applyCatalogMeasures, installExerciseLibrary } from '$lib/server/library/catalog/install';
 import { ensureAppInitialized } from '$lib/server/settings/service';
 
 export const CSV_DATASETS = [
@@ -123,25 +129,25 @@ export async function importBackup(raw: unknown): Promise<{ importedTables: numb
 			if (key === 'appSettings') {
 				// Upsert singleton(s)
 				for (const row of rows) {
-					const cols = Object.keys(row);
+					const cols = rowColumns(key, row);
 					const placeholders = cols.map(() => '?').join(', ');
 					sqlite
 						.prepare(
-							`INSERT INTO app_settings (${cols.map(snake).join(', ')}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at`
+							`INSERT INTO app_settings (${cols.map((c) => c.column).join(', ')}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at`
 						)
-						.run(...cols.map((c) => (row[c] === undefined ? null : row[c])));
+						.run(...cols.map((c) => (row[c.field] === undefined ? null : row[c.field])));
 				}
 				continue;
 			}
 			for (const row of rows) {
-				const cols = Object.keys(row);
+				const cols = rowColumns(key, row);
 				if (cols.length === 0) continue;
 				const placeholders = cols.map(() => '?').join(', ');
 				sqlite
 					.prepare(
-						`INSERT OR REPLACE INTO ${tableName(key)} (${cols.map(snake).join(', ')}) VALUES (${placeholders})`
+						`INSERT OR REPLACE INTO ${tableName(key)} (${cols.map((c) => c.column).join(', ')}) VALUES (${placeholders})`
 					)
-					.run(...cols.map((c) => (row[c] === undefined ? null : row[c])));
+					.run(...cols.map((c) => (row[c.field] === undefined ? null : row[c.field])));
 			}
 		}
 	});
@@ -152,6 +158,7 @@ export async function importBackup(raw: unknown): Promise<{ importedTables: numb
 	} finally {
 		sqlite.pragma('foreign_keys=ON');
 	}
+	if (parsed.version < BACKUP_MEASURE_VERSION) applyCatalogMeasures();
 	return { importedTables: TABLE_ORDER.length };
 }
 
@@ -235,12 +242,16 @@ function tableName(key: string): string {
 	return map[key] ?? key;
 }
 
-function snake(camel: string): string {
-	// drizzle $inferSelect uses camelCase? Actually our columns are snake in DB but
-	// select returns camelCase keys? No - drizzle returns JS keys as defined in schema object keys.
-	// Our schema keys are camelCase (e.g. planId) but DB columns are snake_case.
-	// Raw rows from db.select() use camelCase, so we must map to snake for raw SQL.
-	return camel.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+/**
+ * The SQL columns for a backup row: schema keys mapped to their real column names (which
+ * are not always the snake_case of the key, e.g. legacyPinHash is pin_hash). Keys the
+ * table does not have, such as columns from another app version, are left out.
+ */
+function rowColumns(key: string, row: Record<string, unknown>) {
+	const columns = getTableColumns(tableMap[key] as Table);
+	return Object.keys(row)
+		.filter((field) => field in columns)
+		.map((field) => ({ field, column: columns[field].name }));
 }
 
 export async function getDatabaseInfo() {
@@ -308,6 +319,7 @@ function csvRows(dataset: CsvDataset): {
 					ROUND(wset.display_weight_g / 1000.0, 3) AS display_weight_kg,
 					ROUND(wset.normalized_external_weight_g / 1000.0, 3) AS normalized_weight_kg,
 					wset.reps,
+					wset.duration_seconds,
 					wset.rir,
 					ROUND(wset.rpe_x10 / 10.0, 1) AS rpe,
 					wset.is_failure,

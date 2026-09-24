@@ -1,13 +1,19 @@
 import { z } from 'zod';
-import { loadTypeSchema, weightGSchema } from './common';
+import { exerciseMeasureSchema, loadTypeSchema, weightGSchema } from './common';
 
 const nameSchema = z.string().trim().min(1).max(120);
 
 export const createExerciseSchema = z.object({
 	name: nameSchema,
 	loadType: loadTypeSchema,
+	measure: exerciseMeasureSchema.default('reps'),
 	defaultRestSeconds: z.number().int().min(0).max(3600).default(90),
 	notes: z.string().trim().max(4000).optional()
+});
+
+export const setExerciseMeasureSchema = z.object({
+	id: z.uuid(),
+	measure: exerciseMeasureSchema
 });
 
 export const createEquipmentSchema = z.object({

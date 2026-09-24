@@ -26,6 +26,7 @@ const DATA_NOTES = `Data conventions (important for correct numbers):
 - Training plans: training_plans (status active, draft, archived) → training_plan_days → planned_exercises → planned_sets.
 - Workouts: workout_sessions (status active, completed, abandoned) → workout_session_exercises → workout_sets.
   workout_sets.display_weight_g is the weight as entered (per hand for dumbbells); type 'warmup' sets do not count for records.
+- exercises.measure is 'reps' or 'duration'. Timed exercises (planks, hangs, stretches, cardio) store workout_sets.duration_seconds with reps NULL, and planned_sets.target_duration_seconds instead of min_reps/max_reps.
 - exercises holds the whole library (~900 movements); find one with name LIKE '%bench%'. exercise_muscles links muscles with role and contribution.
 - Body: body_weight_entries, body_measurements, body_phases, progress_photos. Goals: goals. Nutrition: foods, nutrition_entries, nutrition_targets, saved_meals.`;
 

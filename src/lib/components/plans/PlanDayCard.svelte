@@ -11,6 +11,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import type { SearchableExercise } from '$lib/domain/exercise-search';
+	import { targetLabel } from '$lib/domain/set-label';
+	import type { ExerciseMeasure } from '$lib/schemas/common';
 	import {
 		addExerciseToPlan,
 		moveDayInPlan,
@@ -25,9 +27,11 @@
 		id: string;
 		name: string;
 		primaryMuscles: string[];
+		measure: string;
 		setCount: number;
 		minReps: number | null;
 		maxReps: number | null;
+		durationSeconds: number | null;
 		restSeconds: number | null;
 		targetRir: number | null;
 		notes: string | null;
@@ -52,7 +56,7 @@
 		index: number;
 		dayCount: number;
 		editable: boolean;
-		library: (SearchableExercise & { defaultRestSeconds?: number })[];
+		library: (SearchableExercise & { defaultRestSeconds?: number; measure?: string })[];
 		onChanged: () => Promise<void>;
 	} = $props();
 
@@ -67,18 +71,35 @@
 
 	const picked = $derived(library.find((exercise) => exercise.id === pickedExerciseId) ?? null);
 
-	function reps(exercise: PlannedExercise) {
-		if (exercise.minReps === null) return '—';
-		return exercise.maxReps && exercise.maxReps !== exercise.minReps
-			? `${exercise.minReps}–${exercise.maxReps}`
-			: String(exercise.minReps);
+	const DEFAULT_HOLD_SECONDS = 30;
+
+	const measureOf = (exercise: { measure?: string }): ExerciseMeasure =>
+		exercise.measure === 'duration' ? 'duration' : 'reps';
+
+	/** A new target's amount: 8–12 reps, or a 30 s hold for timed exercises. */
+	function defaultAmount(measure: ExerciseMeasure) {
+		return measure === 'duration'
+			? { minReps: null, maxReps: null, durationSeconds: DEFAULT_HOLD_SECONDS }
+			: { minReps: 8, maxReps: 12, durationSeconds: null };
 	}
 
 	function toTarget(exercise: PlannedExercise): PlanTarget {
+		const measure = measureOf(exercise);
+		const current =
+			measure === 'duration'
+				? exercise.durationSeconds !== null && {
+						minReps: null,
+						maxReps: null,
+						durationSeconds: exercise.durationSeconds
+					}
+				: exercise.minReps !== null && {
+						minReps: exercise.minReps,
+						maxReps: exercise.maxReps ?? exercise.minReps,
+						durationSeconds: null
+					};
 		return {
 			setCount: exercise.setCount || 3,
-			minReps: exercise.minReps ?? 8,
-			maxReps: exercise.maxReps ?? exercise.minReps ?? 12,
+			...(current || defaultAmount(measure)),
 			restSeconds: exercise.restSeconds ?? 90,
 			targetRir: exercise.targetRir,
 			notes: exercise.notes
@@ -244,9 +265,7 @@
 								{/if}
 							</span>
 							<span class="flex shrink-0 flex-col items-end gap-0.5 text-right">
-								<span class="text-sm font-semibold tabular-nums"
-									>{exercise.setCount} × {reps(exercise)}</span
-								>
+								<span class="text-sm font-semibold tabular-nums">{targetLabel(exercise)}</span>
 								<span class="text-muted-foreground text-xs tabular-nums">
 									{exercise.restSeconds ?? 90}s{exercise.targetRir !== null
 										? ` · RIR ${exercise.targetRir}`
@@ -258,6 +277,7 @@
 							<div class="bg-muted/40 flex flex-col gap-3 rounded-xl p-3">
 								<PlanTargetForm
 									idPrefix={`edit-${exercise.id}`}
+									measure={measureOf(exercise)}
 									initial={toTarget(exercise)}
 									submitLabel="Save"
 									{busy}
@@ -311,10 +331,10 @@
 					{#key picked.id}
 						<PlanTargetForm
 							idPrefix={`add-${day.id}`}
+							measure={measureOf(picked)}
 							initial={{
 								setCount: 3,
-								minReps: 8,
-								maxReps: 12,
+								...defaultAmount(measureOf(picked)),
 								restSeconds: picked.defaultRestSeconds ?? 90,
 								targetRir: null,
 								notes: null

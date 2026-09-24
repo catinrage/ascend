@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planLibraryInstall, type CatalogExercise } from './plan';
+import { catalogMeasure, planLibraryInstall, type CatalogExercise } from './plan';
 
 const bench: CatalogExercise = {
 	id: '43c1b8eb-5e52-53ab-85fe-a67004330d45',
@@ -88,5 +88,48 @@ describe('planLibraryInstall', () => {
 		expect(plan.links).toEqual([
 			{ exerciseId: curl.id, muscleId: 'existing-biceps', role: 'primary', contribution: 1 }
 		]);
+	});
+});
+
+describe('catalogMeasure', () => {
+	const entry = (overrides: Partial<CatalogExercise>): CatalogExercise => ({
+		...bench,
+		...overrides
+	});
+
+	it('times static holds, stretches, cardio and loaded carries', () => {
+		expect(catalogMeasure(entry({ name: 'Plank', force: 'static' }))).toBe('duration');
+		expect(
+			catalogMeasure(entry({ name: 'Hamstring Stretch', category: 'stretching', force: 'static' }))
+		).toBe('duration');
+		expect(
+			catalogMeasure(entry({ name: 'Rowing, Stationary', category: 'cardio', force: null }))
+		).toBe('duration');
+		expect(
+			catalogMeasure(entry({ name: "Farmer's Walk", category: 'strongman', force: null }))
+		).toBe('duration');
+	});
+
+	it('counts reps for dynamic movements, including dynamic stretches and hang cleans', () => {
+		expect(catalogMeasure(bench)).toBe('reps');
+		expect(
+			catalogMeasure(entry({ name: 'Arm Circles', category: 'stretching', force: 'push' }))
+		).toBe('reps');
+		expect(
+			catalogMeasure(
+				entry({ name: 'Hang Clean', category: 'olympic_weightlifting', force: 'pull' })
+			)
+		).toBe('reps');
+	});
+
+	it('lets a catalog entry state its measure explicitly', () => {
+		expect(catalogMeasure(entry({ force: 'static', measure: 'reps' }))).toBe('reps');
+	});
+
+	it('installs exercises with their measure', () => {
+		const plank = entry({ id: 'plank', libraryId: 'fedb:Plank', name: 'Plank', force: 'static' });
+		const plan = planLibraryInstall([bench, plank], { exercises: [], muscles: [] }, newId, 1000);
+
+		expect(plan.exercises.map((exercise) => exercise.measure)).toEqual(['reps', 'duration']);
 	});
 });

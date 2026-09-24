@@ -19,6 +19,11 @@ export const loadTypeSchema = z.enum([
 	'other'
 ]);
 
+/** Whether an exercise's sets are counted in reps or timed in seconds. */
+export const exerciseMeasureSchema = z.enum(['reps', 'duration']);
+export type ExerciseMeasure = z.infer<typeof exerciseMeasureSchema>;
+export const durationSecondsSchema = z.number().int().min(1).max(86_400);
+
 export const setTypeSchema = z.enum([
 	'warmup',
 	'working',

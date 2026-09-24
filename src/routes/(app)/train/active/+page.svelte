@@ -92,7 +92,8 @@
 	let lastDeletedSet = $state<{
 		id: string;
 		sessionExerciseId: string;
-		reps: number;
+		reps: number | null;
+		durationSeconds: number | null;
 		displayWeightG: number;
 		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 		rir: number | null;
@@ -155,6 +156,7 @@
 					id: queued.id,
 					sessionExerciseId: queued.sessionExerciseId,
 					reps: queued.reps,
+					durationSeconds: queued.durationSeconds ?? null,
 					displayWeightG: queued.displayWeightG,
 					type: queued.type,
 					rir: queued.rir,
@@ -228,7 +230,8 @@
 
 	async function saveSet(input: {
 		sessionExerciseId: string;
-		reps: number;
+		reps: number | null;
+		durationSeconds: number | null;
 		displayWeightG: number;
 		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 		rir: number | null;
@@ -290,7 +293,8 @@
 
 	async function updateSet(input: {
 		id: string;
-		reps: number;
+		reps: number | null;
+		durationSeconds: number | null;
 		displayWeightG: number;
 		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 		rir: number | null;

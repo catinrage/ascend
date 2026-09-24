@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { scheduleModeSchema, setTypeSchema, uuidSchema } from '$lib/schemas/common';
+import {
+	durationSecondsSchema,
+	scheduleModeSchema,
+	setTypeSchema,
+	uuidSchema
+} from '$lib/schemas/common';
 
 const planNameSchema = z.string().trim().min(1).max(120);
 const coachNotesSchema = z.string().trim().max(3000).nullable();
@@ -23,28 +28,53 @@ export const updatePlanSchema = z.object({
 	coachNotes: coachNotesSchema
 });
 
+// A target is either a rep range (minReps–maxReps) or a time per set (durationSeconds),
+// matching whether the exercise is counted in reps or timed.
 const plannedTargetShape = {
 	setCount: z.number().int().min(1).max(12),
 	restSeconds: z.number().int().min(0).max(3600),
-	minReps: z.number().int().min(1).max(1000),
-	maxReps: z.number().int().min(1).max(1000),
+	minReps: z.number().int().min(1).max(1000).nullable().default(null),
+	maxReps: z.number().int().min(1).max(1000).nullable().default(null),
+	durationSeconds: durationSecondsSchema.nullable().default(null),
 	targetRir: z.number().int().min(0).max(10).nullable(),
 	notes: z.string().trim().max(1000).nullable()
 };
-const repRangeIsOrdered = (input: { minReps: number; maxReps: number }) =>
-	input.maxReps >= input.minReps;
-const repRangeIssue = {
-	path: ['maxReps'],
-	message: 'Maximum reps must be at least the minimum reps.'
+
+type TargetAmount = {
+	minReps: number | null;
+	maxReps: number | null;
+	durationSeconds: number | null;
 };
+
+function checkTargetAmount(input: TargetAmount, context: z.RefinementCtx) {
+	if (input.durationSeconds !== null) {
+		if (input.minReps !== null || input.maxReps !== null) {
+			context.addIssue({
+				code: 'custom',
+				path: ['durationSeconds'],
+				message: 'Set either reps or a duration, not both.'
+			});
+		}
+		return;
+	}
+	if (input.minReps === null || input.maxReps === null) {
+		context.addIssue({ code: 'custom', path: ['minReps'], message: 'Set the reps or a duration.' });
+	} else if (input.maxReps < input.minReps) {
+		context.addIssue({
+			code: 'custom',
+			path: ['maxReps'],
+			message: 'Maximum reps must be at least the minimum reps.'
+		});
+	}
+}
 
 export const updatePlannedExerciseSchema = z
 	.object({ id: z.uuid(), ...plannedTargetShape })
-	.refine(repRangeIsOrdered, repRangeIssue);
+	.superRefine(checkTargetAmount);
 
 export const addPlanExerciseSchema = z
 	.object({ planDayId: z.uuid(), exerciseId: z.uuid(), ...plannedTargetShape })
-	.refine(repRangeIsOrdered, repRangeIssue);
+	.superRefine(checkTargetAmount);
 
 export const addPlanDaySchema = z.object({
 	planId: z.uuid(),
@@ -70,30 +100,57 @@ export const movePlanDaySchema = z.object({
 	direction: z.enum(['up', 'down'])
 });
 
-export const logWorkoutSetSchema = z.object({
-	id: z.uuid(),
-	sessionExerciseId: z.uuid(),
-	reps: z.number().int().min(1).max(1000),
-	displayWeightG: z.number().int().min(0).max(1_000_000),
-	type: setTypeSchema.default('working'),
-	rir: z.number().int().min(0).max(10).nullable().default(null),
-	rpeX10: z.number().int().min(10).max(100).nullable().default(null),
-	notes: z.string().trim().max(500).nullable().default(null),
-	barId: z.uuid().nullable().default(null),
-	platesPerSideG: z.array(z.number().int().positive().max(100_000)).max(20).nullable().default(null)
-});
+// A set records reps for rep-counted exercises and durationSeconds for timed ones.
+const setAmountShape = {
+	reps: z.number().int().min(1).max(1000).nullable().default(null),
+	durationSeconds: durationSecondsSchema.nullable().default(null)
+};
 
-export const updateWorkoutSetSchema = z.object({
-	id: z.uuid(),
-	reps: z.number().int().min(1).max(1000),
-	displayWeightG: z.number().int().min(0).max(1_000_000),
-	type: setTypeSchema,
-	rir: z.number().int().min(0).max(10).nullable(),
-	rpeX10: z.number().int().min(10).max(100).nullable(),
-	notes: z.string().trim().max(500).nullable(),
-	barId: z.uuid().nullable(),
-	platesPerSideG: z.array(z.number().int().positive().max(100_000)).max(20).nullable()
-});
+function checkSetAmount(
+	input: { reps: number | null; durationSeconds: number | null },
+	context: z.RefinementCtx
+) {
+	if ((input.reps === null) === (input.durationSeconds === null)) {
+		context.addIssue({
+			code: 'custom',
+			path: ['reps'],
+			message: 'Log either reps or a duration for the set.'
+		});
+	}
+}
+
+export const logWorkoutSetSchema = z
+	.object({
+		id: z.uuid(),
+		sessionExerciseId: z.uuid(),
+		...setAmountShape,
+		displayWeightG: z.number().int().min(0).max(1_000_000),
+		type: setTypeSchema.default('working'),
+		rir: z.number().int().min(0).max(10).nullable().default(null),
+		rpeX10: z.number().int().min(10).max(100).nullable().default(null),
+		notes: z.string().trim().max(500).nullable().default(null),
+		barId: z.uuid().nullable().default(null),
+		platesPerSideG: z
+			.array(z.number().int().positive().max(100_000))
+			.max(20)
+			.nullable()
+			.default(null)
+	})
+	.superRefine(checkSetAmount);
+
+export const updateWorkoutSetSchema = z
+	.object({
+		id: z.uuid(),
+		...setAmountShape,
+		displayWeightG: z.number().int().min(0).max(1_000_000),
+		type: setTypeSchema,
+		rir: z.number().int().min(0).max(10).nullable(),
+		rpeX10: z.number().int().min(10).max(100).nullable(),
+		notes: z.string().trim().max(500).nullable(),
+		barId: z.uuid().nullable(),
+		platesPerSideG: z.array(z.number().int().positive().max(100_000)).max(20).nullable()
+	})
+	.superRefine(checkSetAmount);
 
 export const deleteWorkoutSetSchema = z.object({ id: z.uuid() });
 

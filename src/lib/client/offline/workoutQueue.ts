@@ -2,7 +2,9 @@ export type QueuedWorkoutSet = {
 	id: string;
 	sessionId: string;
 	sessionExerciseId: string;
-	reps: number;
+	reps: number | null;
+	/** Missing on sets queued before timed exercises existed. */
+	durationSeconds?: number | null;
 	displayWeightG: number;
 	type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 	rir: number | null;

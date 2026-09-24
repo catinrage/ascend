@@ -14,13 +14,21 @@ describe('buildWorkoutShareText', () => {
 				{
 					name: 'Bench press',
 					isSkipped: 0,
-					sets: [{ type: 'working', displayWeightG: 80_000, reps: 10, rir: 2 }]
+					sets: [
+						{ type: 'working', displayWeightG: 80_000, reps: 10, durationSeconds: null, rir: 2 }
+					]
+				},
+				{
+					name: 'Plank',
+					isSkipped: 0,
+					sets: [{ type: 'working', displayWeightG: 0, reps: null, durationSeconds: 60, rir: null }]
 				}
 			]
 		});
 
 		expect(text).toContain('64 min · 1 sets · 800 kg volume');
 		expect(text).toContain('Bench press\n  80.0 kg × 10 reps · 2 RIR');
+		expect(text).toContain('Plank\n  1 min\n');
 		expect(text).toContain('Tracked with Ascend');
 	});
 });

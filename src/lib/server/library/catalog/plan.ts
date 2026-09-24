@@ -1,6 +1,7 @@
 // Decides what installing the bundled exercise library adds. Installing is additive:
 // exercises that already exist (same library id, or same name in any letter case) are
 // skipped so user edits are never overwritten.
+import type { ExerciseMeasure } from '$lib/schemas/common';
 
 export type CatalogExercise = {
 	id: string;
@@ -16,6 +17,8 @@ export type CatalogExercise = {
 	instructions: string;
 	primaryMuscles: string[];
 	secondaryMuscles: string[];
+	/** Overrides the measure derived by catalogMeasure. */
+	measure?: ExerciseMeasure;
 };
 
 export type ExistingLibrary = {
@@ -24,6 +27,17 @@ export type ExistingLibrary = {
 };
 
 const PRIMARY_CONTRIBUTION = 1;
+// Loaded carries are prescribed by time; the source leaves their force empty.
+const CARRY = /farmer'?s walk|yoke walk|rickshaw carry/i;
+
+/** Static holds, static stretches, cardio and carries are timed; everything else counts reps. */
+export function catalogMeasure(entry: CatalogExercise): ExerciseMeasure {
+	if (entry.measure) return entry.measure;
+	if (entry.force === 'static' || entry.category === 'cardio' || CARRY.test(entry.name)) {
+		return 'duration';
+	}
+	return 'reps';
+}
 const SECONDARY_CONTRIBUTION = 0.5;
 
 export function planLibraryInstall(
@@ -62,6 +76,7 @@ export function planLibraryInstall(
 			category: entry.category,
 			equipmentCategory: entry.equipmentCategory,
 			loadType: entry.loadType,
+			measure: catalogMeasure(entry),
 			level: entry.level,
 			mechanic: entry.mechanic,
 			force: entry.force,

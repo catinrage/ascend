@@ -7,7 +7,8 @@ import {
 	createExerciseSchema,
 	createMuscleSchema,
 	assignExerciseMuscleSchema,
-	savePlateInventorySchema
+	savePlateInventorySchema,
+	setExerciseMeasureSchema
 } from '$lib/schemas/library';
 import * as library from '$lib/server/library/service';
 import {
@@ -23,6 +24,9 @@ export const getExerciseDetailData = query(uuidSchema, async (id) => library.get
 export const addExercise = command(createExerciseSchema, async (input) => {
 	return library.createExercise(input);
 });
+export const saveExerciseMeasure = command(setExerciseMeasureSchema, async (input) =>
+	library.setExerciseMeasure(input)
+);
 export const getEquipment = query(async () => {
 	return library.listEquipment();
 });

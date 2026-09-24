@@ -1,18 +1,23 @@
-import { eq, isNotNull, count } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { appSettings, exerciseMuscles, exercises, muscles } from '$lib/server/db/schema';
 import upstreamCatalog from './exercise-library.json';
 import { ascendAdditions } from './ascend-additions';
-import { planLibraryInstall, type CatalogExercise } from './plan';
+import { catalogMeasure, planLibraryInstall, type CatalogExercise } from './plan';
 
 const catalog: CatalogExercise[] = [...(upstreamCatalog as CatalogExercise[]), ...ascendAdditions];
 
 /** Bump when exercise-library.json gains exercises so existing installs pick them up once. */
-export const EXERCISE_LIBRARY_VERSION = 2;
+export const EXERCISE_LIBRARY_VERSION = 3;
+/** The library version that introduced timed (duration) exercises. */
+const MEASURE_LIBRARY_VERSION = 3;
 export const EXERCISE_LIBRARY_SIZE = catalog.length;
 
 const APP_ID = 'app';
 const INSERT_CHUNK = 100;
+const TIMED_LIBRARY_IDS = catalog
+	.filter((entry) => catalogMeasure(entry) === 'duration')
+	.map((entry) => entry.libraryId);
 
 function chunks<T>(rows: T[]): T[][] {
 	return Array.from({ length: Math.ceil(rows.length / INSERT_CHUNK) }, (_, index) =>
@@ -46,6 +51,19 @@ export function installExerciseLibrary(now = Date.now()) {
 	});
 }
 
+/**
+ * Marks installed library exercises that the catalog times (holds, stretches, cardio) as
+ * duration-tracked. Only for data from before exercises had a measure, where every row
+ * still has the default 'reps'; afterwards the owner's own choice is kept.
+ */
+export function applyCatalogMeasures() {
+	return db
+		.update(exercises)
+		.set({ measure: 'duration' })
+		.where(and(inArray(exercises.libraryId, TIMED_LIBRARY_IDS), eq(exercises.measure, 'reps')))
+		.run().changes;
+}
+
 /** Installs the library once per library version. Existing exercises are left untouched. */
 export function ensureExerciseLibraryInstalled() {
 	const settings = db
@@ -54,6 +72,7 @@ export function ensureExerciseLibraryInstalled() {
 		.where(eq(appSettings.id, APP_ID))
 		.get();
 	if (!settings || settings.version >= EXERCISE_LIBRARY_VERSION) return null;
+	if (settings.version < MEASURE_LIBRARY_VERSION) applyCatalogMeasures();
 	return installExerciseLibrary();
 }
 

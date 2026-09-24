@@ -167,7 +167,8 @@ export async function getPlanEditor(planId: string) {
 					targetRir: plannedExercises.targetRir,
 					notes: plannedExercises.notes,
 					name: exercises.name,
-					equipmentCategory: exercises.equipmentCategory
+					equipmentCategory: exercises.equipmentCategory,
+					measure: exercises.measure
 				})
 				.from(plannedExercises)
 				.innerJoin(exercises, eq(plannedExercises.exerciseId, exercises.id))
@@ -219,7 +220,8 @@ export async function getPlanEditor(planId: string) {
 							.map((muscle) => muscle.name),
 						setCount: exerciseSets.length,
 						minReps: exerciseSets[0]?.minReps ?? null,
-						maxReps: exerciseSets[0]?.maxReps ?? null
+						maxReps: exerciseSets[0]?.maxReps ?? null,
+						durationSeconds: exerciseSets[0]?.targetDurationSeconds ?? null
 					};
 				})
 		}))
@@ -356,6 +358,7 @@ export async function addPlanExercise(input: typeof addPlanExerciseSchema._outpu
 	const day = requireEditableDay(input.planDayId);
 	const exercise = db.select().from(exercises).where(eq(exercises.id, input.exerciseId)).get();
 	if (!exercise || exercise.active !== 1) throw new Error('Choose an active exercise.');
+	requireMatchingTarget(exercise, input);
 	const last = db
 		.select({ position: plannedExercises.position })
 		.from(plannedExercises)
@@ -398,13 +401,24 @@ export async function updatePlannedExercise(input: typeof updatePlannedExerciseS
 		.where(eq(plannedSets.plannedExerciseId, planned.id))
 		.orderBy(asc(plannedSets.position))
 		.all();
+	const exercise = db
+		.select({ name: exercises.name, measure: exercises.measure })
+		.from(exercises)
+		.where(eq(exercises.id, planned.exerciseId))
+		.get();
+	if (exercise) requireMatchingTarget(exercise, input);
 	db.transaction((tx) => {
 		tx.update(plannedExercises)
 			.set({ restSeconds: input.restSeconds, targetRir: input.targetRir, notes: input.notes })
 			.where(eq(plannedExercises.id, planned.id))
 			.run();
 		tx.update(plannedSets)
-			.set({ minReps: input.minReps, maxReps: input.maxReps, rir: input.targetRir })
+			.set({
+				minReps: input.minReps,
+				maxReps: input.maxReps,
+				targetDurationSeconds: input.durationSeconds,
+				rir: input.targetRir
+			})
 			.where(eq(plannedSets.plannedExerciseId, planned.id))
 			.run();
 		if (existing.length > input.setCount) {
@@ -468,12 +482,30 @@ export async function removePlannedExercise(id: string) {
 	return { id };
 }
 
+type TargetAmount = {
+	minReps: number | null;
+	maxReps: number | null;
+	durationSeconds: number | null;
+	targetRir: number | null;
+};
+
+/** Timed exercises take a duration per set; everything else takes a rep range. */
+function requireMatchingTarget(exercise: { name: string; measure: string }, target: TargetAmount) {
+	const timed = exercise.measure === 'duration';
+	if (timed && target.durationSeconds === null) {
+		throw new Error(`${exercise.name} is timed. Set a duration per set instead of reps.`);
+	}
+	if (!timed && target.durationSeconds !== null) {
+		throw new Error(`${exercise.name} is counted in reps. Set a rep range instead of a duration.`);
+	}
+}
+
 function insertPlannedSets(
 	tx: Transaction,
 	plannedExerciseId: string,
 	from: number,
 	to: number,
-	target: { minReps: number; maxReps: number; targetRir: number | null }
+	target: TargetAmount
 ) {
 	if (to <= from) return;
 	tx.insert(plannedSets)
@@ -486,7 +518,7 @@ function insertPlannedSets(
 				minReps: target.minReps,
 				maxReps: target.maxReps,
 				targetWeightG: null,
-				targetDurationSeconds: null,
+				targetDurationSeconds: target.durationSeconds,
 				rir: target.targetRir,
 				rpeX10: null,
 				notes: null
@@ -540,6 +572,7 @@ function requireEditablePlannedExercise(id: string) {
 		.select({
 			id: plannedExercises.id,
 			planDayId: plannedExercises.planDayId,
+			exerciseId: plannedExercises.exerciseId,
 			position: plannedExercises.position,
 			planId: trainingPlanDays.planId
 		})

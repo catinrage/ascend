@@ -11,6 +11,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { getWorkoutSessionDetailData } from '$lib/features/workouts/workouts.remote';
+	import { setLabel } from '$lib/domain/set-label';
 	import { buildWorkoutShareText } from '$lib/domain/workout-summary';
 
 	const session = $derived(await getWorkoutSessionDetailData(page.params.id!));
@@ -174,10 +175,7 @@
 									>
 									<div class="text-right">
 										<p class="font-medium tabular-nums">
-											{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}{set.rir !==
-											null
-												? ` · ${set.rir} RIR`
-												: ''}
+											{setLabel(set)}{set.rir !== null ? ` · ${set.rir} RIR` : ''}
 										</p>
 										{#if plateLabel(set.plateConfigurationJson)}
 											<p class="text-muted-foreground text-xs">

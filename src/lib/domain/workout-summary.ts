@@ -1,7 +1,10 @@
+import { setLabel } from './set-label';
+
 type SummarySet = {
 	type: string;
 	displayWeightG: number | null;
 	reps: number | null;
+	durationSeconds: number | null;
 	rir: number | null;
 };
 
@@ -41,9 +44,8 @@ export function buildWorkoutShareText(input: {
 		lines.push(exercise.name);
 		for (const set of exercise.sets) {
 			const type = set.type === 'working' ? '' : `${capitalize(set.type)} · `;
-			const load = `${((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg`;
-			const reps = `${set.reps ?? '—'} reps`;
-			lines.push(`  ${type}${load} × ${reps}${set.rir === null ? '' : ` · ${set.rir} RIR`}`);
+			const amount = set.durationSeconds === null ? `${setLabel(set)} reps` : setLabel(set);
+			lines.push(`  ${type}${amount}${set.rir === null ? '' : ` · ${set.rir} RIR`}`);
 		}
 		lines.push('');
 	}

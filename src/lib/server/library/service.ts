@@ -15,7 +15,8 @@ import type {
 	createExerciseSchema,
 	createMuscleSchema,
 	assignExerciseMuscleSchema,
-	savePlateInventorySchema
+	savePlateInventorySchema,
+	setExerciseMeasureSchema
 } from '$lib/schemas/library';
 
 export async function listExercises() {
@@ -26,6 +27,7 @@ export type ExerciseSummary = {
 	id: string;
 	name: string;
 	loadType: string;
+	measure: string;
 	category: string | null;
 	equipmentCategory: string | null;
 	level: string | null;
@@ -42,6 +44,7 @@ export function listExerciseSummaries(): ExerciseSummary[] {
 			id: exercises.id,
 			name: exercises.name,
 			loadType: exercises.loadType,
+			measure: exercises.measure,
 			category: exercises.category,
 			equipmentCategory: exercises.equipmentCategory,
 			level: exercises.level,
@@ -111,6 +114,17 @@ export async function createExercise(input: typeof createExerciseSchema._output)
 	};
 	await db.insert(exercises).values(exercise);
 	return exercise;
+}
+
+/** Switches an exercise between counting reps and timing sets. Logged history is kept as is. */
+export async function setExerciseMeasure(input: typeof setExerciseMeasureSchema._output) {
+	const updated = db
+		.update(exercises)
+		.set({ measure: input.measure, updatedAt: nowMs() })
+		.where(eq(exercises.id, input.id))
+		.run();
+	if (updated.changes === 0) throw new Error('Exercise not found.');
+	return input;
 }
 
 export async function listEquipment() {

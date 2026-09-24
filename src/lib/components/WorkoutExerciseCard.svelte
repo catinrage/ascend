@@ -1,11 +1,16 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { durationInputValue, formatDuration, parseDuration } from '$lib/domain/duration';
 	import { parseDecimal } from '$lib/domain/numbers';
+	import { setLabel, targetLabel as formatTarget } from '$lib/domain/set-label';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PlayIcon from '@lucide/svelte/icons/play';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import SkipForwardIcon from '@lucide/svelte/icons/skip-forward';
+	import SquareIcon from '@lucide/svelte/icons/square';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -30,6 +35,7 @@
 		position: number;
 		type: string;
 		reps: number | null;
+		durationSeconds: number | null;
 		displayWeightG: number | null;
 		rir: number | null;
 		rpeX10: number | null;
@@ -56,6 +62,8 @@
 			exerciseId: string;
 			name: string;
 			loadType: string;
+			/** 'duration' for timed exercises; missing on workouts saved offline before timing existed. */
+			measure?: string;
 			originalName: string | null;
 			substitutionReason: string | null;
 			restSeconds: number | null;
@@ -63,6 +71,7 @@
 				setCount: number;
 				minReps: number | null;
 				maxReps: number | null;
+				durationSeconds?: number | null;
 				targetRir: number | null;
 				cue: string | null;
 			} | null;
@@ -77,7 +86,8 @@
 		pendingSets: QueuedWorkoutSet[];
 		onLog: (input: {
 			sessionExerciseId: string;
-			reps: number;
+			reps: number | null;
+			durationSeconds: number | null;
 			displayWeightG: number;
 			type: SetType;
 			rir: number | null;
@@ -88,7 +98,8 @@
 		}) => Promise<void>;
 		onUpdate: (input: {
 			id: string;
-			reps: number;
+			reps: number | null;
+			durationSeconds: number | null;
 			displayWeightG: number;
 			type: SetType;
 			rir: number | null;
@@ -111,6 +122,7 @@
 		) => Promise<void>;
 	} = $props();
 	let reps = $state('');
+	let duration = $state('');
 	let weightKg = $state('');
 	let setType = $state<SetType>('working');
 	let rir = $state('');
@@ -127,17 +139,34 @@
 	let substituteExerciseId = $state('');
 	let substitutionReason = $state('');
 	let substituteSaving = $state(false);
+	const timed = $derived(exercise.measure === 'duration');
 	const targetLabel = $derived.by(() => {
 		const target = exercise.target;
 		if (!target) return '';
-		const reps =
-			target.minReps === null
-				? '—'
-				: target.maxReps && target.maxReps !== target.minReps
-					? `${target.minReps}–${target.maxReps}`
-					: String(target.minReps);
-		return `${target.setCount} × ${reps}${target.targetRir !== null ? ` · RIR ${target.targetRir}` : ''}`;
+		const amount = formatTarget({ ...target, durationSeconds: target.durationSeconds ?? null });
+		return `${amount}${target.targetRir !== null ? ` · RIR ${target.targetRir}` : ''}`;
 	});
+
+	// Stopwatch for timed sets: start it when the hold begins, stop it to fill in the time.
+	let holdStartedAt = $state<number | null>(null);
+	let holdNow = $state(0);
+	let holdInterval: ReturnType<typeof setInterval> | undefined;
+	const holdSeconds = $derived(
+		holdStartedAt === null ? 0 : Math.max(0, Math.floor((holdNow - holdStartedAt) / 1000))
+	);
+
+	function toggleHold() {
+		if (holdStartedAt === null) {
+			holdStartedAt = holdNow = Date.now();
+			holdInterval = setInterval(() => (holdNow = Date.now()), 250);
+			return;
+		}
+		clearInterval(holdInterval);
+		duration = durationInputValue(Math.max(1, Math.round((Date.now() - holdStartedAt) / 1000)));
+		holdStartedAt = null;
+	}
+
+	onDestroy(() => clearInterval(holdInterval));
 	const progressLabel = $derived.by(() => {
 		const done = exercise.sets.length;
 		if (exercise.target) return `${done} of ${exercise.target.setCount} sets done`;
@@ -176,6 +205,7 @@
 
 	function clearForm() {
 		reps = '';
+		duration = '';
 		weightKg = '';
 		setType = 'working';
 		rir = '';
@@ -187,6 +217,7 @@
 	function edit(set: WorkoutSet) {
 		editingId = set.id;
 		reps = set.reps?.toString() ?? '';
+		duration = set.durationSeconds === null ? '' : durationInputValue(set.durationSeconds);
 		weightKg = ((set.displayWeightG ?? 0) / 1000).toString();
 		setType = set.type as SetType;
 		rir = set.rir?.toString() ?? '';
@@ -255,14 +286,20 @@
 
 	async function save() {
 		message = '';
-		const parsedReps = Number(reps);
-		const displayWeightG = Math.round((parseDecimal(weightKg) ?? Number.NaN) * 1000);
+		const parsedReps = timed ? null : Number(reps);
+		const durationSeconds = timed ? parseDuration(duration) : null;
+		// Timed sets are often unloaded, so an empty weight means none.
+		const weight = timed && String(weightKg ?? '').trim() === '' ? 0 : parseDecimal(weightKg);
+		const displayWeightG = Math.round((weight ?? Number.NaN) * 1000);
 		const parsedRir = parseDecimal(rir);
 		const rpeValue = parseDecimal(rpe);
 		const parsedRpeX10 = rpeValue === null ? null : Math.round(rpeValue * 10);
+		if (timed && durationSeconds === null) {
+			message = 'Enter how long the set lasted, like 45 or 1:30.';
+			return;
+		}
 		if (
-			!Number.isInteger(parsedReps) ||
-			parsedReps < 1 ||
+			(parsedReps !== null && (!Number.isInteger(parsedReps) || parsedReps < 1)) ||
 			!Number.isFinite(displayWeightG) ||
 			displayWeightG < 0 ||
 			(parsedRir !== null && (!Number.isInteger(parsedRir) || parsedRir < 0 || parsedRir > 10)) ||
@@ -276,6 +313,7 @@
 		try {
 			const values = {
 				reps: parsedReps,
+				durationSeconds,
 				displayWeightG,
 				type: setType,
 				rir: parsedRir,
@@ -378,9 +416,7 @@
 					</div>
 					<div class="flex flex-wrap gap-2">
 						{#each exercise.previousSets as set}
-							<Badge variant="secondary"
-								>{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}</Badge
-							>
+							<Badge variant="secondary">{setLabel(set)}</Badge>
 						{/each}
 					</div>
 				</div>
@@ -393,9 +429,12 @@
 						>
 							<span class="text-muted-foreground text-xs"
 								><span class="capitalize">{set.type}</span>
-								{set.position + 1}: {set.reps} reps · {((set.displayWeightG ?? 0) / 1000).toFixed(
-									1
-								)} kg{set.rir !== null ? ` · ${set.rir} RIR` : ''}</span
+								{set.position + 1}: {set.durationSeconds !== null
+									? setLabel(set)
+									: `${set.reps} reps · ${((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg`}{set.rir !==
+								null
+									? ` · ${set.rir} RIR`
+									: ''}</span
 							>
 							<div class="flex items-center">
 								<Button
@@ -430,34 +469,75 @@
 						<div class="text-muted-foreground flex items-center justify-between gap-3 text-xs">
 							<span class="capitalize">{set.type}</span>
 							<span class="tabular-nums"
-								>{set.reps} reps · {(set.displayWeightG / 1000).toFixed(1)} kg</span
+								>{set.durationSeconds
+									? setLabel({ ...set, durationSeconds: set.durationSeconds })
+									: `${set.reps} reps · ${(set.displayWeightG / 1000).toFixed(1)} kg`}</span
 							>
 						</div>
 					{/each}
 				</div>
 			{/if}
 			<Field.FieldGroup class="grid grid-cols-2 gap-3">
+				{#if timed}
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-duration`}>Time</Field.FieldLabel>
+						<div class="flex gap-1.5">
+							<Input
+								id={`${exercise.id}-duration`}
+								bind:value={duration}
+								inputmode="numeric"
+								placeholder="sec or m:ss"
+								disabled={holdStartedAt !== null}
+							/>
+							<Button
+								type="button"
+								size="icon"
+								variant={holdStartedAt === null ? 'outline' : 'default'}
+								class="shrink-0"
+								aria-label={holdStartedAt === null ? 'Start stopwatch' : 'Stop stopwatch'}
+								onclick={toggleHold}
+								>{#if holdStartedAt === null}<PlayIcon />{:else}<SquareIcon />{/if}</Button
+							>
+						</div>
+					</Field.Field>
+				{:else}
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-reps`}>Reps</Field.FieldLabel>
+						<Input
+							id={`${exercise.id}-reps`}
+							bind:value={reps}
+							inputmode="numeric"
+							min="1"
+							type="number"
+						/>
+					</Field.Field>
+				{/if}
 				<Field.Field>
-					<Field.FieldLabel for={`${exercise.id}-reps`}>Reps</Field.FieldLabel>
-					<Input
-						id={`${exercise.id}-reps`}
-						bind:value={reps}
-						inputmode="numeric"
-						min="1"
-						type="number"
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for={`${exercise.id}-weight`}>Weight kg</Field.FieldLabel>
+					<Field.FieldLabel for={`${exercise.id}-weight`}
+						>Weight kg{#if timed}
+							<span class="text-muted-foreground">optional</span>{/if}</Field.FieldLabel
+					>
 					<Input
 						id={`${exercise.id}-weight`}
 						bind:value={weightKg}
 						inputmode="decimal"
 						min="0"
 						type="number"
+						placeholder={timed ? '—' : undefined}
 					/>
 				</Field.Field>
 			</Field.FieldGroup>
+			{#if holdStartedAt !== null}
+				<div
+					class="border-primary/40 bg-primary/10 flex items-center justify-between rounded-xl border px-3 py-2"
+					aria-live="polite"
+				>
+					<span class="text-primary text-2xl font-semibold tabular-nums"
+						>{formatDuration(holdSeconds)}</span
+					>
+					<span class="text-muted-foreground text-xs">Tap stop when the set ends</span>
+				</div>
+			{/if}
 			{#if exercise.loadType === 'barbell'}
 				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
 					<Field.Field>
@@ -492,7 +572,7 @@
 					{/if}
 				</div>
 			{/if}
-			<Field.FieldGroup class="grid grid-cols-3 gap-3">
+			<Field.FieldGroup class="grid {timed ? 'grid-cols-2' : 'grid-cols-3'} gap-3">
 				<Field.Field>
 					<Field.FieldLabel for={`${exercise.id}-type`}>Set type</Field.FieldLabel>
 					<AppSelect
@@ -508,17 +588,19 @@
 						]}
 					/>
 				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for={`${exercise.id}-rir`}>RIR</Field.FieldLabel>
-					<Input
-						id={`${exercise.id}-rir`}
-						bind:value={rir}
-						inputmode="numeric"
-						min="0"
-						max="10"
-						type="number"
-					/>
-				</Field.Field>
+				{#if !timed}
+					<Field.Field>
+						<Field.FieldLabel for={`${exercise.id}-rir`}>RIR</Field.FieldLabel>
+						<Input
+							id={`${exercise.id}-rir`}
+							bind:value={rir}
+							inputmode="numeric"
+							min="0"
+							max="10"
+							type="number"
+						/>
+					</Field.Field>
+				{/if}
 				<Field.Field>
 					<Field.FieldLabel for={`${exercise.id}-rpe`}>RPE</Field.FieldLabel>
 					<Input

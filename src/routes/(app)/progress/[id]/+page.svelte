@@ -8,10 +8,13 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
+	import { setLabel } from '$lib/domain/set-label';
 	import { getExerciseProgressData } from '$lib/features/workouts/workouts.remote';
 
 	const progress = $derived(await getExerciseProgressData(page.params.id!));
-	const strengthTrend = $derived(
+	const timed = $derived(progress?.exercise.measure === 'duration');
+	// Rep exercises trend by best estimated 1RM (kg); timed ones by the longest set (seconds).
+	const trend = $derived(
 		progress
 			? progress.sessions
 					.slice()
@@ -21,7 +24,9 @@
 							month: 'short',
 							day: 'numeric'
 						}),
-						value: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
+						value: timed
+							? Math.max(0, ...session.sets.map((set) => set.durationSeconds ?? 0))
+							: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
 					}))
 					.filter((point) => point.value > 0)
 			: []
@@ -41,14 +46,22 @@
 					{progress.exercise.loadType.replaceAll('_', ' ')} · {progress.sessions.length} sessions
 				</p>
 			</header>
-			{#if strengthTrend.length > 1}
+			{#if trend.length > 1}
 				<Card.Root>
 					<Card.Header>
-						<Card.Title>Strength trend</Card.Title>
-						<Card.Description>Best estimated one-rep max in each session</Card.Description>
+						<Card.Title>{timed ? 'Time trend' : 'Strength trend'}</Card.Title>
+						<Card.Description
+							>{timed
+								? 'Longest set in each session'
+								: 'Best estimated one-rep max in each session'}</Card.Description
+						>
 					</Card.Header>
 					<Card.Content>
-						<TrendChart points={strengthTrend} valueName="Best estimated 1RM" unit="kg" />
+						{#if timed}
+							<TrendChart points={trend} valueName="Longest set" unit="s" decimals={0} />
+						{:else}
+							<TrendChart points={trend} valueName="Best estimated 1RM" unit="kg" />
+						{/if}
 					</Card.Content>
 				</Card.Root>
 			{/if}
@@ -72,9 +85,7 @@
 									<span class="text-muted-foreground capitalize">{set.type} {set.position + 1}</span
 									>
 									<span class="font-medium tabular-nums">
-										{((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg × {set.reps}{set.rir !== null
-											? ` · ${set.rir} RIR`
-											: ''}
+										{setLabel(set)}{set.rir !== null ? ` · ${set.rir} RIR` : ''}
 									</span>
 								</div>
 							{/each}

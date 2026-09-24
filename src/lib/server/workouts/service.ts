@@ -31,6 +31,19 @@ import type {
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
 
+/** Timed exercises log a duration per set; everything else logs reps. */
+function requireMatchingAmount(
+	exercise: { name: string; measure: string },
+	set: { reps: number | null; durationSeconds: number | null }
+) {
+	if (exercise.measure === 'duration' && set.durationSeconds === null) {
+		throw new Error(`${exercise.name} is timed. Log how long the set lasted.`);
+	}
+	if (exercise.measure !== 'duration' && set.reps === null) {
+		throw new Error(`${exercise.name} is counted in reps. Log the reps for the set.`);
+	}
+}
+
 export async function getActivePlan() {
 	const rows = await db.select().from(trainingPlans).where(eq(trainingPlans.status, 'active'));
 	return rows[0] ?? null;
@@ -112,6 +125,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 			id: workoutSessionExercises.id,
 			position: workoutSessionExercises.position,
 			name: exercises.name,
+			measure: exercises.measure,
 			substitutedForExerciseId: workoutSessionExercises.substitutedForExerciseId,
 			substitutionReason: workoutSessionExercises.substitutionReason,
 			isSkipped: workoutSessionExercises.isSkipped,
@@ -142,6 +156,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 						position: workoutSets.position,
 						type: workoutSets.type,
 						reps: workoutSets.reps,
+						durationSeconds: workoutSets.durationSeconds,
 						displayWeightG: workoutSets.displayWeightG,
 						rir: workoutSets.rir,
 						rpeX10: workoutSets.rpeX10,
@@ -171,8 +186,10 @@ export async function getPersonalRecords() {
 		.select({
 			exerciseId: workoutSessionExercises.exerciseId,
 			name: exercises.name,
+			measure: exercises.measure,
 			weightG: workoutSets.displayWeightG,
 			reps: workoutSets.reps,
+			durationSeconds: workoutSets.durationSeconds,
 			completedAt: workoutSets.completedAt
 		})
 		.from(workoutSets)
@@ -188,8 +205,10 @@ export async function getPersonalRecords() {
 		{
 			exerciseId: string;
 			name: string;
+			measure: string;
 			maxWeightG: number;
 			maxReps: number;
+			maxDurationSeconds: number;
 			estimated1rmG: number;
 			achievedAt: number | null;
 		}
@@ -197,14 +216,18 @@ export async function getPersonalRecords() {
 	for (const set of sets) {
 		const weightG = set.weightG ?? 0;
 		const reps = set.reps ?? 0;
-		const estimate = epley1RM(weightG, reps) ?? weightG;
+		const durationSeconds = set.durationSeconds ?? 0;
+		// Timed sets have no one-rep max; their record is the longest hold.
+		const estimate = set.reps === null ? 0 : (epley1RM(weightG, reps) ?? weightG);
 		const current = records.get(set.exerciseId);
 		if (!current) {
 			records.set(set.exerciseId, {
 				exerciseId: set.exerciseId,
 				name: set.name,
+				measure: set.measure,
 				maxWeightG: weightG,
 				maxReps: reps,
+				maxDurationSeconds: durationSeconds,
 				estimated1rmG: estimate,
 				achievedAt: set.completedAt
 			});
@@ -212,18 +235,29 @@ export async function getPersonalRecords() {
 		}
 		current.maxWeightG = Math.max(current.maxWeightG, weightG);
 		current.maxReps = Math.max(current.maxReps, reps);
+		if (durationSeconds > current.maxDurationSeconds) {
+			current.maxDurationSeconds = durationSeconds;
+			if (current.measure === 'duration') current.achievedAt = set.completedAt;
+		}
 		if (estimate > current.estimated1rmG) {
 			current.estimated1rmG = estimate;
 			current.achievedAt = set.completedAt;
 		}
 	}
-	return [...records.values()].sort((a, b) => b.estimated1rmG - a.estimated1rmG);
+	return [...records.values()].sort(
+		(a, b) => b.estimated1rmG - a.estimated1rmG || b.maxDurationSeconds - a.maxDurationSeconds
+	);
 }
 
 export async function getExerciseProgress(exerciseId: string) {
 	const exercise = (
 		await db
-			.select({ id: exercises.id, name: exercises.name, loadType: exercises.loadType })
+			.select({
+				id: exercises.id,
+				name: exercises.name,
+				loadType: exercises.loadType,
+				measure: exercises.measure
+			})
 			.from(exercises)
 			.where(eq(exercises.id, exerciseId))
 			.limit(1)
@@ -240,6 +274,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			position: workoutSets.position,
 			type: workoutSets.type,
 			reps: workoutSets.reps,
+			durationSeconds: workoutSets.durationSeconds,
 			displayWeightG: workoutSets.displayWeightG,
 			rir: workoutSets.rir,
 			rpeX10: workoutSets.rpeX10,
@@ -270,6 +305,7 @@ export async function getExerciseProgress(exerciseId: string) {
 				position: number;
 				type: string;
 				reps: number | null;
+				durationSeconds: number | null;
 				displayWeightG: number | null;
 				rir: number | null;
 				rpeX10: number | null;
@@ -291,6 +327,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			position: row.position,
 			type: row.type,
 			reps: row.reps,
+			durationSeconds: row.durationSeconds,
 			displayWeightG: row.displayWeightG,
 			rir: row.rir,
 			rpeX10: row.rpeX10,
@@ -449,6 +486,7 @@ export async function getActiveWorkoutDetail() {
 			position: workoutSessionExercises.position,
 			name: exercises.name,
 			loadType: exercises.loadType,
+			measure: exercises.measure,
 			restSeconds: plannedExercises.restSeconds,
 			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
 			targetRir: plannedExercises.targetRir,
@@ -499,6 +537,7 @@ export async function getActiveWorkoutDetail() {
 					position: workoutSets.position,
 					type: workoutSets.type,
 					reps: workoutSets.reps,
+					durationSeconds: workoutSets.durationSeconds,
 					displayWeightG: workoutSets.displayWeightG,
 					rir: workoutSets.rir,
 					rpeX10: workoutSets.rpeX10,
@@ -508,7 +547,11 @@ export async function getActiveWorkoutDetail() {
 				};
 				const plannedTargets = exercise.plannedExerciseId
 					? await db
-							.select({ minReps: plannedSets.minReps, maxReps: plannedSets.maxReps })
+							.select({
+								minReps: plannedSets.minReps,
+								maxReps: plannedSets.maxReps,
+								durationSeconds: plannedSets.targetDurationSeconds
+							})
 							.from(plannedSets)
 							.where(eq(plannedSets.plannedExerciseId, exercise.plannedExerciseId))
 							.orderBy(asc(plannedSets.position))
@@ -520,6 +563,7 @@ export async function getActiveWorkoutDetail() {
 								setCount: plannedTargets.length,
 								minReps: plannedTargets[0].minReps,
 								maxReps: plannedTargets[0].maxReps,
+								durationSeconds: plannedTargets[0].durationSeconds,
 								targetRir: exercise.targetRir,
 								cue: exercise.coachCue
 							}
@@ -557,7 +601,9 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 			.select({
 				id: workoutSessionExercises.id,
 				exerciseId: workoutSessionExercises.exerciseId,
+				name: exercises.name,
 				loadType: exercises.loadType,
+				measure: exercises.measure,
 				plannedExerciseId: workoutSessionExercises.plannedExerciseId,
 				restSeconds: plannedExercises.restSeconds
 			})
@@ -575,6 +621,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 			)
 	)[0];
 	if (!row) throw new Error('Exercise not found in this workout.');
+	requireMatchingAmount(row, input);
 	const bar = input.barId
 		? (
 				await db
@@ -620,6 +667,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		reps: input.reps,
 		repsLeft: null,
 		repsRight: null,
+		durationSeconds: input.durationSeconds,
 		loadType: row.loadType,
 		displayWeightG: input.displayWeightG,
 		normalizedExternalWeightG: input.displayWeightG,
@@ -652,16 +700,18 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 	if (!session) throw new Error('Start a workout before changing sets.');
 	const existing = (
 		await db
-			.select({ id: workoutSets.id })
+			.select({ id: workoutSets.id, name: exercises.name, measure: exercises.measure })
 			.from(workoutSets)
 			.innerJoin(
 				workoutSessionExercises,
 				eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
 			)
+			.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
 			.where(and(eq(workoutSets.id, input.id), eq(workoutSessionExercises.sessionId, session.id)))
 			.limit(1)
 	)[0];
 	if (!existing) throw new Error('Set not found in this workout.');
+	requireMatchingAmount(existing, input);
 	const bar = input.barId
 		? (
 				await db
@@ -680,6 +730,7 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 		.update(workoutSets)
 		.set({
 			reps: input.reps,
+			durationSeconds: input.durationSeconds,
 			displayWeightG: input.displayWeightG,
 			normalizedExternalWeightG: input.displayWeightG,
 			type: input.type,
@@ -707,6 +758,7 @@ export async function deleteLatestWorkoutSet(id: string) {
 				position: workoutSets.position,
 				type: workoutSets.type,
 				reps: workoutSets.reps,
+				durationSeconds: workoutSets.durationSeconds,
 				displayWeightG: workoutSets.displayWeightG,
 				rir: workoutSets.rir,
 				rpeX10: workoutSets.rpeX10,
@@ -732,13 +784,17 @@ export async function deleteLatestWorkoutSet(id: string) {
 			.limit(1)
 	)[0];
 	if (latest?.id !== id) throw new Error('Only the latest set for an exercise can be removed.');
-	if (existing.reps === null || existing.displayWeightG === null)
+	if (
+		(existing.reps === null && existing.durationSeconds === null) ||
+		existing.displayWeightG === null
+	)
 		throw new Error('This set cannot be restored safely.');
 	await db.delete(workoutSets).where(eq(workoutSets.id, id));
 	return {
 		id: existing.id,
 		sessionExerciseId: existing.sessionExerciseId,
 		reps: existing.reps,
+		durationSeconds: existing.durationSeconds,
 		displayWeightG: existing.displayWeightG,
 		type: setTypeSchema.parse(existing.type),
 		rir: existing.rir,
