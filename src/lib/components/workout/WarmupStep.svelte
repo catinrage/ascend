@@ -20,7 +20,8 @@
 		busy,
 		onStart,
 		onFinish,
-		onSkip
+		onSkip,
+		onCancel
 	}: {
 		/** When the warm-up timer started; null until it does. */
 		startedAt: number | null;
@@ -29,6 +30,8 @@
 		onStart: () => void;
 		onFinish: () => void;
 		onSkip: () => void;
+		/** Throws the workout away, for one started by accident. */
+		onCancel: () => void;
 	} = $props();
 
 	const elapsed = $derived(startedAt === null ? 0 : Math.max(0, now - startedAt));
@@ -71,6 +74,13 @@
 					/>{/if}Start warm-up timer
 			</Button>
 			<Button class="w-full" variant="ghost" disabled={busy} onclick={onSkip}>Skip warm-up</Button>
+			<Button
+				variant="link"
+				size="sm"
+				class="text-muted-foreground"
+				disabled={busy}
+				onclick={onCancel}>Started by accident? Cancel workout</Button
+			>
 		{:else}
 			<Button class="w-full" disabled={busy} onclick={onFinish}>
 				{#if busy}<Spinner data-icon="inline-start" />{:else}<CheckIcon

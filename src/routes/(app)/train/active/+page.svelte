@@ -24,6 +24,7 @@
 		type FinishDetails
 	} from '$lib/components/workout/FinishWorkoutDialog.svelte';
 	import WarmupStep from '$lib/components/workout/WarmupStep.svelte';
+	import CancelWorkoutDialog from '$lib/components/workout/CancelWorkoutDialog.svelte';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
@@ -45,6 +46,7 @@
 	} from '$lib/domain/timer';
 	import {
 		finishWorkout,
+		cancelWorkout,
 		editWorkoutSet,
 		getActiveWorkoutDetailData,
 		logSet,
@@ -86,6 +88,8 @@
 	let readinessOpen = $state(false);
 	let finishOpen = $state(false);
 	let finishError = $state('');
+	let cancelOpen = $state(false);
+	let cancelError = $state('');
 	// Older offline copies have no warm-up fields; treat those as past the warm-up.
 	const warmingUp = $derived(workout?.warmupEndedAt === null);
 	// The exercise being done is kept in the URL (?exercise=…) so back returns to the list.
@@ -131,6 +135,10 @@
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
 	const currentPendingSets = $derived(
 		workout ? pendingSets.filter((set) => set.sessionId === workout.id) : []
+	);
+	const loggedSetCount = $derived(
+		(workout?.exercises ?? []).reduce((total, exercise) => total + exercise.sets.length, 0) +
+			currentPendingSets.length
 	);
 
 	$effect(() => {
@@ -239,6 +247,27 @@
 			await goto(`/train/history/${completed.id}`);
 		} catch (error) {
 			finishError = errorMessage(error, 'Could not finish workout.');
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Deletes a workout started by accident, including sets still waiting to sync. */
+	async function cancel() {
+		if (!workout) return;
+		busy = true;
+		cancelError = '';
+		try {
+			await cancelWorkout({});
+			for (const set of currentPendingSets) await removeQueuedWorkoutSet(set.id);
+			await clearActiveWorkoutSnapshot();
+			localStorage.removeItem(restTimerStorageKey);
+			restTimer = null;
+			cancelOpen = false;
+			await invalidateAll();
+			await goto('/train');
+		} catch (error) {
+			cancelError = errorMessage(error, 'Could not cancel the workout.');
 		} finally {
 			busy = false;
 		}
@@ -473,6 +502,7 @@
 						onStart={() => warmup('start')}
 						onFinish={() => warmup('finish')}
 						onSkip={() => warmup('skip')}
+						onCancel={() => (cancelOpen = true)}
 					/>
 					{@render checkIn()}
 				{:else if selected}
@@ -568,6 +598,12 @@
 					<Button class="w-full" disabled={busy} onclick={() => (finishOpen = true)}
 						><CheckIcon data-icon="inline-start" />Finish workout</Button
 					>
+					<Button
+						variant="ghost"
+						class="text-destructive w-full"
+						disabled={busy || !serverResult.reachable}
+						onclick={() => (cancelOpen = true)}>Cancel workout</Button
+					>
 				{/if}
 			</div>
 		{:else}
@@ -589,6 +625,13 @@
 		{/if}
 		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
 		{#if workout}
+			<CancelWorkoutDialog
+				bind:open={cancelOpen}
+				loggedSets={loggedSetCount}
+				{busy}
+				error={cancelError}
+				onConfirm={cancel}
+			/>
 			<FinishWorkoutDialog
 				bind:open={finishOpen}
 				{busy}

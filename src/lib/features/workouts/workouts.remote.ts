@@ -20,6 +20,7 @@ import {
 } from '$lib/server/workouts/service';
 import {
 	addWorkoutExercise,
+	cancelActiveWorkout,
 	removeWorkoutExercise,
 	substituteWorkoutExercise,
 	updateWarmup
@@ -92,3 +93,4 @@ export const addExerciseToWorkout = command(addWorkoutExerciseSchema, async (inp
 export const removeExerciseFromWorkout = command(removeWorkoutExerciseSchema, async (input) =>
 	removeWorkoutExercise(input)
 );
+export const cancelWorkout = command(z.object({}), async () => cancelActiveWorkout());

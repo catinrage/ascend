@@ -158,3 +158,18 @@ describe('skipping the warm-up', () => {
 		});
 	});
 });
+
+describe('cancelling a workout started by accident', () => {
+	it('deletes the session and anything logged in it, leaving no history', async () => {
+		const active = await detail();
+		await log(active.exercises[0].id, { reps: 8, durationSeconds: null });
+		const historyBefore = await workouts.getWorkoutHistory();
+
+		await flow.cancelActiveWorkout();
+
+		expect(await workouts.getActiveWorkout()).toBeNull();
+		expect(await workouts.getWorkoutSessionDetail(active.id)).toBeNull();
+		expect(await workouts.getWorkoutHistory()).toEqual(historyBefore);
+		await expect(flow.cancelActiveWorkout()).rejects.toThrow(/no workout/i);
+	});
+});

@@ -192,3 +192,15 @@ export async function substituteWorkoutExercise(
 	});
 	return { id: next.id, exerciseId: replacement.id };
 }
+
+/**
+ * Throws away the running workout, for one started by accident: the session, its exercises
+ * and any logged sets are deleted, so it leaves no history and the plan rotation is unchanged.
+ */
+export async function cancelActiveWorkout() {
+	const session = await getActiveWorkout();
+	if (!session) throw new UserError('There is no workout in progress to cancel.');
+	// Exercises and sets are removed with the session (ON DELETE CASCADE).
+	db.delete(workoutSessions).where(eq(workoutSessions.id, session.id)).run();
+	return { id: session.id };
+}
