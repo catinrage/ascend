@@ -28,6 +28,8 @@ const DATA_NOTES = `Data conventions (important for correct numbers):
   workout_sets.display_weight_g is the weight as entered (per hand for dumbbells); type 'warmup' sets do not count for records.
 - exercises.measure is 'reps' or 'duration'. Timed exercises (planks, hangs, stretches, cardio) store workout_sets.duration_seconds with reps NULL, and planned_sets.target_duration_seconds instead of min_reps/max_reps.
   A set done in pieces has workout_sets.bouts_json (e.g. [10,10,10]: a 30 s hang done as three 10 s hangs, or [5,3,2] reps with pauses); reps/duration_seconds hold the total. Treat such a set as below the prescription, not as an unbroken one.
+- workout_sessions: satisfaction (1 rough … 5 great) and reflection are the owner's own rating and notes when finishing; warmup_started_at/warmup_ended_at time the warm-up (ended without a start = skipped).
+- workout_session_exercises with planned_exercise_id NULL were added on the day (not in the plan). continued_from_id marks an exercise switched to mid-way (e.g. push-ups too hard → incline push-ups); the earlier row keeps its sets.
 - exercises holds the whole library (~900 movements); find one with name LIKE '%bench%'. exercise_muscles links muscles with role and contribution.
 - Body: body_weight_entries, body_measurements, body_phases, progress_photos. Goals: goals. Nutrition: foods, nutrition_entries, nutrition_targets, saved_meals.`;
 

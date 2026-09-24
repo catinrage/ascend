@@ -192,8 +192,16 @@ export const finishWorkoutSchema = z.object({
 	energyAfter: z.number().int().min(1).max(5).nullable(),
 	difficulty: z.number().int().min(1).max(5).nullable(),
 	painLevel: z.enum(['none', 'mild', 'moderate', 'severe']).nullable(),
-	bodyWeightG: z.number().int().positive().max(500_000).nullable()
+	bodyWeightG: z.number().int().positive().max(500_000).nullable(),
+	satisfaction: z.number().int().min(1).max(5).nullable().default(null),
+	reflection: z.string().trim().max(2000).nullable().default(null)
 });
+
+export const warmupActionSchema = z.object({ action: z.enum(['start', 'finish', 'skip']) });
+
+export const addWorkoutExerciseSchema = z.object({ exerciseId: z.uuid() });
+
+export const removeWorkoutExerciseSchema = z.object({ sessionExerciseId: z.uuid() });
 
 export const savePlanScheduleSchema = z
 	.object({

@@ -1,3 +1,4 @@
+import { satisfactionLabel } from './satisfaction';
 import { setLabel } from './set-label';
 
 type SummarySet = {
@@ -22,6 +23,8 @@ export function buildWorkoutShareText(input: {
 	durationMinutes: number | null;
 	setCount: number;
 	volumeG: number;
+	satisfaction?: number | null;
+	reflection?: string | null;
 	exercises: SummaryExercise[];
 }) {
 	const lines = [
@@ -34,6 +37,10 @@ export function buildWorkoutShareText(input: {
 		]
 			.filter(Boolean)
 			.join(' · '),
+		...(satisfactionLabel(input.satisfaction ?? null)
+			? [`Felt: ${satisfactionLabel(input.satisfaction ?? null)}`]
+			: []),
+		...(input.reflection ? [input.reflection] : []),
 		''
 	];
 

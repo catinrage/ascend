@@ -10,6 +10,8 @@ describe('buildWorkoutShareText', () => {
 			durationMinutes: 64,
 			setCount: 1,
 			volumeG: 800_000,
+			satisfaction: 4,
+			reflection: 'Incline felt good.',
 			exercises: [
 				{
 					name: 'Bench press',
@@ -26,7 +28,7 @@ describe('buildWorkoutShareText', () => {
 			]
 		});
 
-		expect(text).toContain('64 min · 1 sets · 800 kg volume');
+		expect(text).toContain('64 min · 1 sets · 800 kg volume\nFelt: Good (4/5)\nIncline felt good.');
 		expect(text).toContain('Bench press\n  80.0 kg × 10 reps · 2 RIR');
 		expect(text).toContain('Plank\n  1 min\n');
 		expect(text).toContain('Tracked with Ascend');

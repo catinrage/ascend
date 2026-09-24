@@ -122,7 +122,9 @@ describe('timed exercises in a workout', () => {
 			energyAfter: null,
 			difficulty: null,
 			painLevel: null,
-			bodyWeightG: null
+			bodyWeightG: null,
+			satisfaction: null,
+			reflection: null
 		});
 		const records = await workouts.getPersonalRecords();
 		const progress = await workouts.getExerciseProgress(PLANK);
@@ -157,7 +159,9 @@ describe('broken sets', () => {
 			energyAfter: null,
 			difficulty: null,
 			painLevel: null,
-			bodyWeightG: null
+			bodyWeightG: null,
+			satisfaction: null,
+			reflection: null
 		});
 		const records = await workouts.getPersonalRecords();
 		const progress = await workouts.getExerciseProgress(PLANK);

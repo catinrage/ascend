@@ -1,4 +1,4 @@
-import { desc, eq, and, asc, gte, lte } from 'drizzle-orm';
+import { desc, eq, and, asc, count, gte, inArray, lte } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { listExerciseSummaries } from '$lib/server/library/service';
 import {
@@ -22,6 +22,7 @@ import {
 import { sevenDayAverage } from '$lib/domain/body';
 import { epley1RM } from '$lib/domain/oneRM';
 import { longestBout, parseBouts } from '$lib/domain/set-entry';
+import { setMeetsTarget } from '$lib/domain/targets';
 import {
 	nextScheduledDay,
 	orderDaysByPosition,
@@ -33,7 +34,6 @@ import type {
 	logWorkoutSetSchema,
 	finishWorkoutSchema,
 	setWorkoutExerciseSkippedSchema,
-	substituteWorkoutExerciseSchema,
 	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
@@ -47,6 +47,62 @@ function withBouts<T extends { boutsJson: string | null }>({ boutsJson, ...set }
 /** A rest-paused set ("5+3+2") estimates strength from its biggest unbroken part. */
 function unbrokenReps(reps: number, bouts: number[] | null) {
 	return bouts?.length ? Math.max(...bouts) : reps;
+}
+
+type ChainRow = {
+	id: string;
+	name: string;
+	plannedExerciseId: string | null;
+	continuedFromId: string | null;
+	sets: unknown[];
+	target: { setCount: number } | null;
+};
+
+/**
+ * Links exercises replaced mid-way: the one switched away from names its replacement
+ * (continuedBy) and the replacement's target keeps only the sets that were still left.
+ */
+function withContinuations<T extends ChainRow>(
+	rows: T[]
+): (T & { planned: boolean; continuedBy: string | null })[] {
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	const setsBefore = (row: T) => {
+		let total = 0;
+		for (let prev = byId.get(row.continuedFromId ?? ''); prev;) {
+			total += prev.sets.length;
+			prev = byId.get(prev.continuedFromId ?? '');
+		}
+		return total;
+	};
+	return rows.map((row) =>
+		Object.assign({}, row, {
+			planned: row.plannedExerciseId !== null,
+			continuedBy: rows.find((other) => other.continuedFromId === row.id)?.name ?? null,
+			target: row.target
+				? { ...row.target, setCount: Math.max(0, row.target.setCount - setsBefore(row)) }
+				: null
+		})
+	);
+}
+
+/** Sets logged on the exercises this one continues, so its sets map to the right planned sets. */
+function setsBeforeInChain(continuedFromId: string | null) {
+	let total = 0;
+	for (let id = continuedFromId; id;) {
+		total +=
+			db
+				.select({ value: count() })
+				.from(workoutSets)
+				.where(eq(workoutSets.sessionExerciseId, id))
+				.get()?.value ?? 0;
+		id =
+			db
+				.select({ continuedFromId: workoutSessionExercises.continuedFromId })
+				.from(workoutSessionExercises)
+				.where(eq(workoutSessionExercises.id, id))
+				.get()?.continuedFromId ?? null;
+	}
+	return total;
 }
 
 /** Timed exercises log a duration per set; everything else logs reps. */
@@ -144,6 +200,9 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 			position: workoutSessionExercises.position,
 			name: exercises.name,
 			measure: exercises.measure,
+			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
+			continuedFromId: workoutSessionExercises.continuedFromId,
+			targetRir: plannedExercises.targetRir,
 			substitutedForExerciseId: workoutSessionExercises.substitutedForExerciseId,
 			substitutionReason: workoutSessionExercises.substitutionReason,
 			isSkipped: workoutSessionExercises.isSkipped,
@@ -152,8 +211,28 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 		})
 		.from(workoutSessionExercises)
 		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.leftJoin(plannedExercises, eq(workoutSessionExercises.plannedExerciseId, plannedExercises.id))
 		.where(eq(workoutSessionExercises.sessionId, sessionId))
 		.orderBy(asc(workoutSessionExercises.position));
+	// What the plan prescribed, to show each exercise and set against it.
+	const plannedIds = [
+		...new Set(
+			exerciseRows.flatMap((row) => (row.plannedExerciseId ? [row.plannedExerciseId] : []))
+		)
+	];
+	const prescribed = plannedIds.length
+		? await db
+				.select({
+					id: plannedSets.id,
+					plannedExerciseId: plannedSets.plannedExerciseId,
+					minReps: plannedSets.minReps,
+					maxReps: plannedSets.maxReps,
+					durationSeconds: plannedSets.targetDurationSeconds
+				})
+				.from(plannedSets)
+				.where(inArray(plannedSets.plannedExerciseId, plannedIds))
+				.orderBy(asc(plannedSets.position))
+		: [];
 	const sessionExercises = await Promise.all(
 		exerciseRows.map(async (exercise) => {
 			const originalExercise = exercise.substitutedForExerciseId
@@ -165,12 +244,25 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 							.limit(1)
 					)[0]
 				: null;
+			const planned = prescribed.filter(
+				(set) => set.plannedExerciseId === exercise.plannedExerciseId
+			);
 			return {
 				...exercise,
 				originalName: originalExercise?.name ?? null,
+				target: planned.length
+					? {
+							setCount: planned.length,
+							minReps: planned[0].minReps,
+							maxReps: planned[0].maxReps,
+							durationSeconds: planned[0].durationSeconds,
+							targetRir: exercise.targetRir
+						}
+					: null,
 				sets: await db
 					.select({
 						id: workoutSets.id,
+						plannedSetId: workoutSets.plannedSetId,
 						position: workoutSets.position,
 						type: workoutSets.type,
 						reps: workoutSets.reps,
@@ -186,7 +278,13 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 					.from(workoutSets)
 					.where(eq(workoutSets.sessionExerciseId, exercise.id))
 					.orderBy(asc(workoutSets.position))
-					.then((sets) => sets.map(withBouts))
+					.then((sets) =>
+						sets.map(({ plannedSetId, ...set }) => {
+							const withSplit = withBouts(set);
+							const target = prescribed.find((item) => item.id === plannedSetId) ?? null;
+							return { ...withSplit, targetMet: setMeetsTarget(withSplit, target) };
+						})
+					)
 			};
 		})
 	);
@@ -195,7 +293,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 		...result.session,
 		name: result.dayTitle ?? result.dayName ?? 'Workout',
 		planName: result.planName,
-		exercises: sessionExercises,
+		exercises: withContinuations(sessionExercises),
 		setCount: allSets.length,
 		volumeG: allSets.reduce((total, set) => total + (set.reps ?? 0) * (set.displayWeightG ?? 0), 0)
 	};
@@ -519,7 +617,9 @@ export async function getActiveWorkoutDetail() {
 			loadType: exercises.loadType,
 			measure: exercises.measure,
 			restSeconds: plannedExercises.restSeconds,
+			defaultRestSeconds: exercises.defaultRestSeconds,
 			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
+			continuedFromId: workoutSessionExercises.continuedFromId,
 			targetRir: plannedExercises.targetRir,
 			coachCue: plannedExercises.notes,
 			substitutedForExerciseId: workoutSessionExercises.substitutedForExerciseId,
@@ -533,93 +633,96 @@ export async function getActiveWorkoutDetail() {
 		.where(eq(workoutSessionExercises.sessionId, session.id))
 		.orderBy(asc(workoutSessionExercises.position));
 	const substitutionOptions = listExerciseSummaries();
+	const loaded = await Promise.all(
+		rows.map(async ({ defaultRestSeconds, ...exercise }) => {
+			const originalExercise = exercise.substitutedForExerciseId
+				? (
+						await db
+							.select({ name: exercises.name })
+							.from(exercises)
+							.where(eq(exercises.id, exercise.substitutedForExerciseId))
+							.limit(1)
+					)[0]
+				: null;
+			const previousExercise = (
+				await db
+					.select({ id: workoutSessionExercises.id })
+					.from(workoutSessionExercises)
+					.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+					.where(
+						and(
+							eq(workoutSessionExercises.exerciseId, exercise.exerciseId),
+							eq(workoutSessions.status, 'completed')
+						)
+					)
+					.orderBy(desc(workoutSessions.endedAt))
+					.limit(1)
+			)[0];
+			const setSelection = {
+				id: workoutSets.id,
+				position: workoutSets.position,
+				type: workoutSets.type,
+				reps: workoutSets.reps,
+				durationSeconds: workoutSets.durationSeconds,
+				boutsJson: workoutSets.boutsJson,
+				displayWeightG: workoutSets.displayWeightG,
+				rir: workoutSets.rir,
+				rpeX10: workoutSets.rpeX10,
+				notes: workoutSets.notes,
+				barId: workoutSets.barId,
+				plateConfigurationJson: workoutSets.plateConfigurationJson
+			};
+			const plannedTargets = exercise.plannedExerciseId
+				? await db
+						.select({
+							minReps: plannedSets.minReps,
+							maxReps: plannedSets.maxReps,
+							durationSeconds: plannedSets.targetDurationSeconds
+						})
+						.from(plannedSets)
+						.where(eq(plannedSets.plannedExerciseId, exercise.plannedExerciseId))
+						.orderBy(asc(plannedSets.position))
+				: [];
+			return {
+				...exercise,
+				// Exercises added on the day have no plan entry; use the exercise's own rest.
+				restSeconds: exercise.restSeconds ?? defaultRestSeconds,
+				target: plannedTargets.length
+					? {
+							setCount: plannedTargets.length,
+							minReps: plannedTargets[0].minReps,
+							maxReps: plannedTargets[0].maxReps,
+							durationSeconds: plannedTargets[0].durationSeconds,
+							targetRir: exercise.targetRir,
+							cue: exercise.coachCue
+						}
+					: null,
+				originalName: originalExercise?.name ?? null,
+				sets: await db
+					.select({
+						...setSelection
+					})
+					.from(workoutSets)
+					.where(eq(workoutSets.sessionExerciseId, exercise.id))
+					.orderBy(asc(workoutSets.position))
+					.then((sets) => sets.map(withBouts)),
+				previousSets: previousExercise
+					? await db
+							.select({ ...setSelection })
+							.from(workoutSets)
+							.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
+							.orderBy(asc(workoutSets.position))
+							.then((sets) => sets.map(withBouts))
+					: []
+			};
+		})
+	);
 	return {
 		...session,
 		planName: plan[0]?.name ?? null,
 		dayName: day[0]?.title ?? day[0]?.name ?? null,
 		substitutionOptions,
-		exercises: await Promise.all(
-			rows.map(async (exercise) => {
-				const originalExercise = exercise.substitutedForExerciseId
-					? (
-							await db
-								.select({ name: exercises.name })
-								.from(exercises)
-								.where(eq(exercises.id, exercise.substitutedForExerciseId))
-								.limit(1)
-						)[0]
-					: null;
-				const previousExercise = (
-					await db
-						.select({ id: workoutSessionExercises.id })
-						.from(workoutSessionExercises)
-						.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
-						.where(
-							and(
-								eq(workoutSessionExercises.exerciseId, exercise.exerciseId),
-								eq(workoutSessions.status, 'completed')
-							)
-						)
-						.orderBy(desc(workoutSessions.endedAt))
-						.limit(1)
-				)[0];
-				const setSelection = {
-					id: workoutSets.id,
-					position: workoutSets.position,
-					type: workoutSets.type,
-					reps: workoutSets.reps,
-					durationSeconds: workoutSets.durationSeconds,
-					boutsJson: workoutSets.boutsJson,
-					displayWeightG: workoutSets.displayWeightG,
-					rir: workoutSets.rir,
-					rpeX10: workoutSets.rpeX10,
-					notes: workoutSets.notes,
-					barId: workoutSets.barId,
-					plateConfigurationJson: workoutSets.plateConfigurationJson
-				};
-				const plannedTargets = exercise.plannedExerciseId
-					? await db
-							.select({
-								minReps: plannedSets.minReps,
-								maxReps: plannedSets.maxReps,
-								durationSeconds: plannedSets.targetDurationSeconds
-							})
-							.from(plannedSets)
-							.where(eq(plannedSets.plannedExerciseId, exercise.plannedExerciseId))
-							.orderBy(asc(plannedSets.position))
-					: [];
-				return {
-					...exercise,
-					target: plannedTargets.length
-						? {
-								setCount: plannedTargets.length,
-								minReps: plannedTargets[0].minReps,
-								maxReps: plannedTargets[0].maxReps,
-								durationSeconds: plannedTargets[0].durationSeconds,
-								targetRir: exercise.targetRir,
-								cue: exercise.coachCue
-							}
-						: null,
-					originalName: originalExercise?.name ?? null,
-					sets: await db
-						.select({
-							...setSelection
-						})
-						.from(workoutSets)
-						.where(eq(workoutSets.sessionExerciseId, exercise.id))
-						.orderBy(asc(workoutSets.position))
-						.then((sets) => sets.map(withBouts)),
-					previousSets: previousExercise
-						? await db
-								.select({ ...setSelection })
-								.from(workoutSets)
-								.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
-								.orderBy(asc(workoutSets.position))
-								.then((sets) => sets.map(withBouts))
-						: []
-				};
-			})
-		)
+		exercises: withContinuations(loaded)
 	};
 }
 
@@ -639,6 +742,8 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 				loadType: exercises.loadType,
 				measure: exercises.measure,
 				plannedExerciseId: workoutSessionExercises.plannedExerciseId,
+				continuedFromId: workoutSessionExercises.continuedFromId,
+				startedAt: workoutSessionExercises.startedAt,
 				restSeconds: plannedExercises.restSeconds
 			})
 			.from(workoutSessionExercises)
@@ -685,7 +790,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 					.where(
 						and(
 							eq(plannedSets.plannedExerciseId, row.plannedExerciseId),
-							eq(plannedSets.position, position)
+							eq(plannedSets.position, setsBeforeInChain(row.continuedFromId) + position)
 						)
 					)
 					.limit(1)
@@ -727,6 +832,12 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		updatedAt: timestamp
 	};
 	await db.insert(workoutSets).values(set);
+	if (row.startedAt === null) {
+		await db
+			.update(workoutSessionExercises)
+			.set({ startedAt: timestamp })
+			.where(eq(workoutSessionExercises.id, row.id));
+	}
 	return set;
 }
 
@@ -872,57 +983,6 @@ export async function setWorkoutExerciseSkipped(
 		})
 		.where(eq(workoutSessionExercises.id, exercise.id));
 	return { id: exercise.id, skipped: input.skipped };
-}
-
-export async function substituteWorkoutExercise(
-	input: typeof substituteWorkoutExerciseSchema._output
-) {
-	const session = await getActiveWorkout();
-	if (!session) throw new UserError('Start a workout before replacing exercises.');
-	const sessionExercise = (
-		await db
-			.select({
-				id: workoutSessionExercises.id,
-				exerciseId: workoutSessionExercises.exerciseId,
-				substitutedForExerciseId: workoutSessionExercises.substitutedForExerciseId
-			})
-			.from(workoutSessionExercises)
-			.where(
-				and(
-					eq(workoutSessionExercises.id, input.sessionExerciseId),
-					eq(workoutSessionExercises.sessionId, session.id)
-				)
-			)
-			.limit(1)
-	)[0];
-	if (!sessionExercise) throw new UserError('Exercise not found in this workout.');
-	const loggedSet = (
-		await db
-			.select({ id: workoutSets.id })
-			.from(workoutSets)
-			.where(eq(workoutSets.sessionExerciseId, sessionExercise.id))
-			.limit(1)
-	)[0];
-	if (loggedSet) throw new UserError('Replace an exercise before logging its first set.');
-	const replacement = (
-		await db
-			.select({ id: exercises.id })
-			.from(exercises)
-			.where(and(eq(exercises.id, input.exerciseId), eq(exercises.active, 1)))
-			.limit(1)
-	)[0];
-	if (!replacement) throw new UserError('Replacement exercise is not available.');
-	const originalExerciseId = sessionExercise.substitutedForExerciseId ?? sessionExercise.exerciseId;
-	const restoringOriginal = replacement.id === originalExerciseId;
-	await db
-		.update(workoutSessionExercises)
-		.set({
-			exerciseId: replacement.id,
-			substitutedForExerciseId: restoringOriginal ? null : originalExerciseId,
-			substitutionReason: restoringOriginal ? null : input.reason
-		})
-		.where(eq(workoutSessionExercises.id, sessionExercise.id));
-	return { id: sessionExercise.id, exerciseId: replacement.id };
 }
 
 export async function updateActiveWorkoutSession(input: typeof updateWorkoutSessionSchema._output) {

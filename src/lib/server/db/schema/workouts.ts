@@ -18,6 +18,13 @@ export const workoutSessions = sqliteTable('workout_sessions', {
 	motivation: integer('motivation'),
 	painLevel: text('pain_level'),
 	notes: text('notes'),
+	// Warm-up before the first exercise. Ended without a start means it was skipped;
+	// both empty means the workout is still in its warm-up step.
+	warmupStartedAt: integer('warmup_started_at'),
+	warmupEndedAt: integer('warmup_ended_at'),
+	// How the owner felt about the session when finishing it: 1 (rough) to 5 (great).
+	satisfaction: integer('satisfaction'),
+	reflection: text('reflection'),
 	status: text('status').notNull().default('active'),
 	createdAt: integer('created_at').notNull(),
 	updatedAt: integer('updated_at').notNull()
@@ -39,6 +46,9 @@ export const workoutSessionExercises = sqliteTable('workout_session_exercises', 
 	painLevel: text('pain_level'),
 	notes: text('notes'),
 	isSkipped: integer('is_skipped').notNull().default(0),
+	// Set when this exercise replaced another mid-way: the earlier one keeps its logged sets
+	// and this one continues the remaining planned sets.
+	continuedFromId: text('continued_from_id'),
 	skipReason: text('skip_reason')
 });
 

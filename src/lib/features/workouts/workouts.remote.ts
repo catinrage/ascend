@@ -15,16 +15,24 @@ import {
 	logWorkoutSet,
 	setWorkoutExerciseSkipped,
 	startWorkout,
-	substituteWorkoutExercise,
 	updateWorkoutSet,
 	updateActiveWorkoutSession
 } from '$lib/server/workouts/service';
+import {
+	addWorkoutExercise,
+	removeWorkoutExercise,
+	substituteWorkoutExercise,
+	updateWarmup
+} from '$lib/server/workouts/flow';
 import {
 	logWorkoutSetSchema,
 	deleteWorkoutSetSchema,
 	finishWorkoutSchema,
 	setWorkoutExerciseSkippedSchema,
 	substituteWorkoutExerciseSchema,
+	addWorkoutExerciseSchema,
+	removeWorkoutExerciseSchema,
+	warmupActionSchema,
 	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
@@ -75,4 +83,12 @@ export const replaceWorkoutExercise = command(substituteWorkoutExerciseSchema, a
 );
 export const saveWorkoutSessionDetails = command(updateWorkoutSessionSchema, async (input) =>
 	updateActiveWorkoutSession(input)
+);
+
+export const setWarmup = command(warmupActionSchema, async (input) => updateWarmup(input));
+export const addExerciseToWorkout = command(addWorkoutExerciseSchema, async (input) =>
+	addWorkoutExercise(input)
+);
+export const removeExerciseFromWorkout = command(removeWorkoutExerciseSchema, async (input) =>
+	removeWorkoutExercise(input)
 );

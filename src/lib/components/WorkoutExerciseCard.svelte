@@ -49,6 +49,7 @@
 	};
 
 	let {
+		onRemove,
 		exercise,
 		bars,
 		plates,
@@ -81,6 +82,10 @@
 			} | null;
 			isSkipped: number;
 			skipReason: string | null;
+			/** False for exercises added on the day; missing on older offline copies. */
+			planned?: boolean;
+			/** Name of the exercise this one was switched to mid-way. */
+			continuedBy?: string | null;
 			sets: WorkoutSet[];
 			previousSets: WorkoutSet[];
 		};
@@ -126,6 +131,8 @@
 			skipped: boolean,
 			reason: SkipReason | null
 		) => Promise<void>;
+		/** Removes an exercise added on the day by mistake. */
+		onRemove: (sessionExerciseId: string) => Promise<void>;
 	} = $props();
 	let reps = $state('');
 	let duration = $state('');
@@ -175,8 +182,18 @@
 	}
 
 	onDestroy(() => clearInterval(holdInterval));
+	// Why this exercise is here when it is not simply the planned one.
+	const contextLabel = $derived.by(() => {
+		if (exercise.planned === false) return 'Added today';
+		if (!exercise.originalName) return null;
+		const reason = exercise.substitutionReason ? ` (${exercise.substitutionReason})` : '';
+		return `Instead of ${exercise.originalName}${reason}`;
+	});
 	const progressLabel = $derived.by(() => {
 		const done = exercise.sets.length;
+		if (exercise.continuedBy) {
+			return `Switched to ${exercise.continuedBy} after ${done} ${done === 1 ? 'set' : 'sets'}`;
+		}
 		if (exercise.target) return `${done} of ${exercise.target.setCount} sets done`;
 		return `${done} ${done === 1 ? 'set' : 'sets'} done · ${exercise.restSeconds ?? 90}s rest`;
 	});
@@ -259,6 +276,18 @@
 			await onToggleSkip(exercise.id, exercise.isSkipped !== 1, null);
 		} catch (error) {
 			message = errorMessage(error, 'Could not update the exercise.');
+		} finally {
+			skipSaving = false;
+		}
+	}
+
+	async function removeExercise() {
+		skipSaving = true;
+		message = '';
+		try {
+			await onRemove(exercise.id);
+		} catch (error) {
+			message = errorMessage(error, 'Could not remove the exercise.');
 		} finally {
 			skipSaving = false;
 		}
@@ -364,12 +393,8 @@
 		<Card.Description>
 			{#if exercise.isSkipped === 1}
 				Skipped{exercise.skipReason ? ` · ${exercise.skipReason.replaceAll('_', ' ')}` : ''}
-			{:else if exercise.originalName}
-				Replaced {exercise.originalName}{exercise.substitutionReason
-					? ` · ${exercise.substitutionReason}`
-					: ''}
 			{:else}
-				{progressLabel}
+				{contextLabel ? `${contextLabel} · ${progressLabel}` : progressLabel}
 			{/if}
 		</Card.Description>
 		{#if exercise.target && exercise.isSkipped !== 1}
@@ -394,6 +419,14 @@
 		{:else}
 			{#if substituteOpen}
 				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
+					{#if exercise.sets.length}
+						<p class="text-muted-foreground text-sm">
+							Your {exercise.sets.length} logged {exercise.sets.length === 1
+								? 'set stays'
+								: 'sets stay'}
+							with {exercise.name}; the remaining sets continue with the new exercise.
+						</p>
+					{/if}
 					<Field.Field>
 						<Field.FieldLabel for={`${exercise.id}-replacement`}>Replacement</Field.FieldLabel>
 						<ExercisePicker
@@ -409,7 +442,9 @@
 							id={`${exercise.id}-substitution-reason`}
 							bind:value={substitutionReason}
 							maxlength={300}
-							placeholder="Machine occupied, discomfort…"
+							placeholder={exercise.sets.length
+								? 'Too hard, form breaking down…'
+								: 'Machine occupied, discomfort…'}
 						/>
 					</Field.Field>
 					<div class="grid grid-cols-2 gap-2">
@@ -417,7 +452,7 @@
 						<Button disabled={substituteSaving} onclick={substitute}>
 							{#if substituteSaving}<Spinner data-icon="inline-start" />{:else}<RefreshCwIcon
 									data-icon="inline-start"
-								/>{/if}Replace
+								/>{/if}{exercise.sets.length ? 'Switch' : 'Replace'}
 						</Button>
 					</div>
 				</div>
@@ -657,16 +692,29 @@
 			<div class="grid grid-cols-2 gap-2">
 				<Button
 					variant="outline"
-					disabled={exercise.sets.length > 0 || pendingSets.length > 0}
+					disabled={pendingSets.length > 0 || Boolean(exercise.continuedBy)}
 					onclick={() => (substituteOpen = !substituteOpen)}
 				>
-					<RefreshCwIcon data-icon="inline-start" />{exercise.originalName
-						? 'Change again'
-						: 'Replace'}
+					<RefreshCwIcon data-icon="inline-start" />{exercise.sets.length
+						? 'Switch exercise'
+						: exercise.originalName
+							? 'Change again'
+							: 'Replace'}
 				</Button>
-				<Button variant="outline" onclick={() => (skipOpen = !skipOpen)}>
-					<SkipForwardIcon data-icon="inline-start" />Skip
-				</Button>
+				{#if exercise.planned === false && exercise.sets.length === 0 && pendingSets.length === 0}
+					<Button
+						variant="outline"
+						class="text-destructive"
+						disabled={skipSaving}
+						onclick={removeExercise}
+					>
+						<TrashIcon data-icon="inline-start" />Remove
+					</Button>
+				{:else}
+					<Button variant="outline" onclick={() => (skipOpen = !skipOpen)}>
+						<SkipForwardIcon data-icon="inline-start" />Skip
+					</Button>
+				{/if}
 			</div>
 			{#if skipOpen}
 				<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">

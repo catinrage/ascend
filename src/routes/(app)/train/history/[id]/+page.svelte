@@ -11,7 +11,8 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { getWorkoutSessionDetailData } from '$lib/features/workouts/workouts.remote';
-	import { setLabel } from '$lib/domain/set-label';
+	import { satisfactionLabel } from '$lib/domain/satisfaction';
+	import { setLabel, targetLabel } from '$lib/domain/set-label';
 	import { buildWorkoutShareText } from '$lib/domain/workout-summary';
 
 	const session = $derived(await getWorkoutSessionDetailData(page.params.id!));
@@ -21,6 +22,15 @@
 			: null
 	);
 	let shareMessage = $state('');
+	const warmupLabel = $derived.by(() => {
+		if (!session?.warmupEndedAt) return null;
+		if (!session.warmupStartedAt) return 'Warm-up skipped';
+		const minutes = Math.max(
+			1,
+			Math.round((session.warmupEndedAt - session.warmupStartedAt) / 60_000)
+		);
+		return `${minutes} min warm-up`;
+	});
 
 	async function shareWorkout() {
 		if (!session) return;
@@ -110,6 +120,24 @@
 					></Card.Root
 				>
 			</div>
+			{#if session.satisfaction || session.reflection || warmupLabel}
+				<Card.Root size="sm">
+					<Card.Header>
+						<Card.Title class="text-base">How it went</Card.Title>
+						{#if satisfactionLabel(session.satisfaction)}
+							<Card.Description class="text-foreground text-lg font-semibold"
+								>{satisfactionLabel(session.satisfaction)}</Card.Description
+							>
+						{/if}
+					</Card.Header>
+					<Card.Content class="flex flex-col gap-2">
+						{#if session.reflection}<p class="text-sm whitespace-pre-wrap">
+								{session.reflection}
+							</p>{/if}
+						{#if warmupLabel}<div><Badge variant="secondary">{warmupLabel}</Badge></div>{/if}
+					</Card.Content>
+				</Card.Root>
+			{/if}
 			{#if session.energyBefore || session.energyAfter || session.difficulty || session.painLevel || session.bodyWeightG || session.sleepHours || session.soreness || session.motivation || session.notes}
 				<Card.Root size="sm">
 					<Card.Header>
@@ -152,21 +180,46 @@
 								<div class="flex items-center gap-2">
 									<DumbbellIcon /><Card.Title class="text-base">{exercise.name}</Card.Title>
 								</div>
-								<Badge variant="secondary">{exercise.sets.length} sets</Badge>
+								<Badge
+									variant="secondary"
+									class={exercise.target &&
+									!exercise.continuedBy &&
+									exercise.isSkipped !== 1 &&
+									exercise.sets.length < exercise.target.setCount
+										? 'text-warning'
+										: ''}
+									>{exercise.target && !exercise.continuedBy
+										? `${exercise.sets.length} of ${exercise.target.setCount} sets`
+										: `${exercise.sets.length} ${exercise.sets.length === 1 ? 'set' : 'sets'}`}</Badge
+								>
 							</div>
-							{#if exercise.originalName}
-								<Card.Description>
-									Replaced {exercise.originalName}{exercise.substitutionReason
-										? ` · ${exercise.substitutionReason}`
-										: ''}
-								</Card.Description>
-							{:else if exercise.isSkipped === 1}
-								<Card.Description>
-									Skipped{exercise.skipReason
-										? ` · ${exercise.skipReason.replaceAll('_', ' ')}`
-										: ''}
-								</Card.Description>
-							{/if}
+							<Card.Description class="flex flex-col gap-0.5">
+								{#if exercise.isSkipped === 1}
+									<span
+										>Skipped{exercise.skipReason
+											? ` · ${exercise.skipReason.replaceAll('_', ' ')}`
+											: ''}</span
+									>
+								{/if}
+								{#if !exercise.planned && session.trainingPlanDayId}
+									<span>Added on the day · not in the plan</span>
+								{/if}
+								{#if exercise.originalName}
+									<span
+										>Instead of {exercise.originalName}{exercise.substitutionReason
+											? ` · ${exercise.substitutionReason}`
+											: ''}</span
+									>
+								{/if}
+								{#if exercise.continuedBy}<span>Switched to {exercise.continuedBy}</span>{/if}
+								{#if exercise.target}
+									<span class="tabular-nums"
+										>Plan {targetLabel(exercise.target)}{exercise.target.targetRir !== null
+											? ` · RIR ${exercise.target.targetRir}`
+											: ''}</span
+									>
+								{/if}
+							</Card.Description>
 						</Card.Header>
 						<Card.Content class="flex flex-col gap-2">
 							{#each exercise.sets as set}
@@ -177,6 +230,9 @@
 										<p class="font-medium tabular-nums">
 											{setLabel(set)}{set.rir !== null ? ` · ${set.rir} RIR` : ''}
 										</p>
+										{#if set.targetMet === false}
+											<p class="text-warning text-xs">Below the plan</p>
+										{/if}
 										{#if plateLabel(set.plateConfigurationJson)}
 											<p class="text-muted-foreground text-xs">
 												{plateLabel(set.plateConfigurationJson)}

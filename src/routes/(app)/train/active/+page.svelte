@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/errors';
-	import { parseDecimal } from '$lib/domain/numbers';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TimerIcon from '@lucide/svelte/icons/timer';
@@ -15,12 +16,15 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
-	import * as Field from '$lib/components/ui/field';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import WorkoutExerciseCard from '$lib/components/WorkoutExerciseCard.svelte';
 	import WorkoutReadinessCard from '$lib/components/WorkoutReadinessCard.svelte';
+	import ExerciseChooser from '$lib/components/workout/ExerciseChooser.svelte';
+	import FinishWorkoutDialog, {
+		type FinishDetails
+	} from '$lib/components/workout/FinishWorkoutDialog.svelte';
+	import WarmupStep from '$lib/components/workout/WarmupStep.svelte';
+	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
 	import {
@@ -46,7 +50,10 @@
 		logSet,
 		removeLatestWorkoutSet,
 		replaceWorkoutExercise,
+		addExerciseToWorkout,
+		removeExerciseFromWorkout,
 		saveWorkoutSessionDetails,
+		setWarmup,
 		startActiveWorkout,
 		toggleExerciseSkipped
 	} from '$lib/features/workouts/workouts.remote';
@@ -74,22 +81,35 @@
 	let syncMessage = $state('');
 	let undoing = $state(false);
 	let readinessOpen = $state(false);
-	let finishReviewOpen = $state(false);
-	let finishEnergy = $state('');
-	let finishDifficulty = $state('');
-	let finishPain = $state('');
-	let finishBodyWeightKg = $state('');
-	const scoreOptions = [
-		{ value: '', label: 'Not recorded' },
-		...[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: `${value} / 5` }))
-	];
-	const painOptions = [
-		{ value: '', label: 'Not recorded' },
-		{ value: 'none', label: 'None' },
-		{ value: 'mild', label: 'Mild' },
-		{ value: 'moderate', label: 'Moderate' },
-		{ value: 'severe', label: 'Severe' }
-	];
+	let finishOpen = $state(false);
+	let finishError = $state('');
+	// Older offline copies have no warm-up fields; treat those as past the warm-up.
+	const warmingUp = $derived(workout?.warmupEndedAt === null);
+	// The exercise being done is kept in the URL (?exercise=…) so back returns to the list.
+	const selectedId = $derived(page.url.searchParams.get('exercise'));
+	const selected = $derived(
+		workout?.exercises.find((exercise) => exercise.id === selectedId) ?? null
+	);
+	const pendingCounts = $derived(
+		Object.fromEntries(
+			(workout?.exercises ?? []).map((exercise) => [
+				exercise.id,
+				currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id).length
+			])
+		)
+	);
+	const selectedDone = $derived(
+		selected?.target
+			? selected.sets.length + (pendingCounts[selected.id] ?? 0) >= selected.target.setCount
+			: false
+	);
+	const finishSummary = $derived.by(() => {
+		if (!workout) return '';
+		const sets = workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+		const trained = workout.exercises.filter((exercise) => exercise.sets.length > 0).length;
+		const minutes = Math.max(1, Math.round(sessionElapsed / 60_000));
+		return `${trained} ${trained === 1 ? 'exercise' : 'exercises'} · ${sets} ${sets === 1 ? 'set' : 'sets'} · ${minutes} min`;
+	});
 	let lastDeletedSet = $state<{
 		id: string;
 		sessionExerciseId: string;
@@ -200,38 +220,62 @@
 		}
 	}
 
-	async function finish() {
-		const bodyWeight = parseDecimal(finishBodyWeightKg);
-		if (
-			bodyWeight !== null &&
-			(!Number.isFinite(bodyWeight) || bodyWeight <= 0 || bodyWeight > 500)
-		) {
-			message = 'Enter a valid body weight or leave it blank.';
-			return;
-		}
+	async function finish(details: FinishDetails) {
 		busy = true;
-		message = '';
+		finishError = '';
 		try {
 			await syncQueuedSets();
 			if (currentPendingSets.length > 0) {
-				message = 'Reconnect so locally saved sets can sync before finishing this workout.';
+				finishError = 'Reconnect so locally saved sets can sync before finishing this workout.';
 				return;
 			}
-			const completed = await finishWorkout({
-				energyAfter: finishEnergy === '' ? null : Number(finishEnergy),
-				difficulty: finishDifficulty === '' ? null : Number(finishDifficulty),
-				painLevel:
-					finishPain === '' ? null : (finishPain as 'none' | 'mild' | 'moderate' | 'severe'),
-				bodyWeightG: bodyWeight === null ? null : Math.round(bodyWeight * 1000)
-			});
+			const completed = await finishWorkout(details);
 			localStorage.removeItem(restTimerStorageKey);
 			await clearActiveWorkoutSnapshot();
+			finishOpen = false;
 			await goto(`/train/history/${completed.id}`);
 		} catch (error) {
-			message = errorMessage(error, 'Could not finish workout.');
+			finishError = errorMessage(error, 'Could not finish workout.');
 		} finally {
 			busy = false;
 		}
+	}
+
+	async function runWorkoutAction(action: () => Promise<unknown>, fallback: string) {
+		busy = true;
+		message = '';
+		try {
+			await action();
+			await invalidateAll();
+			return true;
+		} catch (error) {
+			message = errorMessage(error, fallback);
+			return false;
+		} finally {
+			busy = false;
+		}
+	}
+
+	function warmup(action: 'start' | 'finish' | 'skip') {
+		return runWorkoutAction(() => setWarmup({ action }), 'Could not update the warm-up.');
+	}
+
+	async function addExercise(exerciseId: string) {
+		let addedId = '';
+		const ok = await runWorkoutAction(async () => {
+			addedId = (await addExerciseToWorkout({ exerciseId })).id;
+		}, 'Could not add the exercise.');
+		if (ok) await openExercise(addedId);
+	}
+
+	function openExercise(id: string | null) {
+		return goto(id ? `?exercise=${id}` : page.url.pathname, { noScroll: false });
+	}
+
+	async function removeExercise(sessionExerciseId: string) {
+		await removeExerciseFromWorkout({ sessionExerciseId });
+		await invalidateAll();
+		await openExercise(null);
 	}
 
 	async function saveSet(input: {
@@ -294,8 +338,10 @@
 		exerciseId: string,
 		reason: string | null
 	) {
-		await replaceWorkoutExercise({ sessionExerciseId, exerciseId, reason });
+		const replacement = await replaceWorkoutExercise({ sessionExerciseId, exerciseId, reason });
 		await invalidateAll();
+		// Switching mid-way creates a new entry for the remaining sets; continue there.
+		if (replacement.id !== sessionExerciseId) await openExercise(replacement.id);
 	}
 
 	async function updateSet(input: {
@@ -347,37 +393,7 @@
 <svelte:boundary>
 	<main class="flex flex-col gap-5 p-4">
 		{#if workout}
-			<header class="flex flex-col gap-1">
-				<div class="flex items-center justify-between gap-3">
-					<Badge>{serverResult.reachable ? 'ACTIVE SESSION' : 'OFFLINE MIRROR'}</Badge>
-					{#if currentPendingSets.length}<Badge variant="secondary"
-							>{currentPendingSets.length} queued</Badge
-						>{/if}
-				</div>
-				<h1 class="text-3xl font-semibold tracking-tight">{workout.dayName ?? 'Workout'}</h1>
-				<p class="text-muted-foreground text-sm tabular-nums">
-					{workout.planName ? `${workout.planName} · ` : ''}Started {new Date(
-						workout.startedAt
-					).toLocaleTimeString([], {
-						hour: 'numeric',
-						minute: '2-digit'
-					})} · {formatClock(sessionElapsed)} elapsed
-				</p>
-			</header>
-			<div class="flex flex-col gap-3" data-stagger>
-				{#if lastDeletedSet}
-					<div
-						class="bg-card border-border flex items-center justify-between gap-3 rounded-xl border p-3 shadow-sm"
-					>
-						<p class="text-sm">Latest set removed.</p>
-						<Button variant="outline" size="sm" disabled={undoing} onclick={undoRemoveSet}>
-							{#if undoing}<Spinner data-icon="inline-start" />{:else}<UndoIcon
-									data-icon="inline-start"
-								/>{/if}
-							Undo
-						</Button>
-					</div>
-				{/if}
+			{#snippet checkIn()}
 				<Button
 					class="bg-card h-auto w-full justify-between rounded-xl border px-4 py-3 text-left"
 					variant="ghost"
@@ -414,127 +430,142 @@
 						onSave={saveSessionDetails}
 					/>
 				{/if}
-				{#if restTimer && restRemaining > 0}
-					<Card.Root size="sm">
-						<Card.Content class="flex items-center justify-between gap-3 py-4">
-							<div class="flex items-center gap-3">
-								<TimerIcon />
-								<div class="flex flex-col gap-0.5">
-									<span class="font-medium">Rest</span><span class="text-muted-foreground text-sm"
-										>Take a breath, then get after it.</span
+			{/snippet}
+			<header class="flex flex-col gap-1">
+				<div class="flex items-center justify-between gap-3">
+					<Badge>{serverResult.reachable ? 'ACTIVE SESSION' : 'OFFLINE MIRROR'}</Badge>
+					{#if currentPendingSets.length}<Badge variant="secondary"
+							>{currentPendingSets.length} queued</Badge
+						>{/if}
+				</div>
+				<h1 class="text-3xl font-semibold tracking-tight">{workout.dayName ?? 'Workout'}</h1>
+				<p class="text-muted-foreground text-sm tabular-nums">
+					{workout.planName ? `${workout.planName} · ` : ''}Started {new Date(
+						workout.startedAt
+					).toLocaleTimeString([], {
+						hour: 'numeric',
+						minute: '2-digit'
+					})} · {formatClock(sessionElapsed)} elapsed
+				</p>
+			</header>
+			<div class="flex flex-col gap-3" data-stagger>
+				{#if lastDeletedSet}
+					<div
+						class="bg-card border-border flex items-center justify-between gap-3 rounded-xl border p-3 shadow-sm"
+					>
+						<p class="text-sm">Latest set removed.</p>
+						<Button variant="outline" size="sm" disabled={undoing} onclick={undoRemoveSet}>
+							{#if undoing}<Spinner data-icon="inline-start" />{:else}<UndoIcon
+									data-icon="inline-start"
+								/>{/if}
+							Undo
+						</Button>
+					</div>
+				{/if}
+				{#if warmingUp}
+					<WarmupStep
+						startedAt={workout.warmupStartedAt}
+						{now}
+						{busy}
+						onStart={() => warmup('start')}
+						onFinish={() => warmup('finish')}
+						onSkip={() => warmup('skip')}
+					/>
+					{@render checkIn()}
+				{:else if selected}
+					<Button variant="ghost" size="sm" class="self-start" onclick={() => openExercise(null)}
+						><ArrowLeftIcon data-icon="inline-start" />All exercises</Button
+					>
+					{#if restTimer && restRemaining > 0}
+						<Card.Root size="sm">
+							<Card.Content class="flex items-center justify-between gap-3 py-4">
+								<div class="flex items-center gap-3">
+									<TimerIcon />
+									<div class="flex flex-col gap-0.5">
+										<span class="font-medium">Rest</span><span class="text-muted-foreground text-sm"
+											>Take a breath, then get after it.</span
+										>
+									</div>
+								</div>
+								<div class="flex items-center gap-1.5">
+									<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
+									><Button
+										size="sm"
+										variant="outline"
+										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
+										>+15s</Button
+									>
+									<Button
+										size="sm"
+										variant="outline"
+										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
+										>+30s</Button
 									>
 								</div>
-							</div>
-							<div class="flex items-center gap-1.5">
-								<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
-								><Button
-									size="sm"
-									variant="outline"
-									onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
-									>+15s</Button
-								>
-								<Button
-									size="sm"
-									variant="outline"
-									onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
-									>+30s</Button
-								>
-							</div>
-						</Card.Content>
-					</Card.Root>
-				{/if}
-				<Card.Root>
-					<Card.Header
-						><Card.Title>Today’s exercises</Card.Title><Card.Description
-							>{workout.exercises.length} movements</Card.Description
-						></Card.Header
-					>
-					<Card.Content>
-						<p class="text-muted-foreground text-sm">Log each set as you complete it.</p>
-						{#if workout.exercises.length === 0}
-							<Button href="/train/plans" variant="outline" size="sm" class="mt-3"
-								>Add exercises to the plan</Button
-							>
-						{/if}
-					</Card.Content>
-					<Card.Footer
-						><Button class="w-full" disabled={busy} onclick={() => (finishReviewOpen = true)}
-							><CheckIcon data-icon="inline-start" />Finish workout</Button
-						></Card.Footer
-					>
-				</Card.Root>
-				{#if finishReviewOpen}
-					<Card.Root class="border-primary/40">
-						<Card.Header>
-							<Card.Title>Finish strong</Card.Title>
-							<Card.Description>Optional details make future trends more useful.</Card.Description>
-						</Card.Header>
-						<Card.Content>
-							<Field.FieldGroup>
-								<Field.FieldGroup class="grid grid-cols-2 gap-3">
-									<Field.Field>
-										<Field.FieldLabel for="finish-energy">Energy after</Field.FieldLabel>
-										<AppSelect
-											id="finish-energy"
-											options={scoreOptions}
-											bind:value={finishEnergy}
-										/>
-									</Field.Field>
-									<Field.Field>
-										<Field.FieldLabel for="finish-difficulty">Difficulty</Field.FieldLabel>
-										<AppSelect
-											id="finish-difficulty"
-											options={scoreOptions}
-											bind:value={finishDifficulty}
-										/>
-									</Field.Field>
-								</Field.FieldGroup>
-								<Field.FieldGroup class="grid grid-cols-2 gap-3">
-									<Field.Field>
-										<Field.FieldLabel for="finish-pain">Pain</Field.FieldLabel>
-										<AppSelect id="finish-pain" options={painOptions} bind:value={finishPain} />
-									</Field.Field>
-									<Field.Field>
-										<Field.FieldLabel for="finish-weight">Body weight (kg)</Field.FieldLabel>
-										<Input
-											id="finish-weight"
-											bind:value={finishBodyWeightKg}
-											type="number"
-											min="1"
-											max="500"
-											placeholder="Optional"
-										/>
-									</Field.Field>
-								</Field.FieldGroup>
-							</Field.FieldGroup>
-						</Card.Content>
-						<Card.Footer class="grid grid-cols-2 gap-2">
-							<Button variant="outline" disabled={busy} onclick={() => (finishReviewOpen = false)}
-								>Keep training</Button
-							>
-							<Button disabled={busy} onclick={finish}>
-								{#if busy}<Spinner data-icon="inline-start" />{:else}<CheckIcon
-										data-icon="inline-start"
-									/>{/if}Complete workout
-							</Button>
-						</Card.Footer>
-					</Card.Root>
-				{/if}
-				{#each workout.exercises as exercise}<WorkoutExerciseCard
-						{exercise}
+							</Card.Content>
+						</Card.Root>
+					{/if}
+					<WorkoutExerciseCard
+						exercise={selected}
 						{bars}
 						{plates}
 						substitutionOptions={workout.substitutionOptions}
-						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)}
+						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === selected.id)}
 						onLog={saveSet}
 						onUpdate={updateSet}
 						onDelete={removeSet}
 						onSubstitute={substituteExercise}
 						onRest={startRest}
 						onToggleSkip={toggleSkip}
-					/>{:else}<p class="text-muted-foreground text-sm">
-						This plan day has no exercises yet. Add them from the plan editor next.
-					</p>{/each}
+						onRemove={removeExercise}
+					/>
+					{#if selectedDone || selected.isSkipped === 1 || selected.continuedBy}
+						<Button class="w-full" onclick={() => openExercise(null)}
+							><ListChecksIcon data-icon="inline-start" />Choose the next exercise</Button
+						>
+					{/if}
+				{:else}
+					{#if restTimer && restRemaining > 0}
+						<Card.Root size="sm">
+							<Card.Content class="flex items-center justify-between gap-3 py-4">
+								<div class="flex items-center gap-3">
+									<TimerIcon />
+									<div class="flex flex-col gap-0.5">
+										<span class="font-medium">Rest</span><span class="text-muted-foreground text-sm"
+											>Take a breath, then get after it.</span
+										>
+									</div>
+								</div>
+								<div class="flex items-center gap-1.5">
+									<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
+									><Button
+										size="sm"
+										variant="outline"
+										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
+										>+15s</Button
+									>
+									<Button
+										size="sm"
+										variant="outline"
+										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
+										>+30s</Button
+									>
+								</div>
+							</Card.Content>
+						</Card.Root>
+					{/if}
+					{@render checkIn()}
+					<ExerciseChooser
+						exercises={workout.exercises}
+						{pendingCounts}
+						library={workout.substitutionOptions}
+						disabled={busy || !serverResult.reachable}
+						onAdd={addExercise}
+					/>
+					<Button class="w-full" disabled={busy} onclick={() => (finishOpen = true)}
+						><CheckIcon data-icon="inline-start" />Finish workout</Button
+					>
+				{/if}
 			</div>
 		{:else}
 			<Empty.Root class="border-border border"
@@ -554,6 +585,15 @@
 			>
 		{/if}
 		{#if message}<p class="text-destructive text-sm">{message}</p>{/if}
+		{#if workout}
+			<FinishWorkoutDialog
+				bind:open={finishOpen}
+				{busy}
+				error={finishError}
+				summary={finishSummary}
+				onFinish={finish}
+			/>
+		{/if}
 		{#if syncMessage}<p class="text-muted-foreground text-center text-xs">{syncMessage}</p>{/if}
 	</main>
 	{#snippet pending()}<AppLoading label="Loading workout" />{/snippet}
