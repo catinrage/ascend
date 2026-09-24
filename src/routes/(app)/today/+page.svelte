@@ -6,6 +6,7 @@
 	import MoonIcon from '@lucide/svelte/icons/moon';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
 	import AppLoading from '$lib/components/AppLoading.svelte';
+	import AscendLogo from '$lib/components/brand/AscendLogo.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -51,7 +52,7 @@
 				<h1 class="text-3xl font-semibold tracking-tight">{greeting}</h1>
 				<p class="text-muted-foreground text-sm">{dateLabel}</p>
 			</div>
-			<img src="/brand/ascend-icon.png" alt="Ascend" class="size-11 rounded-2xl shadow-sm" />
+			<AscendLogo class="text-foreground h-11 w-auto shrink-0" />
 		</header>
 
 		<div>
