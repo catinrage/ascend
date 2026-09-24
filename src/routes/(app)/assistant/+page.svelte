@@ -98,7 +98,7 @@
 </script>
 
 <svelte:boundary>
-	<main class="flex min-h-[calc(100dvh-7rem)] flex-col gap-4 p-4">
+	<main class="flex flex-col gap-4 px-4 pt-4 {configured ? 'pb-24' : 'pb-4'}">
 		<header class="flex items-end justify-between gap-3">
 			<div class="flex flex-col gap-1">
 				<Badge variant="outline">ASSISTANT</Badge>
@@ -186,11 +186,11 @@
 						<TriangleAlertIcon class="mt-0.5 size-4 shrink-0" />{readableError(chat.error)}
 					</p>
 				{/if}
-				<div bind:this={conversation}></div>
+				<div bind:this={conversation} class="scroll-mb-24"></div>
 			</section>
 
 			<form
-				class="bg-background/95 sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex items-end gap-2 py-2 backdrop-blur"
+				class="border-border/70 bg-background fixed inset-x-0 bottom-[calc(4rem+1px+env(safe-area-inset-bottom))] z-40 mx-auto flex w-full max-w-md items-end gap-2 border-t px-4 py-3"
 				onsubmit={(event) => {
 					event.preventDefault();
 					void send();
@@ -209,12 +209,17 @@
 						type="button"
 						size="icon"
 						variant="outline"
+						class="size-11 shrink-0"
 						aria-label="Stop"
 						onclick={() => chat.stop()}><SquareIcon /></Button
 					>
 				{:else}
-					<Button type="submit" size="icon" aria-label="Send" disabled={!draft.trim()}
-						><ArrowUpIcon /></Button
+					<Button
+						type="submit"
+						size="icon"
+						class="size-11 shrink-0"
+						aria-label="Send"
+						disabled={!draft.trim()}><ArrowUpIcon /></Button
 					>
 				{/if}
 			</form>
