@@ -51,6 +51,7 @@
 	let {
 		onRemove,
 		exercise,
+		home = false,
 		bars,
 		plates,
 		substitutionOptions,
@@ -89,6 +90,8 @@
 			sets: WorkoutSet[];
 			previousSets: WorkoutSet[];
 		};
+		/** Part of a home workout, where every exercise is added on the day and none is skipped. */
+		home?: boolean;
 		bars: { id: string; name: string; weightG: number }[];
 		plates: { weightG: number; availableCount: number }[];
 		substitutionOptions: SearchableExercise[];
@@ -153,6 +156,8 @@
 	let substitutionReason = $state('');
 	let substituteSaving = $state(false);
 	const timed = $derived(exercise.measure === 'duration');
+	// Timed sets and bodyweight exercises are often unloaded, so the weight may be left empty.
+	const weightOptional = $derived(timed || exercise.loadType === 'bodyweight');
 	const targetLabel = $derived.by(() => {
 		const target = exercise.target;
 		if (!target) return '';
@@ -184,11 +189,15 @@
 	onDestroy(() => clearInterval(holdInterval));
 	// Why this exercise is here when it is not simply the planned one.
 	const contextLabel = $derived.by(() => {
-		if (exercise.planned === false) return 'Added today';
+		if (exercise.planned === false) return home ? null : 'Added today';
 		if (!exercise.originalName) return null;
 		const reason = exercise.substitutionReason ? ` (${exercise.substitutionReason})` : '';
 		return `Instead of ${exercise.originalName}${reason}`;
 	});
+	// Exercises added on the day by mistake are removed rather than skipped.
+	const canRemove = $derived(
+		exercise.planned === false && exercise.sets.length === 0 && pendingSets.length === 0
+	);
 	const progressLabel = $derived.by(() => {
 		const done = exercise.sets.length;
 		if (exercise.continuedBy) {
@@ -328,8 +337,9 @@
 	async function save() {
 		message = '';
 		const entry = parseSetEntry(timed ? duration : reps, timed ? 'duration' : 'reps');
-		// Timed sets are often unloaded, so an empty weight means none.
-		const weight = timed && String(weightKg ?? '').trim() === '' ? 0 : parseDecimal(weightKg);
+		// An empty optional weight means none.
+		const weight =
+			weightOptional && String(weightKg ?? '').trim() === '' ? 0 : parseDecimal(weightKg);
 		const displayWeightG = Math.round((weight ?? Number.NaN) * 1000);
 		const parsedRir = parseDecimal(rir);
 		const rpeValue = parseDecimal(rpe);
@@ -479,7 +489,7 @@
 								><span class="capitalize">{set.type}</span>
 								{set.position + 1}: {set.durationSeconds !== null
 									? setLabel(set)
-									: `${set.bouts?.join('+') ?? set.reps} reps · ${((set.displayWeightG ?? 0) / 1000).toFixed(1)} kg`}{set.rir !==
+									: `${set.bouts?.join('+') ?? set.reps} reps${set.displayWeightG ? ` · ${(set.displayWeightG / 1000).toFixed(1)} kg` : ''}`}{set.rir !==
 								null
 									? ` · ${set.rir} RIR`
 									: ''}</span
@@ -519,7 +529,7 @@
 							<span class="tabular-nums"
 								>{set.durationSeconds
 									? setLabel({ ...set, durationSeconds: set.durationSeconds })
-									: `${set.bouts?.join('+') ?? set.reps} reps · ${(set.displayWeightG / 1000).toFixed(1)} kg`}</span
+									: `${set.bouts?.join('+') ?? set.reps} reps${set.displayWeightG ? ` · ${(set.displayWeightG / 1000).toFixed(1)} kg` : ''}`}</span
 							>
 						</div>
 					{/each}
@@ -563,7 +573,7 @@
 				{/if}
 				<Field.Field>
 					<Field.FieldLabel for={`${exercise.id}-weight`}
-						>Weight kg{#if timed}
+						>Weight kg{#if weightOptional}
 							<span class="text-muted-foreground">optional</span>{/if}</Field.FieldLabel
 					>
 					<Input
@@ -572,7 +582,7 @@
 						inputmode="decimal"
 						min="0"
 						type="number"
-						placeholder={timed ? '—' : undefined}
+						placeholder={weightOptional ? '—' : undefined}
 					/>
 				</Field.Field>
 			</Field.FieldGroup>
@@ -689,7 +699,7 @@
 					data-icon="inline-start"
 				/>{editingId ? 'Save correction' : 'Log set'}
 			</Button>
-			<div class="grid grid-cols-2 gap-2">
+			<div class="grid {canRemove || !home ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
 				<Button
 					variant="outline"
 					disabled={pendingSets.length > 0 || Boolean(exercise.continuedBy)}
@@ -701,7 +711,7 @@
 							? 'Change again'
 							: 'Replace'}
 				</Button>
-				{#if exercise.planned === false && exercise.sets.length === 0 && pendingSets.length === 0}
+				{#if canRemove}
 					<Button
 						variant="outline"
 						class="text-destructive"
@@ -710,7 +720,7 @@
 					>
 						<TrashIcon data-icon="inline-start" />Remove
 					</Button>
-				{:else}
+				{:else if !home}
 					<Button variant="outline" onclick={() => (skipOpen = !skipOpen)}>
 						<SkipForwardIcon data-icon="inline-start" />Skip
 					</Button>

@@ -8,6 +8,13 @@ describe('setLabel', () => {
 		);
 	});
 
+	it('shows only the reps for unloaded counted sets', () => {
+		expect(setLabel({ reps: 12, durationSeconds: null, displayWeightG: 0 })).toBe('12 reps');
+		expect(setLabel({ reps: 10, durationSeconds: null, displayWeightG: null, bouts: [6, 4] })).toBe(
+			'6+4 reps'
+		);
+	});
+
 	it('shows only the time for unloaded timed sets', () => {
 		expect(setLabel({ reps: null, durationSeconds: 45, displayWeightG: 0 })).toBe('45 s');
 	});

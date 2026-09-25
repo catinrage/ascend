@@ -14,7 +14,18 @@
 
 	const progress = $derived(await getExerciseProgressData(page.params.id!));
 	const timed = $derived(progress?.exercise.measure === 'duration');
-	// Rep exercises trend by best estimated 1RM (kg); timed ones by the longest unbroken hold (s).
+	// Rep exercises never done with a load (dead bugs, knee push-ups) have no 1RM to estimate.
+	const unloaded = $derived(
+		!timed &&
+			(progress?.sessions ?? []).every((session) =>
+				session.sets.every((set) => !set.displayWeightG)
+			)
+	);
+	/** Reps done without a pause: the biggest part of a rest-paused set. */
+	const unbrokenReps = (set: { reps: number | null; bouts: number[] | null }) =>
+		set.bouts?.length ? Math.max(...set.bouts) : (set.reps ?? 0);
+	// Rep exercises trend by best estimated 1RM (kg), or by the most unbroken reps when never
+	// loaded; timed ones by the longest unbroken hold (s).
 	const trend = $derived(
 		progress
 			? progress.sessions
@@ -27,7 +38,9 @@
 						}),
 						value: timed
 							? Math.max(0, ...session.sets.map(longestBout))
-							: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
+							: unloaded
+								? Math.max(0, ...session.sets.map(unbrokenReps))
+								: Math.max(0, ...session.sets.map((set) => set.estimated1rmG ?? 0)) / 1000
 					}))
 					.filter((point) => point.value > 0)
 			: []
@@ -50,16 +63,22 @@
 			{#if trend.length > 1}
 				<Card.Root>
 					<Card.Header>
-						<Card.Title>{timed ? 'Time trend' : 'Strength trend'}</Card.Title>
+						<Card.Title
+							>{timed ? 'Time trend' : unloaded ? 'Rep trend' : 'Strength trend'}</Card.Title
+						>
 						<Card.Description
 							>{timed
 								? 'Longest unbroken hold in each session'
-								: 'Best estimated one-rep max in each session'}</Card.Description
+								: unloaded
+									? 'Most reps in one unbroken set in each session'
+									: 'Best estimated one-rep max in each session'}</Card.Description
 						>
 					</Card.Header>
 					<Card.Content>
 						{#if timed}
 							<TrendChart points={trend} valueName="Longest hold" unit="s" decimals={0} />
+						{:else if unloaded}
+							<TrendChart points={trend} valueName="Most reps" unit="reps" decimals={0} />
 						{:else}
 							<TrendChart points={trend} valueName="Best estimated 1RM" unit="kg" />
 						{/if}

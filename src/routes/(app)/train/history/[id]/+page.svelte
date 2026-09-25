@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import CheckCircleIcon from '@lucide/svelte/icons/circle-check';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import ShareIcon from '@lucide/svelte/icons/share-2';
@@ -21,6 +22,8 @@
 			? Math.max(1, Math.round((session.endedAt - session.startedAt) / 60_000))
 			: null
 	);
+	// Bodyweight home workouts move no load, so they count exercises instead of volume.
+	const showExerciseCount = $derived(session?.kind === 'home' && session.volumeG === 0);
 	let shareMessage = $state('');
 	const warmupLabel = $derived.by(() => {
 		if (!session?.warmupEndedAt) return null;
@@ -113,10 +116,15 @@
 				>
 				<Card.Root size="sm"
 					><Card.Content class="py-4 text-center"
-						><p class="text-2xl font-semibold tabular-nums">
-							{(session.volumeG / 1000).toFixed(0)}
-						</p>
-						<p class="text-muted-foreground text-xs">kg volume</p></Card.Content
+						>{#if showExerciseCount}<p class="text-2xl font-semibold tabular-nums">
+								{session.exercises.filter((exercise) => exercise.sets.length > 0).length}
+							</p>
+							<p class="text-muted-foreground text-xs">exercises</p>{:else}<p
+								class="text-2xl font-semibold tabular-nums"
+							>
+								{(session.volumeG / 1000).toFixed(0)}
+							</p>
+							<p class="text-muted-foreground text-xs">kg volume</p>{/if}</Card.Content
 					></Card.Root
 				>
 			</div>
@@ -178,7 +186,16 @@
 						<Card.Header>
 							<div class="flex items-center justify-between gap-3">
 								<div class="flex items-center gap-2">
-									<DumbbellIcon /><Card.Title class="text-base">{exercise.name}</Card.Title>
+									<DumbbellIcon /><Card.Title class="text-base"
+										><a
+											href={`/progress/${exercise.exerciseId}`}
+											class="hover:text-primary flex items-center gap-1"
+											>{exercise.name}<ChevronRightIcon
+												class="text-muted-foreground size-4 print:hidden"
+												aria-hidden="true"
+											/></a
+										></Card.Title
+									>
 								</div>
 								<Badge
 									variant="secondary"

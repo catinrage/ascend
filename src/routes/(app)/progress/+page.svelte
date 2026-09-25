@@ -169,8 +169,8 @@
 					<Card.Header>
 						<Card.Title>Records</Card.Title>
 						<Card.Description
-							>Estimated one-rep max from sets of 12 reps or fewer, or the longest unbroken hold for
-							timed exercises</Card.Description
+							>Estimated one-rep max from sets of 12 reps or fewer, the most reps for bodyweight
+							exercises, or the longest unbroken hold for timed exercises</Card.Description
 						>
 					</Card.Header>
 					<Card.Content class="flex flex-col gap-3">
@@ -188,6 +188,9 @@
 												Best load {(record.maxWeightG / 1000).toFixed(1)} kg
 											</p>
 										{/if}
+									{:else if record.maxWeightG === 0}
+										<p>{record.maxReps} reps best set</p>
+										<p class="text-muted-foreground text-xs">Bodyweight</p>
 									{:else}
 										<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
 										<p class="text-muted-foreground text-xs">

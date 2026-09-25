@@ -13,6 +13,7 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import { Progress } from '$lib/components/ui/progress';
 	import { Separator } from '$lib/components/ui/separator';
+	import HomeWorkoutCard from '$lib/components/workout/HomeWorkoutCard.svelte';
 	import { whenLabel } from '$lib/domain/schedule';
 	import { getTodayData } from '$lib/features/workouts/workouts.remote';
 
@@ -60,7 +61,11 @@
 				<Card.Root>
 					<Card.Header>
 						<div class="flex items-center justify-between gap-3">
-							<Card.Title>Workout in progress</Card.Title>
+							<Card.Title
+								>{today.activeWorkout.kind === 'home'
+									? 'Home workout in progress'
+									: 'Workout in progress'}</Card.Title
+							>
 							<Badge>Active</Badge>
 						</div>
 						<Card.Description>
@@ -154,6 +159,13 @@
 				</Empty.Root>
 			{/if}
 		</div>
+
+		{#if !today.activeWorkout}
+			<HomeWorkoutCard
+				last={today.lastHomeWorkout}
+				offDay={!today.plan || Boolean(today.restDay)}
+			/>
+		{/if}
 
 		<div class="grid grid-cols-2 gap-3">
 			<Card.Root size="sm">

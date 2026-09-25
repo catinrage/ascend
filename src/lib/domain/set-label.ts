@@ -17,8 +17,8 @@ type TargetAmount = {
 const kg = (grams: number | null) => `${((grams ?? 0) / 1000).toFixed(1)} kg`;
 
 /**
- * `80.0 kg × 10` for counted sets; `45 s` or `10.0 kg · 1:30` for timed ones. Broken
- * sets show their bouts: `80.0 kg × 5+3+2`, `10+10+10 s`.
+ * `80.0 kg × 10` for counted sets and `12 reps` for unloaded ones; `45 s` or `10.0 kg · 1:30`
+ * for timed ones. Broken sets show their bouts: `80.0 kg × 5+3+2`, `10+10+10 s`.
  */
 export function setLabel(set: SetAmount): string {
 	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
@@ -26,7 +26,8 @@ export function setLabel(set: SetAmount): string {
 		const time = bouts ? boutTimes(bouts) : formatDuration(set.durationSeconds);
 		return set.displayWeightG ? `${kg(set.displayWeightG)} · ${time}` : time;
 	}
-	return `${kg(set.displayWeightG)} × ${bouts ? bouts.join('+') : (set.reps ?? '—')}`;
+	const reps = bouts ? bouts.join('+') : (set.reps ?? '—');
+	return set.displayWeightG ? `${kg(set.displayWeightG)} × ${reps}` : `${reps} reps`;
 }
 
 function boutTimes(bouts: number[]) {

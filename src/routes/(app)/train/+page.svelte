@@ -14,6 +14,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import HomeWorkoutCard from '$lib/components/workout/HomeWorkoutCard.svelte';
 	import { WEEKDAY_NAMES, whenLabel } from '$lib/domain/schedule';
 	import { getTrainOverview } from '$lib/features/training/training.remote';
 	import { startActiveWorkout } from '$lib/features/workouts/workouts.remote';
@@ -78,7 +79,11 @@
 		{#if data.activeWorkout}
 			<Card.Root class="border-primary/40">
 				<Card.Header>
-					<Card.Title>Workout in progress</Card.Title>
+					<Card.Title
+						>{data.activeWorkout.kind === 'home'
+							? 'Home workout in progress'
+							: 'Workout in progress'}</Card.Title
+					>
 					<Card.Description
 						>Started {minutesSince(data.activeWorkout.startedAt)} ago.</Card.Description
 					>
@@ -131,6 +136,12 @@
 			</Empty.Root>
 		{/if}
 
+		<HomeWorkoutCard
+			last={data.lastHomeWorkout}
+			offDay={!data.overview || Boolean(data.restDay)}
+			disabled={Boolean(data.activeWorkout)}
+		/>
+
 		<ListGroup title="More">
 			{#if data.overview}
 				<ListRow
@@ -154,7 +165,7 @@
 				href="/train/history"
 				icon={HistoryIcon}
 				label="History"
-				description="Every workout exactly as you logged it"
+				description="Every gym and home workout exactly as you logged it"
 			/>
 		</ListGroup>
 	</main>
