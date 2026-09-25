@@ -14,6 +14,7 @@ import {
 	getToday,
 	logWorkoutSet,
 	setWorkoutExerciseSkipped,
+	startHomeWorkout,
 	startWorkout,
 	updateWorkoutSet,
 	updateActiveWorkoutSession
@@ -66,6 +67,7 @@ export const startActiveWorkout = command(
 	z.object({ planDayId: z.uuid().optional() }),
 	async ({ planDayId }) => startWorkout(planDayId)
 );
+export const startHomeWorkoutSession = command(z.object({}), async () => startHomeWorkout());
 export const finishWorkout = command(finishWorkoutSchema, async (input) =>
 	finishActiveWorkout(input)
 );

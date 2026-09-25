@@ -289,6 +289,7 @@ function csvRows(dataset: CsvDataset): {
 					ws.started_at AS started_at,
 					ws.ended_at AS ended_at,
 					ws.status,
+					ws.kind,
 					tp.name AS plan,
 					COALESCE(tpd.title, tpd.name) AS workout,
 					ROUND((ws.ended_at - ws.started_at) / 60000.0, 1) AS duration_minutes,

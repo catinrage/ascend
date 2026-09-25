@@ -29,7 +29,8 @@ import {
 	resolveSequentialDay,
 	resolveWeeklyDay
 } from '$lib/domain/schedule';
-import { setTypeSchema } from '$lib/schemas/common';
+import { sessionName } from '$lib/domain/session-name';
+import { setTypeSchema, type SessionKind } from '$lib/schemas/common';
 import type {
 	logWorkoutSetSchema,
 	finishWorkoutSchema,
@@ -38,6 +39,7 @@ import type {
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
 import { UserError } from '$lib/server/errors';
+import { getLastHomeWorkout, homeExerciseSuggestions } from './home';
 
 /** Replaces the stored bouts column with the parsed list. */
 function withBouts<T extends { boutsJson: string | null }>({ boutsJson, ...set }: T) {
@@ -127,11 +129,17 @@ export async function getPlanDays(planId: string) {
 	return db.select().from(trainingPlanDays).where(eq(trainingPlanDays.planId, planId));
 }
 
-export async function getLastCompletedSession() {
+/** The latest finished workout, of one kind when given. */
+export async function getLastCompletedSession(kind?: SessionKind) {
 	const rows = await db
 		.select()
 		.from(workoutSessions)
-		.where(eq(workoutSessions.status, 'completed'))
+		.where(
+			and(
+				eq(workoutSessions.status, 'completed'),
+				kind ? eq(workoutSessions.kind, kind) : undefined
+			)
+		)
 		.orderBy(desc(workoutSessions.endedAt))
 		.limit(1);
 	return rows[0] ?? null;
@@ -152,9 +160,11 @@ export async function getWorkoutHistory(limit = 50) {
 	return Promise.all(
 		sessions.map(async ({ session, dayName, dayTitle }) => {
 			const sessionExercises = await db
-				.select({ id: workoutSessionExercises.id })
+				.select({ id: workoutSessionExercises.id, name: exercises.name })
 				.from(workoutSessionExercises)
-				.where(eq(workoutSessionExercises.sessionId, session.id));
+				.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+				.where(eq(workoutSessionExercises.sessionId, session.id))
+				.orderBy(asc(workoutSessionExercises.position));
 			const sets = await Promise.all(
 				sessionExercises.map((exercise) =>
 					db.select().from(workoutSets).where(eq(workoutSets.sessionExerciseId, exercise.id))
@@ -167,10 +177,15 @@ export async function getWorkoutHistory(limit = 50) {
 			);
 			return {
 				id: session.id,
+				kind: session.kind,
 				endedAt: session.endedAt,
 				startedAt: session.startedAt,
-				name: dayTitle ?? dayName ?? 'Workout',
+				name: sessionName({ kind: session.kind, dayTitle, dayName }),
 				exerciseCount: sessionExercises.length,
+				// What was actually done, which is what tells home workouts apart.
+				exerciseNames: sessionExercises
+					.filter((_, index) => sets[index].length > 0)
+					.map((exercise) => exercise.name),
 				setCount: completedSets.length,
 				volumeG
 			};
@@ -197,6 +212,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 	const exerciseRows = await db
 		.select({
 			id: workoutSessionExercises.id,
+			exerciseId: workoutSessionExercises.exerciseId,
 			position: workoutSessionExercises.position,
 			name: exercises.name,
 			measure: exercises.measure,
@@ -291,7 +307,11 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 	const allSets = sessionExercises.flatMap((exercise) => exercise.sets);
 	return {
 		...result.session,
-		name: result.dayTitle ?? result.dayName ?? 'Workout',
+		name: sessionName({
+			kind: result.session.kind,
+			dayTitle: result.dayTitle,
+			dayName: result.dayName
+		}),
 		planName: result.planName,
 		exercises: withContinuations(sessionExercises),
 		setCount: allSets.length,
@@ -387,6 +407,7 @@ export async function getExerciseProgress(exerciseId: string) {
 	const rows = await db
 		.select({
 			sessionId: workoutSessions.id,
+			kind: workoutSessions.kind,
 			startedAt: workoutSessions.startedAt,
 			endedAt: workoutSessions.endedAt,
 			dayName: trainingPlanDays.name,
@@ -442,7 +463,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			id: row.sessionId,
 			startedAt: row.startedAt,
 			endedAt: row.endedAt,
-			name: row.dayTitle ?? row.dayName ?? 'Workout',
+			name: sessionName(row),
 			sets: []
 		};
 		const bouts = parseBouts(row.boutsJson);
@@ -514,28 +535,15 @@ export async function getActiveWorkout() {
 	return rows[0] ?? null;
 }
 
-/** Starts the next scheduled day, or a specific day of the active plan when one is chosen. */
-export async function startWorkout(planDayId?: string) {
-	const existing = await getActiveWorkout();
-	if (existing) return existing;
-
-	const resolution = await resolveToday();
-	if (!resolution.plan) throw new UserError('Create an active plan before starting a workout.');
-	if (!planDayId && resolution.restDay) {
-		throw new UserError(
-			'Today is a rest day in your schedule. Choose a day on Train to train anyway.'
-		);
-	}
-	const chosenDay = planDayId
-		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === planDayId)
-		: resolution.nextDay;
-	if (!chosenDay) throw new UserError('That day is not part of your current plan.');
-
+function newSession(origin: {
+	kind: SessionKind;
+	trainingPlanId: string | null;
+	trainingPlanDayId: string | null;
+}) {
 	const timestamp = Date.now();
-	const session = {
+	return {
 		id: crypto.randomUUID(),
-		trainingPlanId: resolution.plan.id,
-		trainingPlanDayId: chosenDay.id,
+		...origin,
 		scheduledDate: timestamp,
 		arrivedAt: timestamp,
 		startedAt: timestamp,
@@ -554,6 +562,33 @@ export async function startWorkout(planDayId?: string) {
 		createdAt: timestamp,
 		updatedAt: timestamp
 	};
+}
+
+/** Starts the next scheduled day, or a specific day of the active plan when one is chosen. */
+export async function startWorkout(planDayId?: string) {
+	const existing = await getActiveWorkout();
+	if (existing?.kind === 'home') {
+		throw new UserError('Finish or cancel your home workout before starting a gym workout.');
+	}
+	if (existing) return existing;
+
+	const resolution = await resolveToday();
+	if (!resolution.plan) throw new UserError('Create an active plan before starting a workout.');
+	if (!planDayId && resolution.restDay) {
+		throw new UserError(
+			'Today is a rest day in your schedule. Choose a day on Train to train anyway.'
+		);
+	}
+	const chosenDay = planDayId
+		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === planDayId)
+		: resolution.nextDay;
+	if (!chosenDay) throw new UserError('That day is not part of your current plan.');
+
+	const session = newSession({
+		kind: 'gym',
+		trainingPlanId: resolution.plan.id,
+		trainingPlanDayId: chosenDay.id
+	});
 	const planExercises = await db
 		.select()
 		.from(plannedExercises)
@@ -586,6 +621,21 @@ export async function startWorkout(planDayId?: string) {
 		}
 	});
 
+	return session;
+}
+
+/**
+ * Starts a home workout for an off-gym day. It needs no plan and does not count as a plan
+ * day: exercises are added as they are done, and the gym rotation carries on unchanged.
+ */
+export async function startHomeWorkout() {
+	const existing = await getActiveWorkout();
+	if (existing?.kind === 'home') return existing;
+	if (existing) {
+		throw new UserError('Finish or cancel your gym workout before starting a home workout.');
+	}
+	const session = newSession({ kind: 'home', trainingPlanId: null, trainingPlanDayId: null });
+	db.insert(workoutSessions).values(session).run();
 	return session;
 }
 
@@ -722,6 +772,8 @@ export async function getActiveWorkoutDetail() {
 		planName: plan[0]?.name ?? null,
 		dayName: day[0]?.title ?? day[0]?.name ?? null,
 		substitutionOptions,
+		// One-tap adds for a home workout, which starts without any exercises.
+		homeSuggestionIds: session.kind === 'home' ? homeExerciseSuggestions(session.id) : [],
 		exercises: withContinuations(loaded)
 	};
 }
@@ -999,6 +1051,10 @@ export async function updateActiveWorkoutSession(input: typeof updateWorkoutSess
 export async function finishActiveWorkout(input: typeof finishWorkoutSchema._output) {
 	const session = await getActiveWorkout();
 	if (!session) throw new UserError('There is no active workout to finish.');
+	// A home workout is only what was done, so an empty one would just be noise in history.
+	if (session.kind === 'home' && loggedSetsInSession(session.id) === 0) {
+		throw new UserError('Log at least one set before finishing, or cancel the home workout.');
+	}
 	const timestamp = Date.now();
 	await db
 		.update(workoutSessions)
@@ -1013,6 +1069,20 @@ export async function finishActiveWorkout(input: typeof finishWorkoutSchema._out
 	return { id: session.id, endedAt: timestamp };
 }
 
+function loggedSetsInSession(sessionId: string) {
+	return (
+		db
+			.select({ value: count() })
+			.from(workoutSets)
+			.innerJoin(
+				workoutSessionExercises,
+				eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+			)
+			.where(eq(workoutSessionExercises.sessionId, sessionId))
+			.get()?.value ?? 0
+	);
+}
+
 type RestDay = {
 	id: string;
 	name: string;
@@ -1023,7 +1093,8 @@ type RestDay = {
 
 export async function resolveToday() {
 	const plan = await getActivePlan();
-	const lastSession = await getLastCompletedSession();
+	// Home workouts are outside the plan: the rotation and "last trained" follow the gym.
+	const lastSession = await getLastCompletedSession('gym');
 	const activeWorkout = await getActiveWorkout();
 
 	let nextDay: { id: string; name: string | null; title: string | null } | null = null;
@@ -1077,7 +1148,7 @@ export async function resolveToday() {
 			? { id: lastSession.id, endedAt: lastSession.endedAt, status: lastSession.status }
 			: null,
 		activeWorkout: activeWorkout
-			? { id: activeWorkout.id, startedAt: activeWorkout.startedAt }
+			? { id: activeWorkout.id, kind: activeWorkout.kind, startedAt: activeWorkout.startedAt }
 			: null
 	};
 }
@@ -1143,5 +1214,11 @@ export async function getToday() {
 		getBodyOverview(),
 		getNutritionDay(Date.now())
 	]);
-	return { ...resolution, body, nutrition, now: Date.now() };
+	return {
+		...resolution,
+		lastHomeWorkout: getLastHomeWorkout(),
+		body,
+		nutrition,
+		now: Date.now()
+	};
 }

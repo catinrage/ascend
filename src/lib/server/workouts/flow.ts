@@ -73,7 +73,10 @@ export async function updateWarmup(input: typeof warmupActionSchema._output) {
 	return { id: session.id, ...changes };
 }
 
-/** Adds an exercise that is not in the plan (an extra plank at the end) to the workout. */
+/**
+ * Adds an exercise that is not in the plan (an extra plank at the end) to the workout. A
+ * home workout is built entirely this way.
+ */
 export async function addWorkoutExercise(input: typeof addWorkoutExerciseSchema._output) {
 	const session = await requireActiveWorkout('adding exercises');
 	const exercise = requireActiveExercise(input.exerciseId);

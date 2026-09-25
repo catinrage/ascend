@@ -25,6 +25,7 @@ const DATA_NOTES = `Data conventions (important for correct numbers):
 - Booleans are 0/1 integers.
 - Training plans: training_plans (status active, draft, archived) → training_plan_days → planned_exercises → planned_sets.
 - Workouts: workout_sessions (status active, completed, abandoned) → workout_session_exercises → workout_sets.
+  workout_sessions.kind is 'gym' for a day of the training plan or 'home' for exercises done at home on an off-gym day (no plan or plan day; not part of the coach's program).
   workout_sets.display_weight_g is the weight as entered (per hand for dumbbells); type 'warmup' sets do not count for records.
 - exercises.measure is 'reps' or 'duration'. Timed exercises (planks, hangs, stretches, cardio) store workout_sets.duration_seconds with reps NULL, and planned_sets.target_duration_seconds instead of min_reps/max_reps.
   A set done in pieces has workout_sets.bouts_json (e.g. [10,10,10]: a 30 s hang done as three 10 s hangs, or [5,3,2] reps with pauses); reps/duration_seconds hold the total. Treat such a set as below the prescription, not as an unbroken one.
