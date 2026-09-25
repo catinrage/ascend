@@ -38,6 +38,9 @@ export const setTypeSchema = z.enum([
 export const setStatusSchema = z.enum(['planned', 'completed', 'skipped', 'unplanned']);
 
 export const sessionStatusSchema = z.enum(['active', 'completed', 'abandoned']);
+/** A gym day from the training plan, or exercises done at home outside the plan. */
+export const sessionKindSchema = z.enum(['gym', 'home']);
+export type SessionKind = z.infer<typeof sessionKindSchema>;
 export const planStatusSchema = z.enum(['draft', 'active', 'completed', 'archived']);
 export const scheduleModeSchema = z.enum(['weekly', 'sequential']);
 

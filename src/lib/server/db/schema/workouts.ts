@@ -25,6 +25,9 @@ export const workoutSessions = sqliteTable('workout_sessions', {
 	// How the owner felt about the session when finishing it: 1 (rough) to 5 (great).
 	satisfaction: integer('satisfaction'),
 	reflection: text('reflection'),
+	// 'gym' for a day of the training plan; 'home' for exercises done outside the plan on an
+	// off-gym day. Home sessions have no plan or day and never move the plan rotation.
+	kind: text('kind').notNull().default('gym'),
 	status: text('status').notNull().default('active'),
 	createdAt: integer('created_at').notNull(),
 	updatedAt: integer('updated_at').notNull()

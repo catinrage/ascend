@@ -16,6 +16,7 @@ import { uuidSchema } from '$lib/schemas/common';
 import * as plans from '$lib/server/training/plans';
 import { getActivePlanSchedule, saveActivePlanSchedule } from '$lib/server/training/service';
 import { getActiveWorkout, resolveToday } from '$lib/server/workouts/service';
+import { getLastHomeWorkout } from '$lib/server/workouts/home';
 
 export const getPlans = query(async () => plans.listPlanSummaries());
 export const getPlanEditorData = query(uuidSchema, async (id) => plans.getPlanEditor(id));
@@ -63,7 +64,8 @@ export const getTrainOverview = query(async () => {
 		nextDayId: today.nextDay?.id ?? null,
 		restDay: today.restDay,
 		activeWorkout: activeWorkout
-			? { id: activeWorkout.id, startedAt: activeWorkout.startedAt }
-			: null
+			? { id: activeWorkout.id, kind: activeWorkout.kind, startedAt: activeWorkout.startedAt }
+			: null,
+		lastHomeWorkout: getLastHomeWorkout()
 	};
 });

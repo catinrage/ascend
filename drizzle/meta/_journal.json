@@ -50,6 +50,13 @@
 			"when": 1790234862941,
 			"tag": "0006_workout_flow",
 			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "6",
+			"when": 1790347300150,
+			"tag": "0007_home_workouts",
+			"breakpoints": true
 		}
 	]
 }

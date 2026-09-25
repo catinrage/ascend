@@ -1,0 +1,1 @@
+ALTER TABLE `workout_sessions` ADD `kind` text DEFAULT 'gym' NOT NULL;

@@ -7,6 +7,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import HouseIcon from '@lucide/svelte/icons/house';
 	import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -28,6 +29,7 @@
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
+	import { HOME_WORKOUT_NAME } from '$lib/domain/session-name';
 	import {
 		clearActiveWorkoutSnapshot,
 		getActiveWorkoutSnapshot,
@@ -57,6 +59,7 @@
 		saveWorkoutSessionDetails,
 		setWarmup,
 		startActiveWorkout,
+		startHomeWorkoutSession,
 		toggleExerciseSkipped
 	} from '$lib/features/workouts/workouts.remote';
 
@@ -90,8 +93,11 @@
 	let finishError = $state('');
 	let cancelOpen = $state(false);
 	let cancelError = $state('');
-	// Older offline copies have no warm-up fields; treat those as past the warm-up.
-	const warmingUp = $derived(workout?.warmupEndedAt === null);
+	// Exercises done at home, outside the plan. Older offline copies have no kind: gym.
+	const home = $derived(workout?.kind === 'home');
+	// Older offline copies have no warm-up fields; treat those as past the warm-up. Home
+	// workouts have no warm-up step.
+	const warmingUp = $derived(!home && workout?.warmupEndedAt === null);
 	// The exercise being done is kept in the URL (?exercise=…) so back returns to the list.
 	const selectedId = $derived(page.url.searchParams.get('exercise'));
 	const selected = $derived(
@@ -226,6 +232,19 @@
 				error,
 				'Could not start a workout. If today is a rest day, choose a day on Train.'
 			);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function startHome() {
+		busy = true;
+		message = '';
+		try {
+			await startHomeWorkoutSession({});
+			await invalidateAll();
+		} catch (error) {
+			message = errorMessage(error, 'Could not start a home workout.');
 		} finally {
 			busy = false;
 		}
@@ -470,7 +489,9 @@
 							>{currentPendingSets.length} queued</Badge
 						>{/if}
 				</div>
-				<h1 class="text-3xl font-semibold tracking-tight">{workout.dayName ?? 'Workout'}</h1>
+				<h1 class="text-3xl font-semibold tracking-tight">
+					{home ? HOME_WORKOUT_NAME : (workout.dayName ?? 'Workout')}
+				</h1>
 				<p class="text-muted-foreground text-sm tabular-nums">
 					{workout.planName ? `${workout.planName} · ` : ''}Started {new Date(
 						workout.startedAt
@@ -540,6 +561,7 @@
 					{/if}
 					<WorkoutExerciseCard
 						exercise={selected}
+						{home}
 						{bars}
 						{plates}
 						substitutionOptions={workout.substitutionOptions}
@@ -552,7 +574,8 @@
 						onToggleSkip={toggleSkip}
 						onRemove={removeExercise}
 					/>
-					{#if selectedDone || selected.isSkipped === 1 || selected.continuedBy}
+					<!-- Exercises without a target (added on the day, or at home) are done when you say so. -->
+					{#if selectedDone || selected.isSkipped === 1 || selected.continuedBy || (!selected.target && selected.sets.length + (pendingCounts[selected.id] ?? 0) > 0)}
 						<Button class="w-full" onclick={() => openExercise(null)}
 							><ListChecksIcon data-icon="inline-start" />Choose the next exercise</Button
 						>
@@ -591,6 +614,8 @@
 					<ExerciseChooser
 						exercises={workout.exercises}
 						{pendingCounts}
+						{home}
+						suggestionIds={workout.homeSuggestionIds ?? []}
 						library={workout.substitutionOptions}
 						disabled={busy || !serverResult.reachable}
 						onAdd={addExercise}
@@ -619,7 +644,11 @@
 						>{#if busy}<Spinner data-icon="inline-start" />{/if}<PlayIcon
 							data-icon="inline-start"
 						/>Start workout</Button
-					><Button href="/train" variant="outline">Choose a day</Button></Empty.Content
+					><Button href="/train" variant="outline">Choose a day</Button><Button
+						variant="outline"
+						disabled={busy}
+						onclick={startHome}><HouseIcon data-icon="inline-start" />Home workout</Button
+					></Empty.Content
 				></Empty.Root
 			>
 		{/if}

@@ -10,7 +10,7 @@
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import TrendChart from '$lib/components/charts/TrendChart.svelte';
-	import { sevenDayAverage } from '$lib/domain/body';
+	import { dailyAverages, sevenDayAverage } from '$lib/domain/body';
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -43,18 +43,18 @@
 		])
 	);
 	const activePhase = $derived(phases.find((phase) => phase.endsAt === null) ?? null);
+	// One point per day: several weigh-ins on the same day are averaged.
 	const weightPoints = $derived(
-		history
-			.slice(0, 30)
-			.reverse()
-			.map((entry) => {
-				const average = sevenDayAverage(history, entry.measuredAt);
+		dailyAverages(history)
+			.slice(-30)
+			.map((day) => {
+				const average = sevenDayAverage(history, day.measuredAt);
 				return {
-					label: new Date(entry.measuredAt).toLocaleDateString(undefined, {
+					label: new Date(day.measuredAt).toLocaleDateString(undefined, {
 						month: 'short',
 						day: 'numeric'
 					}),
-					value: entry.weightG / 1000,
+					value: day.weightG / 1000,
 					trend: average === null ? null : average / 1000
 				};
 			})
@@ -291,12 +291,14 @@
 			<Card.Root>
 				<Card.Header>
 					<Card.Title>Weight trend</Card.Title>
-					<Card.Description>Your latest {weightPoints.length} weigh-ins</Card.Description>
+					<Card.Description
+						>Your latest {weightPoints.length} days; days with several weigh-ins show their average</Card.Description
+					>
 				</Card.Header>
 				<Card.Content>
 					<TrendChart
 						points={weightPoints}
-						valueName="Daily weight"
+						valueName="Day average"
 						trendName="7-day average"
 						unit="kg"
 					/>

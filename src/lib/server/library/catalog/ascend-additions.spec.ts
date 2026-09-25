@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import upstream from './exercise-library.json';
 import { ascendAdditions } from './ascend-additions';
-import type { CatalogExercise } from './plan';
+import { catalogMeasure, type CatalogExercise } from './plan';
 
 const upstreamCatalog = upstream as CatalogExercise[];
 const catalog = [...upstreamCatalog, ...ascendAdditions];
@@ -43,6 +43,21 @@ const month1 = [
 	'Hyperextensions (Back Extensions)'
 ];
 
+// What the owner does at home on off-gym days, and whether each is timed or counted.
+const home: [name: string, measure: 'duration' | 'reps'][] = [
+	['Plank', 'duration'],
+	['Dead Bug', 'reps'],
+	['Bird Dog', 'reps'],
+	['Glute Bridge', 'reps'],
+	['Bodyweight Squat', 'reps'],
+	['Bodyweight Lunge', 'reps'],
+	['Wall Push-Up', 'reps'],
+	['Knee Push-Up', 'reps'],
+	['Doorway Chest Stretch', 'duration'],
+	['Anterior Shoulder Stretch', 'duration'],
+	['Scapular Retraction', 'reps']
+];
+
 describe('Ascend library additions', () => {
 	it('never reuse an upstream name or id', () => {
 		const names = new Set(upstreamCatalog.map((exercise) => exercise.name.toLowerCase()));
@@ -70,6 +85,15 @@ describe('Ascend library additions', () => {
 	it('include movements the owner asked for that free-exercise-db lacks', () => {
 		const names = new Set(catalog.map((exercise) => exercise.name));
 		expect(['Prone Swimmers'].filter((name) => !names.has(name))).toEqual([]);
+	});
+
+	it('include every home exercise, timed or counted as it is done', () => {
+		const byName = new Map(catalog.map((exercise) => [exercise.name, exercise]));
+		const found = home.map(([name]) => {
+			const exercise = byName.get(name);
+			return [name, exercise ? catalogMeasure(exercise) : 'missing'];
+		});
+		expect(found).toEqual(home);
 	});
 
 	it("cover every movement in the coach's Month 1 plan", () => {

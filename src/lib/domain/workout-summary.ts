@@ -33,7 +33,7 @@ export function buildWorkoutShareText(input: {
 		[
 			input.durationMinutes ? `${input.durationMinutes} min` : null,
 			`${input.setCount} sets`,
-			`${(input.volumeG / 1000).toFixed(0)} kg volume`
+			input.volumeG > 0 ? `${(input.volumeG / 1000).toFixed(0)} kg volume` : null
 		]
 			.filter(Boolean)
 			.join(' · '),
@@ -52,7 +52,9 @@ export function buildWorkoutShareText(input: {
 		lines.push(exercise.name);
 		for (const set of exercise.sets) {
 			const type = set.type === 'working' ? '' : `${capitalize(set.type)} · `;
-			const amount = set.durationSeconds === null ? `${setLabel(set)} reps` : setLabel(set);
+			// Loaded rep sets read `80.0 kg × 10`; say what the 10 counts.
+			const loadedReps = set.durationSeconds === null && Boolean(set.displayWeightG);
+			const amount = loadedReps ? `${setLabel(set)} reps` : setLabel(set);
 			lines.push(`  ${type}${amount}${set.rir === null ? '' : ` · ${set.rir} RIR`}`);
 		}
 		lines.push('');

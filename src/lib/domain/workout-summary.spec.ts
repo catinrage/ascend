@@ -33,4 +33,26 @@ describe('buildWorkoutShareText', () => {
 		expect(text).toContain('Plank\n  1 min\n');
 		expect(text).toContain('Tracked with Ascend');
 	});
+
+	it('leaves out the volume of a bodyweight workout and counts its reps once', () => {
+		const text = buildWorkoutShareText({
+			name: 'Home workout',
+			planName: null,
+			startedAt: Date.UTC(2026, 8, 28),
+			durationMinutes: 12,
+			setCount: 1,
+			volumeG: 0,
+			exercises: [
+				{
+					name: 'Dead Bug',
+					isSkipped: 0,
+					sets: [{ type: 'working', displayWeightG: 0, reps: 10, durationSeconds: null, rir: null }]
+				}
+			]
+		});
+
+		expect(text).toContain('12 min · 1 sets\n');
+		expect(text).not.toContain('volume');
+		expect(text).toContain('Dead Bug\n  10 reps\n');
+	});
 });

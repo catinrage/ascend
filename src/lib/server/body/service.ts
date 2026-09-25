@@ -36,7 +36,8 @@ export async function logBodyWeight(input: {
 	return row;
 }
 
-export async function getWeightHistory(limit = 100) {
+// Enough for a month of daily averages plus the week before, even with several weigh-ins a day.
+export async function getWeightHistory(limit = 500) {
 	return db
 		.select()
 		.from(bodyWeightEntries)
