@@ -32,7 +32,7 @@ const DATA_NOTES = `Data conventions (important for correct numbers):
 - workout_sessions: satisfaction (1 rough … 5 great) and reflection are the owner's own rating and notes when finishing; warmup_started_at/warmup_ended_at time the warm-up (ended without a start = skipped).
 - workout_session_exercises with planned_exercise_id NULL were added on the day (not in the plan). continued_from_id marks an exercise switched to mid-way (e.g. push-ups too hard → incline push-ups); the earlier row keeps its sets.
 - exercises holds the whole library (~900 movements); find one with name LIKE '%bench%'. exercise_muscles links muscles with role and contribution.
-- Body: body_weight_entries, body_measurements, body_phases, progress_photos. Goals: goals. Nutrition: foods, nutrition_entries, nutrition_targets, saved_meals.`;
+- Body: body_weight_entries, body_measurements, body_phases, progress_photos. Goals: goals (type 'reps' goals on timed exercises have unit 's' and target_value in seconds). Nutrition: foods, nutrition_entries, nutrition_targets, saved_meals.`;
 
 function systemPrompt(timezone: string) {
 	const now = new Date();
