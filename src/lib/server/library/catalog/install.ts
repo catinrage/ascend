@@ -8,7 +8,7 @@ import { catalogMeasure, planLibraryInstall, type CatalogExercise } from './plan
 const catalog: CatalogExercise[] = [...(upstreamCatalog as CatalogExercise[]), ...ascendAdditions];
 
 /** Bump when exercise-library.json gains exercises so existing installs pick them up once. */
-export const EXERCISE_LIBRARY_VERSION = 4;
+export const EXERCISE_LIBRARY_VERSION = 5;
 /** The library version that introduced timed (duration) exercises. */
 const MEASURE_LIBRARY_VERSION = 3;
 export const EXERCISE_LIBRARY_SIZE = catalog.length;

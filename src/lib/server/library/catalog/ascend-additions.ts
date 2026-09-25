@@ -158,5 +158,163 @@ export const ascendAdditions: CatalogExercise[] = [
 		].join('\n'),
 		primaryMuscles: ['Shoulders', 'Middle Back'],
 		secondaryMuscles: ['Traps', 'Lower Back']
+	},
+	// Home exercises for off-gym days (September 2026), alongside the library's Plank,
+	// Dead Bug and Bodyweight Squat.
+	{
+		id: '6efdc75f-88f0-431b-b22d-f9d8155f5805',
+		libraryId: 'ascend:bird-dog',
+		name: 'Bird Dog',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'compound',
+		force: 'pull',
+		defaultRestSeconds: 60,
+		instructions: [
+			'Start on hands and knees with wrists under shoulders, knees under hips and the back flat.',
+			'Brace the abs and reach one arm forward while extending the opposite leg straight back, until both line up with the body.',
+			'Keep the hips level and the lower back still. Pause for a breath, then return under control.',
+			'Switch sides each rep, or finish one side before the other.'
+		].join('\n'),
+		primaryMuscles: ['Abdominals', 'Lower Back'],
+		secondaryMuscles: ['Glutes', 'Shoulders']
+	},
+	{
+		id: '91956254-7d98-45b5-991e-05ed746e928a',
+		libraryId: 'ascend:glute-bridge',
+		name: 'Glute Bridge',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'isolation',
+		force: 'push',
+		defaultRestSeconds: 60,
+		instructions: [
+			'Lie on your back with the knees bent, feet flat and hip-width apart, and arms by your sides.',
+			'Brace the abs and drive through the heels to lift the hips until the body is straight from shoulders to knees.',
+			'Squeeze the glutes at the top without arching the lower back, then lower slowly.'
+		].join('\n'),
+		primaryMuscles: ['Glutes'],
+		secondaryMuscles: ['Hamstrings']
+	},
+	{
+		id: '8092a99d-dad9-44f8-95b8-70eb239b1e61',
+		libraryId: 'ascend:bodyweight-lunge',
+		name: 'Bodyweight Lunge',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'compound',
+		force: 'push',
+		defaultRestSeconds: 90,
+		instructions: [
+			'Stand tall with feet hip-width apart, hands on the hips.',
+			'Step forward and lower until both knees are bent to about 90 degrees, the back knee just above the floor.',
+			'Keep the torso upright and the front knee in line with the foot.',
+			'Push through the front heel to return to standing. Alternate legs or finish one side first.'
+		].join('\n'),
+		primaryMuscles: ['Quadriceps'],
+		secondaryMuscles: ['Glutes', 'Hamstrings']
+	},
+	{
+		id: 'cc2a2779-f2ab-40dc-9fd3-c9c1e0f68b80',
+		libraryId: 'ascend:wall-push-up',
+		name: 'Wall Push-Up',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'compound',
+		force: 'push',
+		defaultRestSeconds: 60,
+		instructions: [
+			'Stand facing a wall, about one arm length away, and place the hands on it at shoulder height, a little wider than the shoulders.',
+			'Keeping the body straight from head to heels, bend the elbows and lower the chest toward the wall.',
+			'Press back to straight arms. Step the feet further back to make it harder.'
+		].join('\n'),
+		primaryMuscles: ['Chest'],
+		secondaryMuscles: ['Shoulders', 'Triceps']
+	},
+	{
+		id: 'e125523c-bd3a-4e49-9155-b56d75fc554d',
+		libraryId: 'ascend:knee-push-up',
+		name: 'Knee Push-Up',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'compound',
+		force: 'push',
+		defaultRestSeconds: 90,
+		instructions: [
+			'Start in a push-up position with the knees on a mat and the hands a little wider than the shoulders.',
+			'Brace the abs so the body stays straight from head to knees.',
+			'Lower the chest toward the floor with the elbows at about 45 degrees to the body, then press back up.'
+		].join('\n'),
+		primaryMuscles: ['Chest'],
+		secondaryMuscles: ['Shoulders', 'Triceps']
+	},
+	{
+		id: '70da7839-e27a-4dc4-94eb-ec55c047cdd6',
+		libraryId: 'ascend:doorway-chest-stretch',
+		name: 'Doorway Chest Stretch',
+		category: 'stretching',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'isolation',
+		force: 'static',
+		defaultRestSeconds: 30,
+		instructions: [
+			'Stand in a doorway and rest the forearms on the frame with the elbows bent to about 90 degrees at shoulder height.',
+			'Step one foot forward and gently lean through the doorway until you feel a stretch across the chest and front of the shoulders.',
+			'Keep the shoulders down and the abs lightly braced. Breathe and hold without pushing into pain.',
+			'Raise or lower the elbows a little to shift the stretch.'
+		].join('\n'),
+		primaryMuscles: ['Chest'],
+		secondaryMuscles: ['Shoulders']
+	},
+	{
+		id: '37fb2a08-2061-4d2d-bd9f-48087324fd3d',
+		libraryId: 'ascend:anterior-shoulder-stretch',
+		name: 'Anterior Shoulder Stretch',
+		category: 'stretching',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'isolation',
+		force: 'static',
+		defaultRestSeconds: 30,
+		instructions: [
+			'Stand with your back to a table or counter and place both hands on its edge behind you, fingers pointing back.',
+			'Keeping the chest up and the shoulders back and down, slowly bend the knees until you feel a stretch in the front of the shoulders.',
+			'Breathe and hold. Ease off if you feel pinching in the joint.',
+			'Without a table, clasp the hands behind the back and gently lift them away from the body.'
+		].join('\n'),
+		primaryMuscles: ['Shoulders'],
+		secondaryMuscles: ['Chest', 'Biceps']
+	},
+	{
+		id: '5f5d5f83-adc0-4370-86ad-a95eb5da915d',
+		libraryId: 'ascend:scapular-retraction',
+		name: 'Scapular Retraction',
+		category: 'strength',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: 'isolation',
+		force: 'pull',
+		defaultRestSeconds: 60,
+		instructions: [
+			'Stand or sit tall with the arms relaxed at your sides.',
+			'Without shrugging, squeeze the shoulder blades back and together as if holding a pencil between them.',
+			'Hold for 2–3 seconds, then release slowly. Keep the neck relaxed and the ribs down.'
+		].join('\n'),
+		primaryMuscles: ['Middle Back'],
+		secondaryMuscles: ['Traps']
 	}
 ];
