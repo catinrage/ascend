@@ -7,14 +7,17 @@ export async function listGoals() {
 	return db.select().from(goals).orderBy(desc(goals.startsAt));
 }
 export async function createGoal(input: typeof createGoalSchema._output) {
+	let unit = input.unit;
 	if (input.exerciseId) {
 		const exercise = (
 			await db
-				.select({ id: exercises.id })
+				.select({ id: exercises.id, measure: exercises.measure })
 				.from(exercises)
 				.where(eq(exercises.id, input.exerciseId))
 		)[0];
 		if (!exercise) throw new UserError('Choose an exercise from your library.');
+		// A rep goal on a timed exercise (a dead hang, a plank) is a time in seconds.
+		if (input.type === 'reps') unit = exercise.measure === 'duration' ? 's' : 'reps';
 	}
 	const now = Date.now();
 	const row = {
@@ -25,7 +28,7 @@ export async function createGoal(input: typeof createGoalSchema._output) {
 		measurementType: null,
 		startValue: null,
 		targetValue: input.targetValue,
-		unit: input.unit,
+		unit,
 		startsAt: now,
 		targetAt: null,
 		completedAt: null,

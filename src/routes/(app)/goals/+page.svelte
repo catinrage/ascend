@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/errors';
+	import { formatDuration, parseDuration } from '$lib/domain/duration';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { invalidateAll } from '$app/navigation';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -28,21 +29,32 @@
 	let saving = $state(false);
 	let completingId = $state<string | null>(null);
 	let message = $state('');
+	// Timed exercises (holds, stretches, cardio) aim for a time rather than a rep count.
+	const timed = $derived(
+		type === 'reps' &&
+			exercises.find((exercise) => exercise.id === exerciseId)?.measure === 'duration'
+	);
 	const targetLabel = $derived(
 		type === 'bodyweight' || type === 'strength'
 			? 'Target kg'
-			: type === 'reps'
-				? 'Target reps'
-				: 'Workouts per week'
+			: timed
+				? 'Target time'
+				: type === 'reps'
+					? 'Target reps'
+					: 'Workouts per week'
 	);
 
 	async function save() {
 		message = '';
-		const targetNumber = parseDecimal(target) ?? Number.NaN;
+		const targetNumber = timed
+			? (parseDuration(target) ?? Number.NaN)
+			: (parseDecimal(target) ?? Number.NaN);
 		const isWeight = type === 'bodyweight' || type === 'strength';
 		const targetValue = isWeight ? Math.round(targetNumber * 1000) : Math.round(targetNumber);
 		if (!name.trim() || !Number.isFinite(targetNumber) || targetNumber <= 0) {
-			message = 'Enter a goal name and valid target.';
+			message = timed
+				? 'Enter a goal name and a target time, like 45, 1:30 or 2 min.'
+				: 'Enter a goal name and valid target.';
 			return;
 		}
 		if ((type === 'strength' || type === 'reps') && !exerciseId) {
@@ -56,7 +68,7 @@
 				name,
 				exerciseId: type === 'strength' || type === 'reps' ? exerciseId : null,
 				targetValue,
-				unit: isWeight ? 'kg' : type === 'reps' ? 'reps' : 'workouts/week'
+				unit: isWeight ? 'kg' : timed ? 's' : type === 'reps' ? 'reps' : 'workouts/week'
 			});
 			name = '';
 			target = '';
@@ -80,9 +92,9 @@
 	}
 
 	function displayTarget(goal: (typeof goals)[number]) {
-		return goal.unit === 'kg'
-			? `${(goal.targetValue / 1000).toFixed(1)} kg`
-			: `${goal.targetValue} ${goal.unit}`;
+		if (goal.unit === 'kg') return `${(goal.targetValue / 1000).toFixed(1)} kg`;
+		if (goal.unit === 's') return formatDuration(goal.targetValue);
+		return `${goal.targetValue} ${goal.unit}`;
 	}
 </script>
 
@@ -97,7 +109,9 @@
 		<Card.Root>
 			<Card.Header>
 				<div class="flex items-center gap-2"><TargetIcon /><Card.Title>New goal</Card.Title></div>
-				<Card.Description>Body, strength, reps, or weekly consistency.</Card.Description>
+				<Card.Description
+					>Body, strength, reps or time on an exercise, or weekly consistency.</Card.Description
+				>
 			</Card.Header>
 			<Card.Content>
 				<Field.FieldGroup>
@@ -109,7 +123,7 @@
 							options={[
 								{ value: 'bodyweight', label: 'Bodyweight' },
 								{ value: 'strength', label: 'Strength' },
-								{ value: 'reps', label: 'Rep target' },
+								{ value: 'reps', label: 'Rep or time target' },
 								{ value: 'consistency', label: 'Consistency' }
 							]}
 						/>
@@ -126,7 +140,23 @@
 					{/if}
 					<Field.Field>
 						<Field.FieldLabel for="goal-target">{targetLabel}</Field.FieldLabel>
-						<Input id="goal-target" bind:value={target} inputmode="decimal" min="0" type="number" />
+						{#if timed}
+							<Input
+								id="goal-target"
+								bind:value={target}
+								inputmode="tel"
+								autocomplete="off"
+								placeholder="45, 1:30 or 2 min"
+							/>
+						{:else}
+							<Input
+								id="goal-target"
+								bind:value={target}
+								inputmode="decimal"
+								min="0"
+								type="number"
+							/>
+						{/if}
 					</Field.Field>
 					<Field.Field>
 						<Button class="w-full" disabled={saving} onclick={save}>
@@ -150,7 +180,7 @@
 						<div class="flex min-w-0 flex-col gap-1">
 							<span class="truncate font-medium">{goal.name}</span><span
 								class="text-muted-foreground text-xs capitalize"
-								>{goal.type} · {displayTarget(goal)}</span
+								>{goal.unit === 's' ? 'time' : goal.type} · {displayTarget(goal)}</span
 							>
 						</div>
 						<Button
