@@ -28,3 +28,9 @@ vite.config.ts.timestamp-*
 # Sandbox database for manual checks
 /.sandbox*
 /.e2e
+
+agent
+.agents
+.claude
+
+local.db*
