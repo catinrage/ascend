@@ -55,7 +55,10 @@ const home: [name: string, measure: 'duration' | 'reps'][] = [
 	['Knee Push-Up', 'reps'],
 	['Doorway Chest Stretch', 'duration'],
 	['Anterior Shoulder Stretch', 'duration'],
-	['Scapular Retraction', 'reps']
+	['Scapular Retraction', 'reps'],
+	['Cat Stretch', 'reps'],
+	['Cow Stretch', 'reps'],
+	['Cat-Cow Stretch', 'reps']
 ];
 
 describe('Ascend library additions', () => {

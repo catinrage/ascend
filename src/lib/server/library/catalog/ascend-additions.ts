@@ -44,6 +44,26 @@ export const ascendAdditions: CatalogExercise[] = [
 		secondaryMuscles: ['Abdominals']
 	},
 	{
+		id: 'c7d3e0a1-5b8f-4e2a-9c61-2f4a8d7b3e19',
+		libraryId: 'ascend:cat-cow-stretch',
+		name: 'Cat-Cow Stretch',
+		category: 'stretching',
+		equipmentCategory: 'bodyweight',
+		loadType: 'bodyweight',
+		level: 'beginner',
+		mechanic: null,
+		force: 'static',
+		defaultRestSeconds: 30,
+		instructions: [
+			'Start on hands and knees with wrists under shoulders and knees under hips.',
+			'Inhale into cow: let the belly drop and lift the chest and tailbone so the spine arches.',
+			'Exhale into cat: pull the belly in and round the spine, letting the head drop.',
+			'Move slowly with the breath. One cow plus one cat counts as one rep.'
+		].join('\n'),
+		primaryMuscles: ['Lower Back'],
+		secondaryMuscles: ['Abdominals', 'Middle Back']
+	},
+	{
 		id: '49064dd0-4280-4d12-9dce-a20c70cd753f',
 		libraryId: 'ascend:machine-lateral-raise',
 		name: 'Machine Lateral Raise',

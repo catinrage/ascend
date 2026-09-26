@@ -8,9 +8,12 @@ import { catalogMeasure, planLibraryInstall, type CatalogExercise } from './plan
 const catalog: CatalogExercise[] = [...(upstreamCatalog as CatalogExercise[]), ...ascendAdditions];
 
 /** Bump when exercise-library.json gains exercises so existing installs pick them up once. */
-export const EXERCISE_LIBRARY_VERSION = 5;
+export const EXERCISE_LIBRARY_VERSION = 6;
 /** The library version that introduced timed (duration) exercises. */
 const MEASURE_LIBRARY_VERSION = 3;
+/** The library version that switched cat and cow stretches from timed to counted. */
+const SPINAL_FLOW_LIBRARY_VERSION = 6;
+const SPINAL_FLOW_LIBRARY_IDS = ['fedb:Cat_Stretch', 'ascend:cow-stretch'];
 export const EXERCISE_LIBRARY_SIZE = catalog.length;
 
 const APP_ID = 'app';
@@ -64,6 +67,17 @@ export function applyCatalogMeasures() {
 		.run().changes;
 }
 
+/** Switches cat and cow stretches, installed as timed before version 6, to counted reps. */
+export function applySpinalFlowMeasures() {
+	return db
+		.update(exercises)
+		.set({ measure: 'reps' })
+		.where(
+			and(inArray(exercises.libraryId, SPINAL_FLOW_LIBRARY_IDS), eq(exercises.measure, 'duration'))
+		)
+		.run().changes;
+}
+
 /** Installs the library once per library version. Existing exercises are left untouched. */
 export function ensureExerciseLibraryInstalled() {
 	const settings = db
@@ -73,6 +87,7 @@ export function ensureExerciseLibraryInstalled() {
 		.get();
 	if (!settings || settings.version >= EXERCISE_LIBRARY_VERSION) return null;
 	if (settings.version < MEASURE_LIBRARY_VERSION) applyCatalogMeasures();
+	if (settings.version < SPINAL_FLOW_LIBRARY_VERSION) applySpinalFlowMeasures();
 	return installExerciseLibrary();
 }
 

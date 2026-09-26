@@ -29,10 +29,13 @@ export type ExistingLibrary = {
 const PRIMARY_CONTRIBUTION = 1;
 // Loaded carries are prescribed by time; the source leaves their force empty.
 const CARRY = /farmer'?s walk|yoke walk|rickshaw carry/i;
+// Cat and cow stretches are flowed through for reps; the source marks Cat Stretch static.
+const SPINAL_FLOW = /^(cat|cow|cat-cow) stretch$/i;
 
 /** Static holds, static stretches, cardio and carries are timed; everything else counts reps. */
 export function catalogMeasure(entry: CatalogExercise): ExerciseMeasure {
 	if (entry.measure) return entry.measure;
+	if (SPINAL_FLOW.test(entry.name)) return 'reps';
 	if (entry.force === 'static' || entry.category === 'cardio' || CARRY.test(entry.name)) {
 		return 'duration';
 	}
