@@ -64,7 +64,7 @@ Database migrations are generated with `pnpm db:generate`. Production must use c
 
 ## Project decisions
 
-The full product specification and delivery rules live in [`acsend.md`](./acsend.md). In particular:
+The full product specification and delivery rules live in [`ascend.md`](./ascend.md). In particular:
 
 - the app is dark-only for the initial release;
 - UI primitives come from shadcn-svelte;
