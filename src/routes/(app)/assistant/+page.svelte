@@ -152,7 +152,7 @@
 						)}
 					>
 						{#each message.parts as part, index (index)}
-							{#if part.type === 'text'}
+							{#if part.type === 'text' && part.text.trim()}
 								<p class="whitespace-pre-wrap">{part.text}</p>
 							{:else if isToolUIPart(part)}
 								<details class="text-muted-foreground text-xs">
