@@ -13,6 +13,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import type { SearchableExercise } from '$lib/domain/exercise-search';
 	import { targetLabel } from '$lib/domain/set-label';
+	import { doneCount as countDone, exerciseStatus } from '$lib/domain/set-flow';
 
 	type ChooserExercise = {
 		id: string;
@@ -51,18 +52,8 @@
 		onAdd: (exerciseId: string) => void;
 	} = $props();
 
-	type Status = 'todo' | 'started' | 'done' | 'skipped' | 'switched';
-
-	const doneCount = (exercise: ChooserExercise) =>
-		exercise.sets.length + (pendingCounts[exercise.id] ?? 0);
-
-	function status(exercise: ChooserExercise): Status {
-		if (exercise.isSkipped === 1) return 'skipped';
-		if (exercise.continuedBy) return 'switched';
-		const done = doneCount(exercise);
-		if (exercise.target && done >= exercise.target.setCount) return 'done';
-		return done > 0 ? 'started' : 'todo';
-	}
+	const doneCount = (exercise: ChooserExercise) => countDone(exercise, pendingCounts);
+	const status = (exercise: ChooserExercise) => exerciseStatus(exercise, pendingCounts);
 
 	const planned = $derived(exercises.filter((exercise) => exercise.planned !== false));
 	const extra = $derived(exercises.filter((exercise) => exercise.planned === false));

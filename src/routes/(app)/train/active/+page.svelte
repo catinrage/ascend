@@ -8,7 +8,6 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import HouseIcon from '@lucide/svelte/icons/house';
-	import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 	import ActivityIcon from '@lucide/svelte/icons/activity';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TimerIcon from '@lucide/svelte/icons/timer';
@@ -26,6 +25,10 @@
 	} from '$lib/components/workout/FinishWorkoutDialog.svelte';
 	import WarmupStep from '$lib/components/workout/WarmupStep.svelte';
 	import CancelWorkoutDialog from '$lib/components/workout/CancelWorkoutDialog.svelte';
+	import RestScreen from '$lib/components/workout/RestScreen.svelte';
+	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
+	import { nextExercise } from '$lib/domain/set-flow';
+	import { setLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
@@ -80,6 +83,8 @@
 	let offlineWorkout = $state<ActiveWorkout | null>(null);
 	const workout = $derived(serverWorkout ?? offlineWorkout);
 	const restTimerStorageKey = 'ascend:rest-timer';
+	const REST_END_BUZZ_WINDOW_MS = 3000;
+	const DEFAULT_REST_SECONDS = 90;
 	let busy = $state(false);
 	let message = $state('');
 	let restTimer = $state<TimerState | null>(null);
@@ -111,11 +116,42 @@
 			])
 		)
 	);
-	const selectedDone = $derived(
-		selected?.target
-			? selected.sets.length + (pendingCounts[selected.id] ?? 0) >= selected.target.setCount
-			: false
+	const selectedDoneCount = $derived(
+		selected ? selected.sets.length + (pendingCounts[selected.id] ?? 0) : 0
 	);
+	const upNextExercise = $derived(
+		workout && selected ? nextExercise(workout.exercises, selected.id, pendingCounts) : null
+	);
+	// Home workouts and exercises added on the day have no plan to follow: back to the list.
+	const nextLabel = $derived(
+		upNextExercise
+			? `Next: ${upNextExercise.name}`
+			: home ||
+				  workout?.exercises.some(
+						(exercise) => exercise.planned === false && exercise.sets.length === 0
+				  )
+				? 'All exercises'
+				: 'Finish workout'
+	);
+	// The set just logged and what follows it, shown while resting.
+	const restContext = $derived.by(() => {
+		if (!selected) return null;
+		const latest =
+			currentPendingSets.filter((set) => set.sessionExerciseId === selected.id).at(-1) ??
+			selected.sets.at(-1);
+		if (!latest) return null;
+		const setCount = selected.target?.setCount ?? null;
+		const number = selectedDoneCount;
+		const amount = setLabel({ ...latest, durationSeconds: latest.durationSeconds ?? null });
+		const logged = `Set ${number}${setCount ? ` of ${setCount}` : ''} · ${amount}`;
+		const upNext =
+			setCount !== null && number >= setCount
+				? (upNextExercise?.name ?? (home ? 'Your next exercise' : 'Finish the workout'))
+				: `Set ${number + 1}${setCount ? ` of ${setCount}` : ''}`;
+		// Only a set already on the server can be taken back from here.
+		const undoId = 'position' in latest ? latest.id : null;
+		return { logged, upNext, undoId };
+	});
 	const finishSummary = $derived.by(() => {
 		if (!workout) return '';
 		const sets = workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
@@ -138,6 +174,7 @@
 		platesPerSideG: number[] | null;
 	} | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
+	const resting = $derived(restTimer !== null && restRemaining > 0);
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
 	const currentPendingSets = $derived(
 		workout ? pendingSets.filter((set) => set.sessionId === workout.id) : []
@@ -154,6 +191,13 @@
 			offlineWorkout = null;
 			void clearActiveWorkoutSnapshot();
 		}
+	});
+
+	// When a rest runs out: buzz (if it just happened, not on reopening later) and clear it.
+	$effect(() => {
+		if (!restTimer || restRemaining > 0) return;
+		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) navigator.vibrate?.([200, 100, 200]);
+		clearRest();
 	});
 
 	onMount(() => {
@@ -329,19 +373,7 @@
 		await openExercise(null);
 	}
 
-	async function saveSet(input: {
-		sessionExerciseId: string;
-		reps: number | null;
-		durationSeconds: number | null;
-		bouts: number[] | null;
-		displayWeightG: number;
-		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
-		rir: number | null;
-		rpeX10: number | null;
-		notes: string | null;
-		barId: string | null;
-		platesPerSideG: number[] | null;
-	}) {
+	async function saveSet(input: SetValues & { sessionExerciseId: string }) {
 		if (!workout) throw new Error('No active workout was found.');
 		lastDeletedSet = null;
 		const queued = {
@@ -352,6 +384,9 @@
 		};
 		await queueWorkoutSet(queued);
 		pendingSets = [...pendingSets, queued];
+		// The set is safe on this device, so rest starts now even if the upload is slow.
+		const exercise = workout.exercises.find((item) => item.id === input.sessionExerciseId);
+		startRest(exercise?.restSeconds ?? DEFAULT_REST_SECONDS);
 		try {
 			await logSet({ id: queued.id, ...input });
 			await removeQueuedWorkoutSet(queued.id);
@@ -372,6 +407,35 @@
 	function saveRestTimer(next: TimerState) {
 		restTimer = next;
 		localStorage.setItem(restTimerStorageKey, JSON.stringify(next));
+	}
+
+	function clearRest() {
+		restTimer = null;
+		localStorage.removeItem(restTimerStorageKey);
+	}
+
+	/** After an exercise: straight to the next planned one, else the list or finishing up. */
+	function goNext() {
+		if (upNextExercise) return openExercise(upNextExercise.id);
+		if (nextLabel === 'Finish workout') {
+			finishOpen = true;
+			return;
+		}
+		return openExercise(null);
+	}
+
+	/** Takes back the set just logged, from the rest screen. */
+	async function undoLatest(id: string) {
+		undoing = true;
+		try {
+			await removeSet(id);
+			lastDeletedSet = null;
+			clearRest();
+		} catch (error) {
+			message = errorMessage(error, 'Could not undo the set.');
+		} finally {
+			undoing = false;
+		}
 	}
 
 	async function toggleSkip(
@@ -395,19 +459,7 @@
 		if (replacement.id !== sessionExerciseId) await openExercise(replacement.id);
 	}
 
-	async function updateSet(input: {
-		id: string;
-		reps: number | null;
-		durationSeconds: number | null;
-		bouts: number[] | null;
-		displayWeightG: number;
-		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
-		rir: number | null;
-		rpeX10: number | null;
-		notes: string | null;
-		barId: string | null;
-		platesPerSideG: number[] | null;
-	}) {
+	async function updateSet(input: SetValues & { id: string }) {
 		await editWorkoutSet(input);
 		await invalidateAll();
 	}
@@ -530,82 +582,51 @@
 					<Button variant="ghost" size="sm" class="self-start" onclick={() => openExercise(null)}
 						><ArrowLeftIcon data-icon="inline-start" />All exercises</Button
 					>
-					{#if restTimer && restRemaining > 0}
-						<Card.Root size="sm">
-							<Card.Content class="flex items-center justify-between gap-3 py-4">
-								<div class="flex items-center gap-3">
-									<TimerIcon />
-									<div class="flex flex-col gap-0.5">
-										<span class="font-medium">Rest</span><span class="text-muted-foreground text-sm"
-											>Take a breath, then get after it.</span
-										>
-									</div>
-								</div>
-								<div class="flex items-center gap-1.5">
-									<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
-									><Button
-										size="sm"
-										variant="outline"
-										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
-										>+15s</Button
-									>
-									<Button
-										size="sm"
-										variant="outline"
-										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
-										>+30s</Button
-									>
-								</div>
-							</Card.Content>
-						</Card.Root>
-					{/if}
-					<WorkoutExerciseCard
-						exercise={selected}
-						{home}
-						{bars}
-						{plates}
-						substitutionOptions={workout.substitutionOptions}
-						pendingSets={currentPendingSets.filter((set) => set.sessionExerciseId === selected.id)}
-						onLog={saveSet}
-						onUpdate={updateSet}
-						onDelete={removeSet}
-						onSubstitute={substituteExercise}
-						onRest={startRest}
-						onToggleSkip={toggleSkip}
-						onRemove={removeExercise}
-					/>
-					<!-- Exercises without a target (added on the day, or at home) are done when you say so. -->
-					{#if selectedDone || selected.isSkipped === 1 || selected.continuedBy || (!selected.target && selected.sets.length + (pendingCounts[selected.id] ?? 0) > 0)}
-						<Button class="w-full" onclick={() => openExercise(null)}
-							><ListChecksIcon data-icon="inline-start" />Choose the next exercise</Button
-						>
+					{#if resting && restTimer && restContext}
+						{@const undoId = restContext.undoId}
+						<RestScreen
+							remainingMs={restRemaining}
+							totalMs={restTimer.durationMs}
+							logged={restContext.logged}
+							upNext={restContext.upNext}
+							{undoing}
+							onSkip={clearRest}
+							onExtend={(ms) => restTimer && saveRestTimer(extendTimer(restTimer, ms))}
+							onUndo={undoId ? () => undoLatest(undoId) : undefined}
+						/>
+					{:else}
+						{#key selected.id}
+							<WorkoutExerciseCard
+								exercise={selected}
+								{home}
+								{bars}
+								{plates}
+								substitutionOptions={workout.substitutionOptions}
+								pendingSets={currentPendingSets.filter(
+									(set) => set.sessionExerciseId === selected.id
+								)}
+								{nextLabel}
+								onNext={goNext}
+								onLog={saveSet}
+								onUpdate={updateSet}
+								onDelete={removeSet}
+								onSubstitute={substituteExercise}
+								onToggleSkip={toggleSkip}
+								onRemove={removeExercise}
+							/>
+						{/key}
 					{/if}
 				{:else}
-					{#if restTimer && restRemaining > 0}
+					{#if resting}
 						<Card.Root size="sm">
 							<Card.Content class="flex items-center justify-between gap-3 py-4">
 								<div class="flex items-center gap-3">
 									<TimerIcon />
-									<div class="flex flex-col gap-0.5">
-										<span class="font-medium">Rest</span><span class="text-muted-foreground text-sm"
-											>Take a breath, then get after it.</span
-										>
-									</div>
+									<span class="font-medium">Rest</span>
 								</div>
 								<div class="flex items-center gap-1.5">
 									<span class="font-mono text-xl tabular-nums">{formatClock(restRemaining)}</span
-									><Button
-										size="sm"
-										variant="outline"
-										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 15_000))}
-										>+15s</Button
-									>
-									<Button
-										size="sm"
-										variant="outline"
-										onclick={() => restTimer && saveRestTimer(extendTimer(restTimer, 30_000))}
-										>+30s</Button
-									>
+									><Button size="sm" variant="outline" onclick={clearRest}>Skip</Button>
 								</div>
 							</Card.Content>
 						</Card.Root>
