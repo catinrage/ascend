@@ -2,9 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import upstream from '$lib/server/library/catalog/exercise-library.json';
-import { ascendAdditions } from '$lib/server/library/catalog/ascend-additions';
-import type { CatalogExercise } from '$lib/server/library/catalog/plan';
+import { exerciseCatalog } from '$lib/server/library/catalog/catalog';
 
 // Library ids are stable (see scripts/build-exercise-library.mjs and ascend-additions.ts).
 const PLANK = '96aab32c-f313-5674-9af4-7384a124100f';
@@ -54,14 +52,11 @@ const finishDetails = {
 };
 const detail = async () => (await workouts.getActiveWorkoutDetail())!;
 const libraryIdOf = (id: string) =>
-	[...(upstream as CatalogExercise[]), ...ascendAdditions].find((exercise) => exercise.id === id)
-		?.libraryId;
+	exerciseCatalog.find((exercise) => exercise.id === id)?.libraryId;
 
 describe('home starter routine', () => {
 	it('only names exercises that are in the bundled library', () => {
-		const libraryIds = new Set(
-			[...(upstream as CatalogExercise[]), ...ascendAdditions].map((exercise) => exercise.libraryId)
-		);
+		const libraryIds = new Set(exerciseCatalog.map((exercise) => exercise.libraryId));
 		expect(home.HOME_STARTER_LIBRARY_IDS.filter((id) => !libraryIds.has(id))).toEqual([]);
 	});
 });

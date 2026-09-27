@@ -2,6 +2,19 @@
 // ids are fixed so installs stay idempotent. Bump EXERCISE_LIBRARY_VERSION when adding.
 import type { CatalogExercise } from './plan';
 
+/** Fixes to free-exercise-db entries, by library id. Applied by catalog.ts. */
+export const upstreamCorrections: Record<string, Partial<CatalogExercise>> = {
+	// Done for reps with the breath, not held (see catalogMeasure).
+	'fedb:Cat_Stretch': {
+		instructions: [
+			'Start on hands and knees with wrists under shoulders and knees under hips.',
+			'Exhale, pull the belly in and round the spine up toward the ceiling, letting the head drop.',
+			'Inhale and return to a flat back.',
+			'Often alternated with the Cow Stretch (arching the spine) as the cat-cow sequence.'
+		].join('\n')
+	}
+};
+
 export const ascendAdditions: CatalogExercise[] = [
 	{
 		id: 'e97b28d9-dd9d-494b-a017-24f81e4fdeae',

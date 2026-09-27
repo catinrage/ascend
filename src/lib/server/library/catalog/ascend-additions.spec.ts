@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import upstream from './exercise-library.json';
 import { ascendAdditions } from './ascend-additions';
-import { catalogMeasure, type CatalogExercise } from './plan';
-
-const upstreamCatalog = upstream as CatalogExercise[];
-const catalog = [...upstreamCatalog, ...ascendAdditions];
+import { exerciseCatalog as catalog, upstreamCatalog } from './catalog';
+import { catalogMeasure } from './plan';
 
 // Every movement in the coach's Month 1 plan (September 2026), by library name.
 const month1 = [
@@ -97,6 +94,13 @@ describe('Ascend library additions', () => {
 			return [name, exercise ? catalogMeasure(exercise) : 'missing'];
 		});
 		expect(found).toEqual(home);
+	});
+
+	it('describe the cat and cow stretches as moves, not holds', () => {
+		const byName = new Map(catalog.map((exercise) => [exercise.name, exercise]));
+		for (const name of ['Cat Stretch', 'Cow Stretch', 'Cat-Cow Stretch']) {
+			expect(byName.get(name)?.instructions, name).not.toMatch(/hold/i);
+		}
 	});
 
 	it("cover every movement in the coach's Month 1 plan", () => {
