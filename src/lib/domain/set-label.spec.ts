@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setLabel, targetLabel } from './set-label';
+import { setLabel, setParts, targetLabel } from './set-label';
 
 describe('setLabel', () => {
 	it('shows load and reps for counted sets', () => {
@@ -63,5 +63,28 @@ describe('targetLabel', () => {
 		expect(targetLabel({ setCount: 3, minReps: null, maxReps: null, durationSeconds: null })).toBe(
 			'3 × —'
 		);
+	});
+});
+
+describe('setParts', () => {
+	it('splits a loaded set into its load and reps', () => {
+		expect(setParts({ reps: 14, durationSeconds: null, displayWeightG: 12_500 })).toEqual({
+			load: '12.5 kg',
+			amount: '× 14'
+		});
+		expect(
+			setParts({ reps: 10, durationSeconds: null, displayWeightG: 15_000, bouts: [5, 3, 2] })
+		).toEqual({ load: '15 kg', amount: '× 5+3+2' });
+	});
+
+	it('names what an unloaded set counts', () => {
+		expect(setParts({ reps: 12, durationSeconds: null, displayWeightG: 0 })).toEqual({
+			load: null,
+			amount: '12 reps'
+		});
+		expect(setParts({ reps: null, durationSeconds: 45, displayWeightG: null })).toEqual({
+			load: null,
+			amount: '45 s'
+		});
 	});
 });

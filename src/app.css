@@ -24,6 +24,9 @@
 	--accent-foreground: oklch(0.21 0.006 285.885);
 	--destructive: oklch(0.577 0.245 27.325);
 	--warning: oklch(0.666 0.179 58.318);
+	/* The bright green of the workout flow: the Log set button, rest ring, current set. */
+	--highlight: oklch(0.56 0.13 164);
+	--highlight-foreground: oklch(0.99 0.01 166);
 	--border: oklch(0.92 0.004 286.32);
 	--input: oklch(0.92 0.004 286.32);
 	--ring: oklch(0.705 0.015 286.067);
@@ -60,6 +63,8 @@
 	--accent-foreground: oklch(0.985 0 0);
 	--destructive: oklch(0.704 0.191 22.216);
 	--warning: oklch(0.828 0.189 84.429);
+	--highlight: oklch(0.8 0.16 162);
+	--highlight-foreground: oklch(0.22 0.05 170);
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.552 0.016 285.938);
@@ -98,6 +103,8 @@
 	--color-border: var(--border);
 	--color-destructive: var(--destructive);
 	--color-warning: var(--warning);
+	--color-highlight: var(--highlight);
+	--color-highlight-foreground: var(--highlight-foreground);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);

@@ -28,7 +28,7 @@
 	import RestScreen from '$lib/components/workout/RestScreen.svelte';
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
 	import { nextExercise } from '$lib/domain/set-flow';
-	import { setLabel } from '$lib/domain/set-label';
+	import { setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
@@ -119,6 +119,15 @@
 	const selectedDoneCount = $derived(
 		selected ? selected.sets.length + (pendingCounts[selected.id] ?? 0) : 0
 	);
+	const plannedExercises = $derived(
+		(workout?.exercises ?? []).filter(
+			(exercise) => exercise.planned !== false && !exercise.continuedBy
+		)
+	);
+	const selectedPosition = $derived.by(() => {
+		const index = plannedExercises.findIndex((exercise) => exercise.id === selected?.id);
+		return index === -1 ? null : { index: index + 1, total: plannedExercises.length };
+	});
 	const upNextExercise = $derived(
 		workout && selected ? nextExercise(workout.exercises, selected.id, pendingCounts) : null
 	);
@@ -142,12 +151,22 @@
 		if (!latest) return null;
 		const setCount = selected.target?.setCount ?? null;
 		const number = selectedDoneCount;
-		const amount = setLabel({ ...latest, durationSeconds: latest.durationSeconds ?? null });
+		const parts = setParts({ ...latest, durationSeconds: latest.durationSeconds ?? null });
+		const amount = parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 		const logged = `Set ${number}${setCount ? ` of ${setCount}` : ''} · ${amount}`;
 		const upNext =
 			setCount !== null && number >= setCount
-				? (upNextExercise?.name ?? (home ? 'Your next exercise' : 'Finish the workout'))
-				: `Set ${number + 1}${setCount ? ` of ${setCount}` : ''}`;
+				? {
+						title: upNextExercise?.name ?? (home ? 'Your next exercise' : 'Finish the workout'),
+						detail: upNextExercise?.target
+							? targetLabel({
+									...upNextExercise.target,
+									durationSeconds: upNextExercise.target.durationSeconds ?? null
+								})
+							: null
+					}
+				: // The next set starts from the one just done.
+					{ title: `Set ${number + 1}${setCount ? ` of ${setCount}` : ''}`, detail: amount };
 		// Only a set already on the server can be taken back from here.
 		const undoId = 'position' in latest ? latest.id : null;
 		return { logged, upNext, undoId };
@@ -391,7 +410,7 @@
 			await logSet({ id: queued.id, ...input });
 			await removeQueuedWorkoutSet(queued.id);
 			await refreshPendingSets();
-			syncMessage = 'Set synced.';
+			syncMessage = '';
 			await invalidateAll();
 		} catch {
 			syncMessage = 'Set saved locally. It will sync when connection returns.';
@@ -534,25 +553,42 @@
 					/>
 				{/if}
 			{/snippet}
-			<header class="flex flex-col gap-1">
-				<div class="flex items-center justify-between gap-3">
-					<Badge>{serverResult.reachable ? 'ACTIVE SESSION' : 'OFFLINE MIRROR'}</Badge>
-					{#if currentPendingSets.length}<Badge variant="secondary"
-							>{currentPendingSets.length} queued</Badge
-						>{/if}
-				</div>
-				<h1 class="text-3xl font-semibold tracking-tight">
-					{home ? HOME_WORKOUT_NAME : (workout.dayName ?? 'Workout')}
-				</h1>
-				<p class="text-muted-foreground text-sm tabular-nums">
-					{workout.planName ? `${workout.planName} · ` : ''}Started {new Date(
-						workout.startedAt
-					).toLocaleTimeString([], {
-						hour: 'numeric',
-						minute: '2-digit'
-					})} · {formatClock(sessionElapsed)} elapsed
-				</p>
-			</header>
+			{#if selected && !warmingUp}
+				<!-- While doing an exercise, the session shrinks to one line so the set gets the screen. -->
+				<header class="-mt-1 flex items-center justify-between gap-3">
+					<Button variant="ghost" size="sm" class="-ml-2" onclick={() => openExercise(null)}
+						><ArrowLeftIcon data-icon="inline-start" />All exercises</Button
+					>
+					<span class="text-muted-foreground flex items-center gap-2 text-xs tabular-nums">
+						{#if currentPendingSets.length}<Badge variant="secondary"
+								>{currentPendingSets.length} queued</Badge
+							>{/if}
+						{home ? HOME_WORKOUT_NAME : (workout.dayName ?? 'Workout')} · {formatClock(
+							sessionElapsed
+						)}
+					</span>
+				</header>
+			{:else}
+				<header class="flex flex-col gap-1">
+					<div class="flex items-center justify-between gap-3">
+						<Badge>{serverResult.reachable ? 'ACTIVE SESSION' : 'OFFLINE MIRROR'}</Badge>
+						{#if currentPendingSets.length}<Badge variant="secondary"
+								>{currentPendingSets.length} queued</Badge
+							>{/if}
+					</div>
+					<h1 class="text-3xl font-semibold tracking-tight">
+						{home ? HOME_WORKOUT_NAME : (workout.dayName ?? 'Workout')}
+					</h1>
+					<p class="text-muted-foreground text-sm tabular-nums">
+						{workout.planName ? `${workout.planName} · ` : ''}Started {new Date(
+							workout.startedAt
+						).toLocaleTimeString([], {
+							hour: 'numeric',
+							minute: '2-digit'
+						})} · {formatClock(sessionElapsed)} elapsed
+					</p>
+				</header>
+			{/if}
 			<div class="flex flex-col gap-3" data-stagger>
 				{#if lastDeletedSet}
 					<div
@@ -579,9 +615,6 @@
 					/>
 					{@render checkIn()}
 				{:else if selected}
-					<Button variant="ghost" size="sm" class="self-start" onclick={() => openExercise(null)}
-						><ArrowLeftIcon data-icon="inline-start" />All exercises</Button
-					>
 					{#if resting && restTimer && restContext}
 						{@const undoId = restContext.undoId}
 						<RestScreen
@@ -605,6 +638,7 @@
 								pendingSets={currentPendingSets.filter(
 									(set) => set.sessionExerciseId === selected.id
 								)}
+								position={selectedPosition}
 								{nextLabel}
 								onNext={goNext}
 								onLog={saveSet}

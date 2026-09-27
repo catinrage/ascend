@@ -49,3 +49,17 @@ export function targetAmount(target: Omit<TargetAmount, 'setCount'>): string {
 		? `${target.minReps}–${target.maxReps}`
 		: String(target.minReps);
 }
+
+/**
+ * A set split in two for tight spaces: `{ load: '12.5 kg', amount: '× 10' }`. The load is null
+ * for unloaded sets, whose amount then says what it counts: `12 reps`, `45 s`.
+ */
+export function setParts(set: SetAmount): { load: string | null; amount: string } {
+	const load = set.displayWeightG ? `${Math.round(set.displayWeightG / 10) / 100} kg` : null;
+	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
+	if (set.durationSeconds !== null) {
+		return { load, amount: bouts ? boutTimes(bouts) : formatDuration(set.durationSeconds) };
+	}
+	const reps = bouts ? bouts.join('+') : String(set.reps ?? '—');
+	return { load, amount: load ? `× ${reps}` : `${reps} reps` };
+}

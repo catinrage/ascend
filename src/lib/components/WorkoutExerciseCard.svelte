@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/errors';
-	import { setLabel, targetLabel as formatTarget } from '$lib/domain/set-label';
+	import { setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
 	import { suggestNextSet } from '$lib/domain/set-flow';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import SkipForwardIcon from '@lucide/svelte/icons/skip-forward';
@@ -12,12 +11,12 @@
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
+	import SetTrack from '$lib/components/workout/SetTrack.svelte';
 	import SetLogger, {
 		type EditedSet,
 		type SetValues
 	} from '$lib/components/workout/SetLogger.svelte';
 	import type { SearchableExercise } from '$lib/domain/exercise-search';
-	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
@@ -36,6 +35,7 @@
 		plates,
 		substitutionOptions,
 		pendingSets,
+		position = null,
 		nextLabel,
 		onNext,
 		onLog,
@@ -77,6 +77,8 @@
 		plates: { weightG: number; availableCount: number }[];
 		substitutionOptions: SearchableExercise[];
 		pendingSets: QueuedWorkoutSet[];
+		/** Where this exercise sits in the plan, e.g. 2 of 6. */
+		position?: { index: number; total: number } | null;
 		/** Where the button after this exercise leads: `Next: Leverage Iso Row`, `Finish workout`. */
 		nextLabel: string;
 		onNext: () => void;
@@ -100,7 +102,6 @@
 	let message = $state('');
 	let skipSaving = $state(false);
 	let editing = $state<WorkoutSet | null>(null);
-	let deletingId = $state<string | null>(null);
 	let skipOpen = $state(false);
 	let skipReason = $state<SkipReason>('other');
 	let substituteOpen = $state(false);
@@ -138,16 +139,35 @@
 	);
 	const loggedSets = $derived([...exercise.sets, ...pending]);
 	const suggestion = $derived(suggestNextSet(loggedSets, exercise.previousSets, exercise.target));
-	const heading = $derived(
-		editing
-			? `Correcting set ${editing.position + 1}`
-			: setCount !== null && doneCount < setCount
-				? `Set ${doneCount + 1} of ${setCount}`
-				: `Set ${doneCount + 1}`
-	);
+	const compact = (set: Parameters<typeof setParts>[0]) => {
+		const parts = setParts(set);
+		return parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
+	};
 	const lastSession = $derived(
-		exercise.previousSets.length ? exercise.previousSets.map(setLabel).join(' · ') : null
+		exercise.previousSets.length ? exercise.previousSets.map(compact).join(', ') : null
 	);
+	const eyebrow = $derived(
+		contextLabel ?? (position ? `Exercise ${position.index} of ${position.total}` : null)
+	);
+	const doneSummary = $derived.by(() => {
+		const reps = loggedSets.reduce((total, set) => total + (set.reps ?? 0), 0);
+		const topG = Math.max(0, ...loggedSets.map((set) => set.displayWeightG ?? 0));
+		return [
+			`${doneCount} ${doneCount === 1 ? 'set' : 'sets'}`,
+			reps ? `${reps} reps` : null,
+			topG ? `top ${topG / 1000} kg` : null
+		]
+			.filter(Boolean)
+			.join(' · ');
+	});
+	// Only the latest set can be deleted, and only once it is on the server.
+	const canDeleteEditing = $derived(editing !== null && editing.id === exercise.sets.at(-1)?.id);
+
+	function selectSet(index: number) {
+		const set = exercise.sets[index];
+		if (!set) return;
+		editing = editing?.id === set.id ? null : set;
+	}
 	// Replacement alternatives that train the same primary muscle come first.
 	const replacementOptions = $derived.by(() => {
 		const current = substitutionOptions.find((option) => option.id === exercise.exerciseId);
@@ -168,17 +188,10 @@
 		await onLog({ sessionExerciseId: exercise.id, ...values });
 	}
 
-	async function remove(id: string) {
-		deletingId = id;
-		message = '';
-		try {
-			await onDelete(id);
-			if (editing?.id === id) editing = null;
-		} catch (error) {
-			message = errorMessage(error, 'Could not remove the set.');
-		} finally {
-			deletingId = null;
-		}
+	async function deleteEditing() {
+		if (!editing) return;
+		await onDelete(editing.id);
+		editing = null;
 	}
 
 	async function withSkipSaving(action: () => Promise<void>, fallback: string) {
@@ -213,29 +226,29 @@
 	}
 </script>
 
-<section class="bg-card border-border flex flex-col gap-4 rounded-2xl border p-4 shadow-sm">
-	<header class="flex flex-col gap-1.5">
-		<h2 class="text-xl font-semibold tracking-tight">{exercise.name}</h2>
+<section class="flex flex-col gap-5">
+	<header class="flex flex-col gap-2">
+		{#if eyebrow}
+			<p class="text-muted-foreground text-xs font-semibold tracking-[0.14em] uppercase">
+				{eyebrow}
+			</p>
+		{/if}
+		<h2 class="text-3xl leading-tight font-bold tracking-tight">{exercise.name}</h2>
 		{#if exercise.isSkipped === 1}
 			<p class="text-muted-foreground text-sm">
 				Skipped{exercise.skipReason ? ` · ${exercise.skipReason.replaceAll('_', ' ')}` : ''}
 			</p>
 		{:else}
-			{#if contextLabel}<p class="text-muted-foreground text-sm">{contextLabel}</p>{/if}
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-				{#if exercise.target}<span class="font-medium tabular-nums">{targetLabel}</span>{/if}
-				<span class="text-muted-foreground tabular-nums">{exercise.restSeconds ?? 90}s rest</span>
+			<div class="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+				{#if exercise.target}
+					<span class="bg-muted/60 rounded-full px-3 py-1 font-semibold">{targetLabel}</span>
+				{/if}
+				<span class="text-muted-foreground bg-muted/30 rounded-full px-3 py-1"
+					>{exercise.restSeconds ?? 90}s rest</span
+				>
 			</div>
-			{#if setCount !== null}
-				<div class="flex gap-1.5 pt-1" aria-label={`${doneCount} of ${setCount} sets done`}>
-					{#each Array.from({ length: Math.max(setCount, doneCount) }, (_, index) => index) as index (index)}
-						<span class="h-1.5 flex-1 rounded-full {index < doneCount ? 'bg-primary' : 'bg-muted'}"
-						></span>
-					{/each}
-				</div>
-			{/if}
 			{#if exercise.target?.cue}
-				<p class="text-muted-foreground border-primary/50 border-l-2 pl-2 text-sm">
+				<p class="text-muted-foreground border-highlight/60 border-l-2 pl-3 text-sm">
 					{exercise.target.cue}
 				</p>
 			{/if}
@@ -243,118 +256,100 @@
 	</header>
 
 	{#if exercise.isSkipped === 1}
-		<Button
-			class="w-full"
-			variant="outline"
-			disabled={skipSaving}
-			onclick={() =>
-				withSkipSaving(
-					() => onToggleSkip(exercise.id, false, null),
-					'Could not update the exercise.'
-				)}
-		>
-			{#if skipSaving}<Spinner data-icon="inline-start" />{:else}<UndoIcon
-					data-icon="inline-start"
-				/>{/if}Return to workout
-		</Button>
-		<Button class="w-full" onclick={onNext}
-			>{nextLabel}<ArrowRightIcon data-icon="inline-end" /></Button
-		>
-	{:else if exercise.continuedBy}
-		<p class="text-muted-foreground text-sm">
-			Switched to {exercise.continuedBy} after {doneCount}
-			{doneCount === 1 ? 'set' : 'sets'}.
-		</p>
-		<Button class="w-full" onclick={onNext}
-			>{nextLabel}<ArrowRightIcon data-icon="inline-end" /></Button
-		>
-	{:else if showDone}
-		<div class="flex flex-col items-center gap-4 py-2 text-center">
-			<CircleCheckIcon class="text-primary size-12" />
-			<div class="flex flex-col gap-1">
-				<p class="text-lg font-semibold">All {setCount} sets done</p>
-				<p class="text-muted-foreground text-sm">Nice work. Move on, or keep going.</p>
-			</div>
-			<Button class="h-14 w-full text-lg" onclick={onNext}
-				>{nextLabel}<ArrowRightIcon data-icon="inline-end" /></Button
+		<div class="flex flex-col gap-3">
+			<button
+				type="button"
+				class="bg-highlight text-highlight-foreground flex h-14 items-center justify-center gap-2 rounded-2xl font-semibold"
+				onclick={onNext}>{nextLabel}<ArrowRightIcon class="size-5" /></button
 			>
-			<Button variant="outline" class="h-12 w-full" onclick={() => (extraSets = true)}
-				><PlusIcon data-icon="inline-start" />Do another set</Button
+			<Button
+				variant="ghost"
+				disabled={skipSaving}
+				onclick={() =>
+					withSkipSaving(
+						() => onToggleSkip(exercise.id, false, null),
+						'Could not update the exercise.'
+					)}
 			>
+				{#if skipSaving}<Spinner data-icon="inline-start" />{:else}<UndoIcon
+						data-icon="inline-start"
+					/>{/if}Do it after all
+			</Button>
 		</div>
 	{:else}
-		{#key `${doneCount}-${editing?.id ?? ''}`}
-			<SetLogger
-				id={exercise.id}
-				loadType={exercise.loadType}
-				{timed}
-				{heading}
-				{suggestion}
-				{lastSession}
-				{editing}
-				{bars}
-				{plates}
-				onSubmit={submit}
-				onCancelEdit={() => (editing = null)}
+		{#if loggedSets.length || setCount !== null}
+			<SetTrack
+				sets={[...exercise.sets, ...pending.map((set) => ({ ...set, pending: true }))]}
+				{setCount}
+				current={!showDone && !exercise.continuedBy && !editing}
+				selected={editing ? exercise.sets.findIndex((set) => set.id === editing?.id) : null}
+				onSelect={selectSet}
 			/>
-		{/key}
-		{#if !editing && (targetReached || (setCount === null && doneCount > 0))}
-			<Button variant="outline" class="h-12 w-full" onclick={onNext}
-				>{nextLabel}<ArrowRightIcon data-icon="inline-end" /></Button
-			>
 		{/if}
-	{/if}
 
-	{#if loggedSets.length && exercise.isSkipped !== 1}
-		<div class="border-border flex flex-col gap-1 border-t pt-3">
-			<span class="text-muted-foreground text-xs font-medium tracking-wider">TODAY</span>
-			{#each exercise.sets as set, index (set.id)}
+		{#if exercise.continuedBy}
+			<p class="text-muted-foreground text-sm">
+				Switched to {exercise.continuedBy} after {doneCount}
+				{doneCount === 1 ? 'set' : 'sets'}.
+			</p>
+			<button
+				type="button"
+				class="bg-highlight text-highlight-foreground flex h-14 items-center justify-center gap-2 rounded-2xl font-semibold"
+				onclick={onNext}>{nextLabel}<ArrowRightIcon class="size-5" /></button
+			>
+		{:else if showDone}
+			<div class="flex flex-col items-center gap-5 pt-2 text-center">
 				<div
-					class="flex min-h-10 items-center justify-between gap-2 rounded-md px-1 {editing?.id ===
-					set.id
-						? 'bg-muted'
-						: ''}"
+					class="bg-highlight/15 text-highlight ring-highlight/10 flex size-20 items-center justify-center rounded-full ring-8"
 				>
-					<span class="text-sm tabular-nums">
-						<span class="text-muted-foreground mr-2">{set.position + 1}</span>{setLabel(
-							set
-						)}{#if set.type !== 'working'}<span
-								class="text-muted-foreground ml-2 text-xs capitalize">{set.type}</span
-							>{/if}{#if set.rir !== null}<span class="text-muted-foreground ml-2 text-xs"
-								>RIR {set.rir}</span
-							>{/if}
-					</span>
-					<div class="flex items-center">
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={`Edit set ${set.position + 1}`}
-							onclick={() => (editing = set)}><PencilIcon /></Button
+					<CheckIcon class="size-10" strokeWidth={2.75} />
+				</div>
+				<div class="flex flex-col gap-1">
+					<p class="text-2xl font-bold tracking-tight">Exercise done</p>
+					<p class="text-muted-foreground text-sm tabular-nums">{doneSummary}</p>
+				</div>
+				<button
+					type="button"
+					class="bg-highlight text-highlight-foreground shadow-highlight/20 flex h-16 w-full items-center justify-between gap-3 rounded-2xl px-5 text-left shadow-lg transition-transform active:scale-[0.98]"
+					onclick={onNext}
+				>
+					<span class="flex min-w-0 flex-col">
+						<span class="text-[0.68rem] font-semibold tracking-[0.16em] uppercase opacity-70"
+							>{nextLabel.startsWith('Next: ') ? 'Up next' : 'Then'}</span
 						>
-						{#if index === exercise.sets.length - 1}
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								class="text-destructive"
-								disabled={deletingId === set.id}
-								aria-label={`Remove set ${set.position + 1}`}
-								onclick={() => remove(set.id)}
-								>{#if deletingId === set.id}<Spinner />{:else}<TrashIcon />{/if}</Button
-							>
-						{/if}
-					</div>
-				</div>
-			{/each}
-			{#each pending as set (set.id)}
-				<div class="flex min-h-10 items-center justify-between gap-2 px-1">
-					<span class="text-sm tabular-nums">{setLabel(set)}</span>
-					<Badge variant="outline">Waiting to sync</Badge>
-				</div>
-			{/each}
-		</div>
-	{/if}
-
-	{#if exercise.isSkipped !== 1}
+						<span class="truncate text-lg font-semibold">{nextLabel.replace(/^Next: /, '')}</span>
+					</span>
+					<ArrowRightIcon class="size-6 shrink-0" />
+				</button>
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-sm font-medium"
+					onclick={() => (extraSets = true)}><PlusIcon class="size-4" />Do another set</button
+				>
+			</div>
+		{:else}
+			{#key `${doneCount}-${editing?.id ?? ''}`}
+				<SetLogger
+					id={exercise.id}
+					loadType={exercise.loadType}
+					{timed}
+					submitLabel={`Log set ${doneCount + 1}`}
+					{suggestion}
+					{lastSession}
+					{editing}
+					{bars}
+					{plates}
+					onSubmit={submit}
+					onCancelEdit={() => (editing = null)}
+					onDelete={canDeleteEditing ? deleteEditing : undefined}
+				/>
+			{/key}
+			{#if !editing && (targetReached || (setCount === null && doneCount > 0))}
+				<Button variant="outline" class="h-12 w-full rounded-2xl" onclick={onNext}
+					>{nextLabel}<ArrowRightIcon data-icon="inline-end" /></Button
+				>
+			{/if}
+		{/if}
 		{#if substituteOpen}
 			<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
 				{#if exercise.sets.length}
@@ -427,7 +422,7 @@
 				</Button>
 			</div>
 		{/if}
-		<div class="flex flex-wrap justify-center gap-1">
+		<div class="flex flex-wrap justify-center gap-1 {showDone ? 'hidden' : ''}">
 			{#if !exercise.continuedBy}
 				<Button
 					variant="ghost"

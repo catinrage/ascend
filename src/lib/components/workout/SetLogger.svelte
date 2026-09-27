@@ -38,6 +38,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SquareIcon from '@lucide/svelte/icons/square';
+	import TrashIcon from '@lucide/svelte/icons/trash-2';
 	import XIcon from '@lucide/svelte/icons/x';
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import { Badge } from '$lib/components/ui/badge';
@@ -59,21 +60,22 @@
 		id,
 		loadType,
 		timed,
-		heading,
+		submitLabel = 'Log set',
 		suggestion,
 		lastSession,
 		editing = null,
 		bars,
 		plates,
 		onSubmit,
-		onCancelEdit
+		onCancelEdit,
+		onDelete
 	}: {
 		/** Prefix for field ids. */
 		id: string;
 		loadType: string;
 		timed: boolean;
-		/** `Set 2 of 3`, or `Correcting set 2`. */
-		heading: string;
+		/** `Log set 3`; corrections always say `Save correction`. */
+		submitLabel?: string;
 		suggestion: SetSuggestion;
 		/** Last session's sets, e.g. `10 kg × 12 · 10 kg × 11`. */
 		lastSession: string | null;
@@ -82,6 +84,8 @@
 		plates: { weightG: number; availableCount: number }[];
 		onSubmit: (values: SetValues) => Promise<void>;
 		onCancelEdit: () => void;
+		/** Deletes the set being corrected; missing when it cannot be deleted. */
+		onDelete?: () => Promise<void>;
 	} = $props();
 
 	// The form starts from the set being corrected, or the suggestion; the parent re-creates
@@ -127,6 +131,7 @@
 	let selectedBarId = $state(initial.barId);
 	let moreOpen = $state(false);
 	let saving = $state(false);
+	let deleting = $state(false);
 	let message = $state('');
 
 	// Timed sets and bodyweight exercises are usually unloaded: their weight waits under
@@ -222,6 +227,19 @@
 			saving = false;
 		}
 	}
+
+	async function remove() {
+		if (!onDelete) return;
+		deleting = true;
+		message = '';
+		try {
+			await onDelete();
+		} catch (error) {
+			message = errorMessage(error, 'Could not delete the set.');
+		} finally {
+			deleting = false;
+		}
+	}
 </script>
 
 <form
@@ -231,103 +249,130 @@
 		void submit();
 	}}
 >
-	<div class="flex items-baseline justify-between gap-3">
-		<h3 class="text-lg font-semibold tabular-nums">{heading}</h3>
-		{#if editing}
-			<Button type="button" variant="ghost" size="sm" onclick={onCancelEdit}
-				><XIcon data-icon="inline-start" />Cancel</Button
-			>
+	{#if editing}
+		<div class="bg-muted/60 flex items-center justify-between gap-2 rounded-2xl py-1.5 pr-1.5 pl-4">
+			<span class="text-sm font-medium">Editing set {editing.position + 1}</span>
+			<div class="flex items-center gap-1">
+				{#if onDelete}
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="text-destructive"
+						disabled={deleting}
+						onclick={remove}
+						>{#if deleting}<Spinner data-icon="inline-start" />{:else}<TrashIcon
+								data-icon="inline-start"
+							/>{/if}Delete</Button
+					>
+				{/if}
+				<Button type="button" variant="ghost" size="sm" onclick={onCancelEdit}
+					><XIcon data-icon="inline-start" />Cancel</Button
+				>
+			</div>
+		</div>
+	{/if}
+
+	<div class="grid {showWeight ? 'grid-cols-2' : 'grid-cols-1'} gap-3">
+		{#if showWeight}
+			<ValueStepper
+				id={`${id}-weight`}
+				label="Weight"
+				unit="kg"
+				step={weightStepG(loadType) / 1000}
+				bind:value={weightKg}
+				placeholder={weightOptional ? '0' : '—'}
+			/>
+		{/if}
+		{#if timed}
+			<ValueStepper
+				id={`${id}-duration`}
+				label="Time"
+				unit="seconds"
+				step={SECONDS_STEP}
+				inputmode="tel"
+				bind:value={duration}
+				disabled={holdStartedAt !== null}
+			/>
+		{:else}
+			<ValueStepper
+				id={`${id}-reps`}
+				label="Reps"
+				unit="reps"
+				step={REPS_STEP}
+				inputmode="tel"
+				bind:value={reps}
+			/>
 		{/if}
 	</div>
 
-	{#if showWeight}
-		<ValueStepper
-			id={`${id}-weight`}
-			label="Weight"
-			unit="kg"
-			step={weightStepG(loadType) / 1000}
-			bind:value={weightKg}
-			placeholder={weightOptional ? '0' : '—'}
-		/>
-		{#if plateCalculation}
-			<div class="flex flex-wrap items-center gap-1.5 px-1">
-				{#if plateCalculation.achievable}
-					<span class="text-muted-foreground mr-1 text-xs">Each side</span>
-					{#each plateCalculation.perSide as plate}
-						<Badge variant="secondary">{plate / 1000} kg</Badge>
-					{:else}
-						<Badge variant="secondary">Bar only</Badge>
-					{/each}
+	{#if plateCalculation}
+		<div class="flex flex-wrap items-center justify-center gap-1.5">
+			{#if plateCalculation.achievable}
+				<span class="text-muted-foreground mr-1 text-xs">Each side</span>
+				{#each plateCalculation.perSide as plate}
+					<Badge variant="secondary">{plate / 1000}</Badge>
 				{:else}
-					<span class="text-destructive text-xs">Not possible with your plates.</span>
-				{/if}
-			</div>
-		{/if}
+					<Badge variant="secondary">Bar only</Badge>
+				{/each}
+			{:else}
+				<span class="text-destructive text-xs">Not possible with your plates.</span>
+			{/if}
+		</div>
 	{/if}
 
 	{#if timed}
-		<ValueStepper
-			id={`${id}-duration`}
-			label="Seconds"
-			step={SECONDS_STEP}
-			inputmode="tel"
-			bind:value={duration}
-			disabled={holdStartedAt !== null}
-		/>
-		<Button
+		<button
 			type="button"
-			variant={holdStartedAt === null ? 'outline' : 'default'}
-			class="h-12"
+			class="flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-semibold transition-colors {holdStartedAt ===
+			null
+				? 'bg-muted/60 hover:bg-muted'
+				: 'bg-highlight/15 text-highlight'}"
 			onclick={toggleHold}
 		>
 			{#if holdStartedAt === null}
-				<PlayIcon data-icon="inline-start" />{parseSetEntry(duration, 'duration') &&
+				<PlayIcon class="size-4" />{parseSetEntry(duration, 'duration') &&
 				duration !== initial.duration
 					? 'Time another bout'
 					: 'Start stopwatch'}
 			{:else}
-				<SquareIcon data-icon="inline-start" /><span class="tabular-nums"
+				<SquareIcon class="size-4" /><span class="tabular-nums"
 					>Stop · {formatDuration(holdSeconds)}</span
 				>
 			{/if}
-		</Button>
-	{:else}
-		<ValueStepper
-			id={`${id}-reps`}
-			label="Reps"
-			step={REPS_STEP}
-			inputmode="tel"
-			bind:value={reps}
-		/>
+		</button>
 	{/if}
 
-	{#if lastSession && !editing}
-		<p class="text-muted-foreground px-1 text-xs tabular-nums">Last time: {lastSession}</p>
-	{/if}
+	{#if message}<p class="text-destructive text-center text-sm" role="alert">{message}</p>{/if}
 
-	{#if message}<p class="text-destructive text-sm" role="alert">{message}</p>{/if}
-
-	<Button type="submit" class="h-14 text-lg" disabled={saving || holdStartedAt !== null}>
-		{#if saving}<Spinner data-icon="inline-start" />{:else}<CheckIcon
-				data-icon="inline-start"
-			/>{/if}
-		{editing ? 'Save correction' : 'Log set'}
-	</Button>
-
-	<Button
-		type="button"
-		variant="ghost"
-		size="sm"
-		class="text-muted-foreground self-center"
-		aria-expanded={moreOpen}
-		onclick={() => (moreOpen = !moreOpen)}
-		>More options<ChevronDownIcon
-			data-icon="inline-end"
-			class={moreOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
-		/></Button
+	<button
+		type="submit"
+		class="bg-highlight text-highlight-foreground shadow-highlight/20 flex h-16 items-center justify-center gap-2 rounded-2xl text-lg font-semibold shadow-lg transition-transform active:scale-[0.98] disabled:opacity-50"
+		disabled={saving || deleting || holdStartedAt !== null}
 	>
+		{#if saving}<Spinner class="size-5" />{:else}<CheckIcon
+				class="size-5"
+				strokeWidth={2.75}
+			/>{/if}
+		{editing ? 'Save correction' : submitLabel}
+	</button>
+
+	<div class="flex items-center justify-between gap-3 px-1">
+		<p class="text-muted-foreground min-w-0 truncate text-xs tabular-nums">
+			{#if lastSession && !editing}Last time · {lastSession}{/if}
+		</p>
+		<button
+			type="button"
+			class="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-1 text-xs font-medium"
+			aria-expanded={moreOpen}
+			onclick={() => (moreOpen = !moreOpen)}
+			>More options<ChevronDownIcon
+				class="size-3.5 transition-transform {moreOpen ? 'rotate-180' : ''}"
+			/></button
+		>
+	</div>
 	{#if moreOpen}
-		<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">
+		<div class="bg-muted/40 flex flex-col gap-3 rounded-2xl p-4">
 			<Field.FieldGroup class="grid {timed ? 'grid-cols-2' : 'grid-cols-3'} gap-3">
 				<Field.Field>
 					<Field.FieldLabel for={`${id}-type`}>Set type</Field.FieldLabel>

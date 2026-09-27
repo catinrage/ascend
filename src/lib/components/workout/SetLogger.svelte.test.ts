@@ -7,8 +7,8 @@ const base = {
 	id: 'lat-pulldown',
 	loadType: 'cable',
 	timed: false,
-	heading: 'Set 2 of 3',
-	lastSession: '10.0 kg × 12',
+	submitLabel: 'Log set 2',
+	lastSession: '10 kg × 12',
 	bars: [],
 	plates: [],
 	onCancelEdit: () => {}
@@ -22,11 +22,10 @@ describe('logging a set', () => {
 			suggestion: { weightG: 10_000, reps: 12, durationSeconds: null },
 			onSubmit
 		});
-		expect(screen.getByText('Set 2 of 3')).toBeInTheDocument();
-		expect(screen.getByLabelText('Weight')).toHaveValue('10');
-		expect(screen.getByLabelText('Reps')).toHaveValue('12');
+		expect(screen.getByRole('textbox', { name: 'Weight' })).toHaveValue('10');
+		expect(screen.getByRole('textbox', { name: 'Reps' })).toHaveValue('12');
 
-		await fireEvent.click(screen.getByRole('button', { name: /log set/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
 
 		expect(onSubmit).toHaveBeenCalledWith(
 			expect.objectContaining({ displayWeightG: 10_000, reps: 12, bouts: null, type: 'working' })
@@ -42,7 +41,7 @@ describe('logging a set', () => {
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'More weight' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Less reps' }));
-		await fireEvent.click(screen.getByRole('button', { name: /log set/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
 
 		expect(onSubmit).toHaveBeenCalledWith(
 			expect.objectContaining({ displayWeightG: 12_500, reps: 11 })
@@ -57,7 +56,7 @@ describe('logging a set', () => {
 			suggestion: { weightG: null, reps: 12, durationSeconds: null },
 			onSubmit
 		});
-		await fireEvent.click(screen.getByRole('button', { name: /log set/i }));
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
 
 		expect(onSubmit).not.toHaveBeenCalled();
 		expect(screen.getByRole('alert')).toHaveTextContent('Enter the weight you used.');
@@ -71,9 +70,39 @@ describe('logging a set', () => {
 			suggestion: { weightG: null, reps: 15, durationSeconds: null },
 			onSubmit
 		});
-		expect(screen.queryByLabelText('Weight')).not.toBeInTheDocument();
-		await fireEvent.click(screen.getByRole('button', { name: /log set/i }));
+		expect(screen.queryByRole('textbox', { name: 'Weight' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
 
 		expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ displayWeightG: 0, reps: 15 }));
+	});
+});
+
+describe('correcting a set', () => {
+	test('offers delete only when the set can be deleted', async () => {
+		const onDelete = vi.fn(async () => {});
+		render(SetLogger, {
+			...base,
+			suggestion: { weightG: null, reps: null, durationSeconds: null },
+			editing: {
+				id: 'set-2',
+				position: 1,
+				type: 'working',
+				reps: 14,
+				durationSeconds: null,
+				displayWeightG: 15_000,
+				rir: null,
+				rpeX10: null,
+				notes: null,
+				barId: null
+			},
+			onSubmit: vi.fn(async () => {}),
+			onDelete
+		});
+		expect(screen.getByText('Editing set 2')).toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Weight' })).toHaveValue('15');
+		expect(screen.getByRole('button', { name: /save correction/i })).toBeInTheDocument();
+
+		await fireEvent.click(screen.getByRole('button', { name: /delete/i }));
+		expect(onDelete).toHaveBeenCalled();
 	});
 });
