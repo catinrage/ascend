@@ -27,6 +27,7 @@ const DATA_NOTES = `Data conventions (important for correct numbers):
 - Workouts: workout_sessions (status active, completed, abandoned) → workout_session_exercises → workout_sets.
   workout_sessions.kind is 'gym' for a day of the training plan or 'home' for exercises done at home on an off-gym day (no plan or plan day; not part of the coach's program).
   workout_sets.display_weight_g is the weight as entered (per hand for dumbbells); type 'warmup' sets do not count for records.
+  exercises.load_type 'bodyweight_assisted' (assisted dip or pull-up machines, band-assisted pull-ups): display_weight_g is the assistance that helps, so LESS weight is progress. Those sets keep it in assistance_weight_g with normalized_external_weight_g NULL (no volume).
 - exercises.measure is 'reps' or 'duration'. Timed exercises (planks, hangs, stretches, cardio) store workout_sets.duration_seconds with reps NULL, and planned_sets.target_duration_seconds instead of min_reps/max_reps.
   A set done in pieces has workout_sets.bouts_json (e.g. [10,10,10]: a 30 s hang done as three 10 s hangs, or [5,3,2] reps with pauses); reps/duration_seconds hold the total. Treat such a set as below the prescription, not as an unbroken one.
 - workout_sessions: satisfaction (1 rough … 5 great) and reflection are the owner's own rating and notes when finishing; warmup_started_at/warmup_ended_at time the warm-up (ended without a start = skipped).

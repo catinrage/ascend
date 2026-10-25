@@ -2,6 +2,7 @@
 	import { errorMessage } from '$lib/errors';
 	import { setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
 	import { suggestNextSet } from '$lib/domain/set-flow';
+	import { isAssisted } from '$lib/domain/assisted';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -37,7 +38,10 @@
 		pendingSets,
 		position = null,
 		nextLabel,
+		alternatives = [],
+		upNextId = null,
 		onNext,
+		onOpen,
 		onLog,
 		onUpdate,
 		onDelete,
@@ -81,7 +85,13 @@
 		position?: { index: number; total: number } | null;
 		/** Where the button after this exercise leads: `Next: Leverage Iso Row`, `Finish workout`. */
 		nextLabel: string;
+		/** Other unfinished exercises, for when this one's machine is taken. */
+		alternatives?: { id: string; name: string }[];
+		/** The exercise the next button leads to, left out of the alternatives it shows. */
+		upNextId?: string | null;
 		onNext: () => void;
+		/** Opens another exercise of the workout. */
+		onOpen?: (sessionExerciseId: string) => void;
 		onLog: (input: SetValues & { sessionExerciseId: string }) => Promise<void>;
 		onUpdate: (input: SetValues & { id: string }) => Promise<void>;
 		onDelete: (id: string) => Promise<void>;
@@ -112,6 +122,7 @@
 	let extraSets = $state(false);
 
 	const timed = $derived(exercise.measure === 'duration');
+	const assisted = $derived(isAssisted(exercise.loadType));
 	const doneCount = $derived(exercise.sets.length + pendingSets.length);
 	const setCount = $derived(exercise.target?.setCount ?? null);
 	const targetReached = $derived(setCount !== null && doneCount >= setCount);
@@ -140,7 +151,7 @@
 	const loggedSets = $derived([...exercise.sets, ...pending]);
 	const suggestion = $derived(suggestNextSet(loggedSets, exercise.previousSets, exercise.target));
 	const compact = (set: Parameters<typeof setParts>[0]) => {
-		const parts = setParts(set);
+		const parts = setParts({ ...set, assisted });
 		return parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 	};
 	const lastSession = $derived(
@@ -151,15 +162,29 @@
 	);
 	const doneSummary = $derived.by(() => {
 		const reps = loggedSets.reduce((total, set) => total + (set.reps ?? 0), 0);
-		const topG = Math.max(0, ...loggedSets.map((set) => set.displayWeightG ?? 0));
+		const weights = loggedSets.map((set) => set.displayWeightG ?? 0);
+		const topG = Math.max(0, ...weights);
+		// With assistance the best set is the one with the least help.
+		const leastAssistG = Math.min(...weights);
 		return [
 			`${doneCount} ${doneCount === 1 ? 'set' : 'sets'}`,
 			reps ? `${reps} reps` : null,
-			topG ? `top ${topG / 1000} kg` : null
+			assisted
+				? leastAssistG > 0
+					? `least assist ${leastAssistG / 1000} kg`
+					: null
+				: topG
+					? `top ${topG / 1000} kg`
+					: null
 		]
 			.filter(Boolean)
 			.join(' · ');
 	});
+	// Machine taken: before the first set, any other exercise can be done first.
+	const offerAlternatives = $derived(
+		!home && doneCount === 0 && !editing && Boolean(onOpen) && alternatives.length > 0
+	);
+	const otherThanNext = $derived(alternatives.filter((option) => option.id !== upNextId));
 	// Only the latest set can be deleted, and only once it is on the server.
 	const canDeleteEditing = $derived(editing !== null && editing.id === exercise.sets.at(-1)?.id);
 
@@ -226,6 +251,19 @@
 	}
 </script>
 
+{#snippet pickAnother(title: string, options: { id: string; name: string }[])}
+	<div class="flex w-full flex-col gap-2 text-left">
+		<p class="text-muted-foreground px-1 text-xs font-medium">{title}</p>
+		<div class="flex flex-wrap gap-2">
+			{#each options as option (option.id)}
+				<Button variant="outline" size="sm" class="rounded-full" onclick={() => onOpen?.(option.id)}
+					>{option.name}</Button
+				>
+			{/each}
+		</div>
+	</div>
+{/snippet}
+
 <section class="flex flex-col gap-5">
 	<header class="flex flex-col gap-2">
 		{#if eyebrow}
@@ -281,6 +319,7 @@
 			<SetTrack
 				sets={[...exercise.sets, ...pending.map((set) => ({ ...set, pending: true }))]}
 				{setCount}
+				{assisted}
 				current={!showDone && !exercise.continuedBy && !editing}
 				selected={editing ? exercise.sets.findIndex((set) => set.id === editing?.id) : null}
 				onSelect={selectSet}
@@ -326,6 +365,9 @@
 					class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-sm font-medium"
 					onclick={() => (extraSets = true)}><PlusIcon class="size-4" />Do another set</button
 				>
+				{#if onOpen && otherThanNext.length}
+					{@render pickAnother('Or do another one', otherThanNext)}
+				{/if}
 			</div>
 		{:else}
 			{#key `${doneCount}-${editing?.id ?? ''}`}
@@ -349,6 +391,9 @@
 					>{nextLabel}<ArrowRightIcon data-icon="inline-end" /></Button
 				>
 			{/if}
+		{/if}
+		{#if offerAlternatives}
+			{@render pickAnother('Machine taken? Do another one first', alternatives)}
 		{/if}
 		{#if substituteOpen}
 			<div class="bg-muted/40 border-border flex flex-col gap-3 rounded-xl border p-3">

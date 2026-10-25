@@ -50,6 +50,7 @@
 	import { durationInputValue, formatDuration } from '$lib/domain/duration';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { calculatePlatesWithInventory } from '$lib/domain/plates';
+	import { isAssisted } from '$lib/domain/assisted';
 	import { parseSetEntry, setEntryInputValue } from '$lib/domain/set-entry';
 	import { weightStepG, type SetSuggestion } from '$lib/domain/set-flow';
 
@@ -137,6 +138,8 @@
 	// Timed sets and bodyweight exercises are usually unloaded: their weight waits under
 	// More options unless there is one to show.
 	const weightOptional = $derived(timed || loadType === 'bodyweight');
+	// Assisted machines log the weight that helps: less of it is the harder set.
+	const assisted = $derived(isAssisted(loadType));
 	const showWeight = $derived(!weightOptional || initial.weight !== '' || moreOpen);
 	const plateCalculation = $derived.by(() => {
 		if (loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
@@ -189,7 +192,11 @@
 		const weight = weightKg.trim() === '' ? 0 : parseDecimal(weightKg);
 		const displayWeightG = Math.round((weight ?? Number.NaN) * 1000);
 		if (!Number.isFinite(displayWeightG) || displayWeightG < 0) return 'Check the weight.';
-		if (!weightOptional && weightKg.trim() === '') return 'Enter the weight you used.';
+		if (!weightOptional && weightKg.trim() === '') {
+			return assisted
+				? 'Enter the assistance you used, or 0 for none.'
+				: 'Enter the weight you used.';
+		}
 		const parsedRir = parseDecimal(rir);
 		const rpeValue = parseDecimal(rpe);
 		const rpeX10 = rpeValue === null ? null : Math.round(rpeValue * 10);
@@ -277,7 +284,7 @@
 		{#if showWeight}
 			<ValueStepper
 				id={`${id}-weight`}
-				label="Weight"
+				label={assisted ? 'Assistance' : 'Weight'}
 				unit="kg"
 				step={weightStepG(loadType) / 1000}
 				bind:value={weightKg}

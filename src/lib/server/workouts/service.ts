@@ -19,6 +19,7 @@ import {
 	muscles,
 	workoutSets
 } from '$lib/server/db/schema';
+import { isAssisted, setLoadColumns } from '$lib/domain/assisted';
 import { sevenDayAverage } from '$lib/domain/body';
 import { epley1RM } from '$lib/domain/oneRM';
 import { longestBout, parseBouts } from '$lib/domain/set-entry';
@@ -216,6 +217,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 			position: workoutSessionExercises.position,
 			name: exercises.name,
 			measure: exercises.measure,
+			loadType: exercises.loadType,
 			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
 			continuedFromId: workoutSessionExercises.continuedFromId,
 			targetRir: plannedExercises.targetRir,
@@ -305,6 +307,10 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 		})
 	);
 	const allSets = sessionExercises.flatMap((exercise) => exercise.sets);
+	// Assistance (an assisted dip machine) is not load moved, so it adds no volume.
+	const loadedSets = sessionExercises
+		.filter((exercise) => !isAssisted(exercise.loadType))
+		.flatMap((exercise) => exercise.sets);
 	return {
 		...result.session,
 		name: sessionName({
@@ -315,7 +321,10 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 		planName: result.planName,
 		exercises: withContinuations(sessionExercises),
 		setCount: allSets.length,
-		volumeG: allSets.reduce((total, set) => total + (set.reps ?? 0) * (set.displayWeightG ?? 0), 0)
+		volumeG: loadedSets.reduce(
+			(total, set) => total + (set.reps ?? 0) * (set.displayWeightG ?? 0),
+			0
+		)
 	};
 }
 
@@ -325,6 +334,7 @@ export async function getPersonalRecords() {
 			exerciseId: workoutSessionExercises.exerciseId,
 			name: exercises.name,
 			measure: exercises.measure,
+			loadType: exercises.loadType,
 			weightG: workoutSets.displayWeightG,
 			reps: workoutSets.reps,
 			durationSeconds: workoutSets.durationSeconds,
@@ -345,10 +355,15 @@ export async function getPersonalRecords() {
 			exerciseId: string;
 			name: string;
 			measure: string;
+			/** The weight logged is assistance: the record is the least of it. */
+			assisted: boolean;
 			maxWeightG: number;
 			maxReps: number;
 			maxDurationSeconds: number;
 			estimated1rmG: number;
+			/** Assisted exercises: the least assistance used, and the most reps done with it. */
+			leastAssistanceG: number | null;
+			repsAtLeastAssistance: number;
 			achievedAt: number | null;
 		}
 	>();
@@ -358,21 +373,38 @@ export async function getPersonalRecords() {
 		const reps = set.reps ?? 0;
 		// Timed sets have no one-rep max; their record is the longest unbroken hold.
 		const durationSeconds = longestBout({ durationSeconds: set.durationSeconds, bouts });
+		const assisted = isAssisted(set.loadType);
+		// Assistance is not a load to estimate a one-rep max from.
 		const estimate =
-			set.reps === null ? 0 : (epley1RM(weightG, unbrokenReps(reps, bouts)) ?? weightG);
+			set.reps === null || assisted ? 0 : (epley1RM(weightG, unbrokenReps(reps, bouts)) ?? weightG);
 		const current = records.get(set.exerciseId);
 		if (!current) {
 			records.set(set.exerciseId, {
 				exerciseId: set.exerciseId,
 				name: set.name,
 				measure: set.measure,
+				assisted,
 				maxWeightG: weightG,
 				maxReps: reps,
 				maxDurationSeconds: durationSeconds,
 				estimated1rmG: estimate,
+				leastAssistanceG: assisted && set.reps !== null ? weightG : null,
+				repsAtLeastAssistance: assisted ? reps : 0,
 				achievedAt: set.completedAt
 			});
 			continue;
+		}
+		if (assisted && set.reps !== null) {
+			const least = current.leastAssistanceG;
+			if (
+				least === null ||
+				weightG < least ||
+				(weightG === least && reps > current.repsAtLeastAssistance)
+			) {
+				current.leastAssistanceG = weightG;
+				current.repsAtLeastAssistance = reps;
+				current.achievedAt = set.completedAt;
+			}
 		}
 		current.maxWeightG = Math.max(current.maxWeightG, weightG);
 		current.maxReps = Math.max(current.maxReps, reps);
@@ -479,7 +511,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			rpeX10: row.rpeX10,
 			notes: row.notes,
 			estimated1rmG:
-				row.reps === null || row.displayWeightG === null
+				row.reps === null || row.displayWeightG === null || isAssisted(exercise.loadType)
 					? null
 					: epley1RM(row.displayWeightG, unbrokenReps(row.reps, bouts))
 		});
@@ -861,13 +893,11 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		durationSeconds: input.durationSeconds,
 		boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
 		loadType: row.loadType,
-		displayWeightG: input.displayWeightG,
-		normalizedExternalWeightG: input.displayWeightG,
+		...setLoadColumns(row.loadType, input.displayWeightG),
 		barId: bar?.id ?? null,
 		barWeightGSnapshot: bar?.weightG ?? null,
 		bodyWeightGSnapshot: null,
 		addedWeightG: null,
-		assistanceWeightG: null,
 		equipmentId: null,
 		equipmentNameSnapshot: null,
 		plateConfigurationJson: input.platesPerSideG ? JSON.stringify(input.platesPerSideG) : null,
@@ -898,7 +928,12 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 	if (!session) throw new UserError('Start a workout before changing sets.');
 	const existing = (
 		await db
-			.select({ id: workoutSets.id, name: exercises.name, measure: exercises.measure })
+			.select({
+				id: workoutSets.id,
+				name: exercises.name,
+				measure: exercises.measure,
+				loadType: exercises.loadType
+			})
 			.from(workoutSets)
 			.innerJoin(
 				workoutSessionExercises,
@@ -930,8 +965,8 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 			reps: input.reps,
 			durationSeconds: input.durationSeconds,
 			boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
-			displayWeightG: input.displayWeightG,
-			normalizedExternalWeightG: input.displayWeightG,
+			loadType: existing.loadType,
+			...setLoadColumns(existing.loadType, input.displayWeightG),
 			type: input.type,
 			rir: input.rir,
 			rpeX10: input.rpeX10,

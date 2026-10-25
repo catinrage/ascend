@@ -13,6 +13,7 @@
 	import * as Empty from '$lib/components/ui/empty';
 	import { getWorkoutSessionDetailData } from '$lib/features/workouts/workouts.remote';
 	import { satisfactionLabel } from '$lib/domain/satisfaction';
+	import { isAssisted } from '$lib/domain/assisted';
 	import { setLabel, targetLabel } from '$lib/domain/set-label';
 	import { buildWorkoutShareText } from '$lib/domain/workout-summary';
 
@@ -245,7 +246,10 @@
 									>
 									<div class="text-right">
 										<p class="font-medium tabular-nums">
-											{setLabel(set)}{set.rir !== null ? ` · ${set.rir} RIR` : ''}
+											{setLabel({ ...set, assisted: isAssisted(exercise.loadType) })}{set.rir !==
+											null
+												? ` · ${set.rir} RIR`
+												: ''}
 										</p>
 										{#if set.targetMet === false}
 											<p class="text-warning text-xs">Below the plan</p>

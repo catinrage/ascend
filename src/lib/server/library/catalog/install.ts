@@ -7,7 +7,7 @@ import { exerciseCatalog as catalog } from './catalog';
 import { catalogMeasure, planLibraryInstall, type CatalogExercise } from './plan';
 
 /** Bump when exercise-library.json gains exercises so existing installs pick them up once. */
-export const EXERCISE_LIBRARY_VERSION = 7;
+export const EXERCISE_LIBRARY_VERSION = 8;
 /** The library version that introduced timed (duration) exercises. */
 const MEASURE_LIBRARY_VERSION = 3;
 /** The library version that switched cat and cow stretches from timed to counted. */

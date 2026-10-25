@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	exerciseStatus,
 	nextExercise,
+	otherOpenExercises,
 	stepValue,
 	suggestNextSet,
 	weightStepG,
@@ -97,5 +98,21 @@ describe('exercise progress', () => {
 
 	it('suggests nothing when every planned exercise is finished', () => {
 		expect(nextExercise([exercise('a', 3), exercise('b', 3)], 'b', {})).toBeNull();
+	});
+
+	it('offers every other unfinished exercise to do instead, in plan order', () => {
+		const exercises = [
+			exercise('a', 0),
+			exercise('b', 3),
+			exercise('c', 1),
+			exercise('d', 0, { isSkipped: 1 }),
+			exercise('e', 0),
+			exercise('x', 0, { planned: false }),
+			exercise('y', 1, { planned: false, target: null })
+		];
+		const ids = (list: FlowExercise[]) => list.map((item) => item.id);
+		expect(ids(otherOpenExercises(exercises, 'a', {}))).toEqual(['c', 'e', 'x']);
+		expect(ids(otherOpenExercises(exercises, 'a', {}, 'c'))).toEqual(['e', 'x']);
+		expect(ids(otherOpenExercises(exercises, 'c', { e: 3 }))).toEqual(['a', 'x']);
 	});
 });
