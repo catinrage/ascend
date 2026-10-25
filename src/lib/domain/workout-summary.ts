@@ -1,3 +1,4 @@
+import { isAssisted } from './assisted';
 import { satisfactionLabel } from './satisfaction';
 import { setLabel } from './set-label';
 
@@ -13,6 +14,8 @@ type SummarySet = {
 type SummaryExercise = {
 	name: string;
 	isSkipped: number;
+	/** Assisted exercises log the weight that helps. Missing means a normal load. */
+	loadType?: string;
 	sets: SummarySet[];
 };
 
@@ -50,11 +53,13 @@ export function buildWorkoutShareText(input: {
 			continue;
 		}
 		lines.push(exercise.name);
+		const assisted = isAssisted(exercise.loadType);
 		for (const set of exercise.sets) {
 			const type = set.type === 'working' ? '' : `${capitalize(set.type)} · `;
 			// Loaded rep sets read `80.0 kg × 10`; say what the 10 counts.
 			const loadedReps = set.durationSeconds === null && Boolean(set.displayWeightG);
-			const amount = loadedReps ? `${setLabel(set)} reps` : setLabel(set);
+			const label = setLabel({ ...set, assisted });
+			const amount = loadedReps ? `${label} reps` : label;
 			lines.push(`  ${type}${amount}${set.rir === null ? '' : ` · ${set.rir} RIR`}`);
 		}
 		lines.push('');

@@ -17,6 +17,7 @@
 		setCount,
 		current,
 		selected = null,
+		assisted = false,
 		onSelect
 	}: {
 		/** Sets logged so far, in order. */
@@ -27,6 +28,8 @@
 		current: boolean;
 		/** The logged set being corrected. */
 		selected?: number | null;
+		/** The weights are assistance (an assisted dip machine). */
+		assisted?: boolean;
 		onSelect: (index: number) => void;
 	} = $props();
 
@@ -37,7 +40,7 @@
 	{#each Array.from({ length: slots }, (_, index) => index) as index (index)}
 		{@const set = sets[index]}
 		{#if set}
-			{@const parts = setParts(set)}
+			{@const parts = setParts({ ...set, assisted })}
 			<li class="min-w-[4.75rem] flex-1 snap-start">
 				<button
 					type="button"

@@ -170,7 +170,8 @@
 						<Card.Title>Records</Card.Title>
 						<Card.Description
 							>Estimated one-rep max from sets of 12 reps or fewer, the most reps for bodyweight
-							exercises, or the longest unbroken hold for timed exercises</Card.Description
+							exercises, the least assistance for assisted ones, or the longest unbroken hold for
+							timed exercises</Card.Description
 						>
 					</Card.Header>
 					<Card.Content class="flex flex-col gap-3">
@@ -188,6 +189,14 @@
 												Best load {(record.maxWeightG / 1000).toFixed(1)} kg
 											</p>
 										{/if}
+									{:else if record.assisted && record.leastAssistanceG !== null}
+										<p>
+											{record.leastAssistanceG === 0
+												? 'No assistance'
+												: `${(record.leastAssistanceG / 1000).toFixed(1)} kg assist`}
+											× {record.repsAtLeastAssistance}
+										</p>
+										<p class="text-muted-foreground text-xs">Least assistance</p>
 									{:else if record.maxWeightG === 0}
 										<p>{record.maxReps} reps best set</p>
 										<p class="text-muted-foreground text-xs">Bodyweight</p>

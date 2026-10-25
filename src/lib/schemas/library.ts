@@ -16,6 +16,11 @@ export const setExerciseMeasureSchema = z.object({
 	measure: exerciseMeasureSchema
 });
 
+export const setExerciseLoadTypeSchema = z.object({
+	id: z.uuid(),
+	loadType: loadTypeSchema
+});
+
 export const createEquipmentSchema = z.object({
 	name: nameSchema,
 	type: z.enum([

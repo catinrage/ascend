@@ -15,17 +15,19 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
+	import { isAssisted } from '$lib/domain/assisted';
 	import {
+		LOAD_TYPES,
 		categoryLabel,
 		equipmentLabel,
-		levelLabel,
-		loadTypeLabel
+		levelLabel
 	} from '$lib/domain/exercise-labels';
 	import { parseDecimal } from '$lib/domain/numbers';
 	import {
 		addMuscle,
 		getExerciseDetailData,
 		getMuscles,
+		saveExerciseLoadType,
 		saveExerciseMeasure,
 		setExerciseMuscle
 	} from '$lib/features/library/library.remote';
@@ -46,7 +48,6 @@
 	const facts = $derived(
 		exercise
 			? [
-					{ label: 'Load tracking', value: loadTypeLabel(exercise.loadType) },
 					{ label: 'Default rest', value: `${exercise.defaultRestSeconds}s` },
 					{ label: 'Level', value: levelLabel(exercise.level) ?? '—' },
 					{
@@ -79,6 +80,24 @@
 			measureMessage = 'Could not change how this exercise is tracked. Try again.';
 		} finally {
 			measureSaving = false;
+		}
+	}
+
+	let loadTypeSaving = $state(false);
+	let loadTypeMessage = $state('');
+
+	async function changeLoadType(value: string) {
+		const loadType = LOAD_TYPES.find(([key]) => key === value)?.[0];
+		if (!exercise || !loadType || loadType === exercise.loadType) return;
+		loadTypeSaving = true;
+		loadTypeMessage = '';
+		try {
+			await saveExerciseLoadType({ id: exercise.id, loadType });
+			await invalidateAll();
+		} catch {
+			loadTypeMessage = 'Could not change how the weight is tracked. Try again.';
+		} finally {
+			loadTypeSaving = false;
 		}
 	}
 
@@ -178,6 +197,30 @@
 					<ToggleGroup.Item value="duration" class="flex-1">Time</ToggleGroup.Item>
 				</ToggleGroup.Root>
 				{#if measureMessage}<p class="text-destructive text-sm">{measureMessage}</p>{/if}
+			</section>
+
+			<section
+				class="bg-card border-border flex flex-col gap-2.5 rounded-xl border p-3"
+				aria-labelledby="load-type-heading"
+			>
+				<div class="flex items-center justify-between gap-3">
+					<div class="flex flex-col gap-0.5">
+						<h2 id="load-type-heading" class="text-sm font-medium">Weight is tracked as</h2>
+						<p class="text-muted-foreground text-xs">
+							{isAssisted(exercise.loadType)
+								? 'The weight you log helps you up, so less weight means you got stronger.'
+								: 'For assisted dip or pull-up machines, choose Assisted: less weight then counts as progress.'}
+						</p>
+					</div>
+					{#if loadTypeSaving}<Spinner class="text-muted-foreground shrink-0" />{/if}
+				</div>
+				<AppSelect
+					id="load-type"
+					bind:value={() => exercise.loadType, changeLoadType}
+					disabled={loadTypeSaving}
+					options={LOAD_TYPES.map(([value, label]) => ({ value, label }))}
+				/>
+				{#if loadTypeMessage}<p class="text-destructive text-sm">{loadTypeMessage}</p>{/if}
 			</section>
 
 			<Card.Root>

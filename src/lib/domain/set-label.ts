@@ -6,6 +6,8 @@ type SetAmount = {
 	displayWeightG: number | null;
 	/** Set broken into bouts, e.g. [10, 10, 10] seconds or [5, 3, 2] reps. */
 	bouts?: number[] | null;
+	/** The weight is assistance (an assisted dip machine): shown as `−20.0 kg`. */
+	assisted?: boolean;
 };
 type TargetAmount = {
 	setCount: number;
@@ -15,19 +17,24 @@ type TargetAmount = {
 };
 
 const kg = (grams: number | null) => `${((grams ?? 0) / 1000).toFixed(1)} kg`;
+const ASSIST_SIGN = '−';
 
 /**
  * `80.0 kg × 10` for counted sets and `12 reps` for unloaded ones; `45 s` or `10.0 kg · 1:30`
- * for timed ones. Broken sets show their bouts: `80.0 kg × 5+3+2`, `10+10+10 s`.
+ * for timed ones. Broken sets show their bouts: `80.0 kg × 5+3+2`, `10+10+10 s`. Assisted
+ * sets show the assistance as taken off: `−20.0 kg × 10`.
  */
 export function setLabel(set: SetAmount): string {
 	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
+	const load = set.displayWeightG
+		? `${set.assisted ? ASSIST_SIGN : ''}${kg(set.displayWeightG)}`
+		: null;
 	if (set.durationSeconds !== null) {
 		const time = bouts ? boutTimes(bouts) : formatDuration(set.durationSeconds);
-		return set.displayWeightG ? `${kg(set.displayWeightG)} · ${time}` : time;
+		return load ? `${load} · ${time}` : time;
 	}
 	const reps = bouts ? bouts.join('+') : (set.reps ?? '—');
-	return set.displayWeightG ? `${kg(set.displayWeightG)} × ${reps}` : `${reps} reps`;
+	return load ? `${load} × ${reps}` : `${reps} reps`;
 }
 
 function boutTimes(bouts: number[]) {
@@ -55,7 +62,9 @@ export function targetAmount(target: Omit<TargetAmount, 'setCount'>): string {
  * for unloaded sets, whose amount then says what it counts: `12 reps`, `45 s`.
  */
 export function setParts(set: SetAmount): { load: string | null; amount: string } {
-	const load = set.displayWeightG ? `${Math.round(set.displayWeightG / 10) / 100} kg` : null;
+	const load = set.displayWeightG
+		? `${set.assisted ? ASSIST_SIGN : ''}${Math.round(set.displayWeightG / 10) / 100} kg`
+		: null;
 	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
 	if (set.durationSeconds !== null) {
 		return { load, amount: bouts ? boutTimes(bouts) : formatDuration(set.durationSeconds) };

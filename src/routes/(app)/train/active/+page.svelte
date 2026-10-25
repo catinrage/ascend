@@ -27,7 +27,8 @@
 	import CancelWorkoutDialog from '$lib/components/workout/CancelWorkoutDialog.svelte';
 	import RestScreen from '$lib/components/workout/RestScreen.svelte';
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
-	import { nextExercise } from '$lib/domain/set-flow';
+	import { nextExercise, otherOpenExercises } from '$lib/domain/set-flow';
+	import { isAssisted } from '$lib/domain/assisted';
 	import { setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
@@ -131,6 +132,15 @@
 	const upNextExercise = $derived(
 		workout && selected ? nextExercise(workout.exercises, selected.id, pendingCounts) : null
 	);
+	// Any other unfinished exercise can be done instead, in whatever order the gym allows.
+	const alternatives = $derived(
+		workout && selected
+			? otherOpenExercises(workout.exercises, selected.id, pendingCounts).map(({ id, name }) => ({
+					id,
+					name
+				}))
+			: []
+	);
 	// Home workouts and exercises added on the day have no plan to follow: back to the list.
 	const nextLabel = $derived(
 		upNextExercise
@@ -151,7 +161,11 @@
 		if (!latest) return null;
 		const setCount = selected.target?.setCount ?? null;
 		const number = selectedDoneCount;
-		const parts = setParts({ ...latest, durationSeconds: latest.durationSeconds ?? null });
+		const parts = setParts({
+			...latest,
+			durationSeconds: latest.durationSeconds ?? null,
+			assisted: isAssisted(selected.loadType)
+		});
 		const amount = parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 		const logged = `Set ${number}${setCount ? ` of ${setCount}` : ''} · ${amount}`;
 		const upNext =
@@ -640,7 +654,10 @@
 								)}
 								position={selectedPosition}
 								{nextLabel}
+								{alternatives}
+								upNextId={upNextExercise?.id ?? null}
 								onNext={goNext}
+								onOpen={openExercise}
 								onLog={saveSet}
 								onUpdate={updateSet}
 								onDelete={removeSet}

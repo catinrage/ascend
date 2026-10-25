@@ -87,4 +87,17 @@ describe('setParts', () => {
 			amount: '45 s'
 		});
 	});
+
+	it('shows assistance as weight taken off', () => {
+		expect(
+			setParts({ reps: 8, durationSeconds: null, displayWeightG: 20_000, assisted: true })
+		).toEqual({ load: '−20 kg', amount: '× 8' });
+		expect(
+			setLabel({ reps: 8, durationSeconds: null, displayWeightG: 20_000, assisted: true })
+		).toBe('−20.0 kg × 8');
+		// No assistance left: a full bodyweight set.
+		expect(setLabel({ reps: 8, durationSeconds: null, displayWeightG: 0, assisted: true })).toBe(
+			'8 reps'
+		);
+	});
 });

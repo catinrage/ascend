@@ -35,7 +35,7 @@ export const LOAD_TYPES = [
 	['plate_loaded_machine', 'Plate-loaded machine'],
 	['bodyweight', 'Bodyweight'],
 	['bodyweight_plus_weight', 'Bodyweight + weight'],
-	['bodyweight_assisted', 'Assisted bodyweight'],
+	['bodyweight_assisted', 'Assisted (machine or band)'],
 	['cable', 'Cable'],
 	['fixed_weight', 'Fixed weight'],
 	['other', 'Other']

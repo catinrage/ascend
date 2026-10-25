@@ -108,3 +108,27 @@ export function nextExercise<T extends FlowExercise>(
 		) ?? null
 	);
 }
+
+/**
+ * Exercises that could be done instead of `currentId` right now (its machine is taken):
+ * every unfinished one in plan order, then those added on the day and not started yet.
+ * `skipId` leaves out one already offered, such as the suggested next exercise.
+ */
+export function otherOpenExercises<T extends FlowExercise>(
+	exercises: T[],
+	currentId: string,
+	pendingCounts: Record<string, number>,
+	skipId: string | null = null
+): T[] {
+	const open = (exercise: T) =>
+		exercise.id !== currentId &&
+		exercise.id !== skipId &&
+		['todo', 'started'].includes(exerciseStatus(exercise, pendingCounts));
+	return [
+		...exercises.filter((exercise) => exercise.planned !== false && open(exercise)),
+		...exercises.filter(
+			(exercise) =>
+				exercise.planned === false && open(exercise) && doneCount(exercise, pendingCounts) === 0
+		)
+	];
+}

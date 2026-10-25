@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import {
 	bars,
@@ -6,8 +6,11 @@ import {
 	exerciseMuscles,
 	exercises,
 	muscles,
-	plateInventory
+	plateInventory,
+	workoutSessionExercises,
+	workoutSets
 } from '$lib/server/db/schema';
+import { isAssisted } from '$lib/domain/assisted';
 import { newId, nowMs } from '$lib/schemas/common';
 import type {
 	createBarSchema,
@@ -16,6 +19,7 @@ import type {
 	createMuscleSchema,
 	assignExerciseMuscleSchema,
 	savePlateInventorySchema,
+	setExerciseLoadTypeSchema,
 	setExerciseMeasureSchema
 } from '$lib/schemas/library';
 import { UserError } from '$lib/server/errors';
@@ -126,6 +130,35 @@ export async function setExerciseMeasure(input: typeof setExerciseMeasureSchema.
 		.run();
 	if (updated.changes === 0) throw new UserError('Exercise not found.');
 	return input;
+}
+
+/**
+ * Changes how an exercise's weight is read, e.g. marking a dip machine as assisted. Its logged
+ * sets are the same movement, so they are re-read the same way: assistance adds no volume.
+ */
+export async function setExerciseLoadType(input: typeof setExerciseLoadTypeSchema._output) {
+	const assisted = isAssisted(input.loadType);
+	return db.transaction((tx) => {
+		const updated = tx
+			.update(exercises)
+			.set({ loadType: input.loadType, updatedAt: nowMs() })
+			.where(eq(exercises.id, input.id))
+			.run();
+		if (updated.changes === 0) throw new UserError('Exercise not found.');
+		const sessionExerciseIds = tx
+			.select({ id: workoutSessionExercises.id })
+			.from(workoutSessionExercises)
+			.where(eq(workoutSessionExercises.exerciseId, input.id));
+		tx.update(workoutSets)
+			.set({
+				loadType: input.loadType,
+				normalizedExternalWeightG: assisted ? null : workoutSets.displayWeightG,
+				assistanceWeightG: assisted ? workoutSets.displayWeightG : null
+			})
+			.where(inArray(workoutSets.sessionExerciseId, sessionExerciseIds))
+			.run();
+		return input;
+	});
 }
 
 export async function listEquipment() {

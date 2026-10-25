@@ -349,5 +349,45 @@ export const ascendAdditions: CatalogExercise[] = [
 		].join('\n'),
 		primaryMuscles: ['Middle Back'],
 		secondaryMuscles: ['Traps']
+	},
+	{
+		id: '0db8e76f-b5ac-4ee0-917c-ce2d42371d60',
+		libraryId: 'ascend:assisted-dip-machine',
+		name: 'Assisted Dip Machine',
+		category: 'strength',
+		equipmentCategory: 'machine_stack',
+		loadType: 'bodyweight_assisted',
+		level: 'beginner',
+		mechanic: 'compound',
+		force: 'push',
+		defaultRestSeconds: 90,
+		instructions: [
+			'Set the assistance weight: the more you pick, the more the machine lifts you. Less weight is harder.',
+			'Kneel or stand on the pad and grip the dip handles with arms straight and the body upright.',
+			'Lower until the elbows reach about 90 degrees, keeping them tucked back to work the triceps.',
+			'Press back up to straight arms without locking out hard. Drop the assistance as you get stronger.'
+		].join('\n'),
+		primaryMuscles: ['Triceps'],
+		secondaryMuscles: ['Chest', 'Shoulders']
+	},
+	{
+		id: '54870610-7634-48a1-9fd8-85467153aa7a',
+		libraryId: 'ascend:assisted-pull-up-machine',
+		name: 'Assisted Pull-Up Machine',
+		category: 'strength',
+		equipmentCategory: 'machine_stack',
+		loadType: 'bodyweight_assisted',
+		level: 'beginner',
+		mechanic: 'compound',
+		force: 'pull',
+		defaultRestSeconds: 90,
+		instructions: [
+			'Set the assistance weight: the more you pick, the more the machine lifts you. Less weight is harder.',
+			'Kneel or stand on the pad and take a shoulder-width or slightly wider overhand grip.',
+			'Pull the chest toward the handles, driving the elbows down to the sides.',
+			'Lower slowly to straight arms. Drop the assistance as you get stronger.'
+		].join('\n'),
+		primaryMuscles: ['Lats'],
+		secondaryMuscles: ['Biceps', 'Middle Back']
 	}
 ];
