@@ -39,6 +39,7 @@
 		position = null,
 		nextLabel,
 		alternatives = [],
+		supersetWith = [],
 		upNextId = null,
 		onNext,
 		onOpen,
@@ -89,6 +90,8 @@
 		nextLabel: string;
 		/** Other unfinished exercises, for when this one's machine is taken. */
 		alternatives?: { id: string; name: string }[];
+		/** The other exercises of this one's superset. */
+		supersetWith?: string[];
 		/** The exercise the next button leads to, left out of the alternatives it shows. */
 		upNextId?: string | null;
 		onNext: () => void;
@@ -160,7 +163,12 @@
 		exercise.previousSets.length ? exercise.previousSets.map(compact).join(', ') : null
 	);
 	const eyebrow = $derived(
-		contextLabel ?? (position ? `Exercise ${position.index} of ${position.total}` : null)
+		contextLabel ??
+			(supersetWith.length
+				? `Superset with ${supersetWith.join(' & ')}`
+				: position
+					? `Exercise ${position.index} of ${position.total}`
+					: null)
 	);
 	const doneSummary = $derived.by(() => {
 		const reps = loggedSets.reduce((total, set) => total + (set.reps ?? 0), 0);

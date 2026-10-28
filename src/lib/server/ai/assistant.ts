@@ -23,7 +23,7 @@ const DATA_NOTES = `Data conventions (important for correct numbers):
 - Timestamps are Unix epoch milliseconds. In SQL use datetime(col / 1000, 'unixepoch', 'localtime').
 - Macros ending _x10 and rpe_x10 are stored times ten: divide by 10.
 - Booleans are 0/1 integers.
-- Training plans: training_plans (status active, draft, archived) → training_plan_days → planned_exercises → planned_sets.
+- Training plans: training_plans (status active, draft, archived) → training_plan_days → planned_exercises → planned_sets. planned_exercises sharing a superset_group on a day are a superset, done in turns with rest after each round.
 - Workouts: workout_sessions (status active, completed, abandoned) → workout_session_exercises → workout_sets.
   workout_sessions.kind is 'gym' for a day of the training plan or 'home' for exercises done at home on an off-gym day (no plan or plan day; not part of the coach's program).
   workout_sets.display_weight_g is the weight as entered (per hand for dumbbells); type 'warmup' sets do not count for records.

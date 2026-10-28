@@ -27,7 +27,7 @@
 	import CancelWorkoutDialog from '$lib/components/workout/CancelWorkoutDialog.svelte';
 	import RestScreen from '$lib/components/workout/RestScreen.svelte';
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
-	import { nextExercise, otherOpenExercises } from '$lib/domain/set-flow';
+	import { nextExercise, otherOpenExercises, supersetStep } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
 	import type { SetSides } from '$lib/domain/sides';
 	import { addToBests, newRecords } from '$lib/domain/records';
@@ -106,6 +106,8 @@
 	let readinessOpen = $state(false);
 	// Bests beaten by the set just logged, shown until the next set.
 	let latestRecords = $state<{ sessionExerciseId: string; labels: string[] } | null>(null);
+	// A superset round just ended: the exercise to start the next round with once rested.
+	let afterRest = $state<string | null>(null);
 	let finishOpen = $state(false);
 	let finishError = $state('');
 	let cancelOpen = $state(false);
@@ -140,6 +142,16 @@
 		const index = plannedExercises.findIndex((exercise) => exercise.id === selected?.id);
 		return index === -1 ? null : { index: index + 1, total: plannedExercises.length };
 	});
+	const supersetPartners = $derived(
+		selected?.supersetGroup
+			? (workout?.exercises ?? [])
+					.filter(
+						(exercise) =>
+							exercise.supersetGroup === selected.supersetGroup && exercise.id !== selected.id
+					)
+					.map((exercise) => exercise.name)
+			: []
+	);
 	const upNextExercise = $derived(
 		workout && selected ? nextExercise(workout.exercises, selected.id, pendingCounts) : null
 	);
@@ -179,8 +191,12 @@
 		});
 		const amount = parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 		const logged = `Set ${number}${setCount ? ` of ${setCount}` : ''} · ${amount}`;
-		const upNext =
-			setCount !== null && number >= setCount
+		const nextRound = afterRest
+			? workout?.exercises.find((exercise) => exercise.id === afterRest)
+			: null;
+		const upNext = nextRound
+			? { title: nextRound.name, detail: 'Superset · next round' }
+			: setCount !== null && number >= setCount
 				? {
 						title: upNextExercise?.name ?? (home ? 'Your next exercise' : 'Finish the workout'),
 						detail: upNextExercise?.target
@@ -245,6 +261,7 @@
 		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) timerAlert(settings);
 		restTimer = null;
 		localStorage.removeItem(restTimerStorageKey);
+		openNextRound();
 	});
 
 	// The screen stays on through the workout, as the setting asks.
@@ -446,9 +463,17 @@
 		};
 		await queueWorkoutSet(queued);
 		pendingSets = [...pendingSets, queued];
-		// The set is safe on this device, so rest starts now even if the upload is slow.
+		// The set is safe on this device, so rest starts now even if the upload is slow. In a
+		// superset the partner comes straight after, and the rest waits for the round's end.
 		const exercise = workout.exercises.find((item) => item.id === input.sessionExerciseId);
-		startRest(exercise?.restSeconds ?? DEFAULT_REST_SECONDS);
+		const step = supersetStep(workout.exercises, input.sessionExerciseId, pendingCounts);
+		if (step && (!step.rest || settings?.autoStartRestTimer === 0)) {
+			afterRest = null;
+			void openExercise(step.next.id);
+		} else {
+			afterRest = step?.next.id ?? null;
+			startRest(exercise?.restSeconds ?? DEFAULT_REST_SECONDS);
+		}
 		try {
 			await logSet({ id: queued.id, ...input });
 			await removeQueuedWorkoutSet(queued.id);
@@ -497,9 +522,24 @@
 		}
 	}
 
+	/** Skips the rest of a rest, then carries on with the superset's next round. */
+	function skipRest() {
+		const nextRound = afterRest;
+		clearRest();
+		if (nextRound) void openExercise(nextRound);
+	}
+
+	function openNextRound() {
+		if (!afterRest) return;
+		const id = afterRest;
+		afterRest = null;
+		void openExercise(id);
+	}
+
 	/** Ends the rest early (skipped, undone or the workout is over). */
 	function clearRest() {
 		restTimer = null;
+		afterRest = null;
 		localStorage.removeItem(restTimerStorageKey);
 		if (lockScreenAlerts) cancelRestAlert({}).catch(() => undefined);
 	}
@@ -696,7 +736,7 @@
 							upNext={restContext.upNext}
 							records={latestRecords?.sessionExerciseId === selected.id ? latestRecords.labels : []}
 							{undoing}
-							onSkip={clearRest}
+							onSkip={skipRest}
 							onExtend={(ms) => restTimer && saveRestTimer(extendTimer(restTimer, ms))}
 							onUndo={undoId ? () => undoLatest(undoId) : undefined}
 						/>
@@ -724,6 +764,7 @@
 								position={selectedPosition}
 								{nextLabel}
 								{alternatives}
+								supersetWith={supersetPartners}
 								upNextId={upNextExercise?.id ?? null}
 								onNext={goNext}
 								onOpen={openExercise}

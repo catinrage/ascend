@@ -4,6 +4,8 @@
 	import ChevronUpIcon from '@lucide/svelte/icons/chevron-up';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import TrashIcon from '@lucide/svelte/icons/trash-2';
+	import LinkIcon from '@lucide/svelte/icons/link';
+	import UnlinkIcon from '@lucide/svelte/icons/unlink';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
 	import PlanTargetForm, { type PlanTarget } from '$lib/components/plans/PlanTargetForm.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -16,6 +18,7 @@
 	import type { ExerciseMeasure } from '$lib/schemas/common';
 	import {
 		addExerciseToPlan,
+		linkPlanSuperset,
 		moveDayInPlan,
 		moveExerciseInPlan,
 		removeDayFromPlan,
@@ -36,6 +39,8 @@
 		restSeconds: number | null;
 		targetRir: number | null;
 		notes: string | null;
+		/** Exercises sharing a group are done as a superset. */
+		supersetGroup?: string | null;
 	};
 	type Day = {
 		id: string;
@@ -69,6 +74,14 @@
 	let dayNotes = $state('');
 	let busy = $state(false);
 	let error = $state('');
+
+	// Supersets are lettered A, B… in the order they come in the day.
+	const supersetLetters = $derived.by(() => {
+		const groups = [...new Set(day.exercises.flatMap((exercise) => exercise.supersetGroup ?? []))];
+		return Object.fromEntries(
+			groups.map((group, index) => [group, String.fromCharCode(65 + index)])
+		) as Record<string, string>;
+	});
 
 	const picked = $derived(library.find((exercise) => exercise.id === pickedExerciseId) ?? null);
 
@@ -247,7 +260,10 @@
 		{#if day.exercises.length}
 			<ol class="divide-border border-border flex flex-col divide-y rounded-xl border">
 				{#each day.exercises as exercise, position (exercise.id)}
-					<li class="flex flex-col gap-3 p-3">
+					{@const superset = exercise.supersetGroup
+						? supersetLetters[exercise.supersetGroup]
+						: null}
+					<li class="flex flex-col gap-3 p-3 {superset ? 'border-l-highlight/70 border-l-2' : ''}">
 						<button
 							type="button"
 							class="flex w-full items-start gap-3 text-left disabled:cursor-default"
@@ -261,6 +277,9 @@
 							>
 							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 								<span class="text-sm font-medium">{exercise.name}</span>
+								{#if superset}
+									<span class="text-highlight text-xs font-medium">Superset {superset}</span>
+								{/if}
 								{#if exercise.notes}
 									<span class="text-muted-foreground text-xs">{exercise.notes}</span>
 								{/if}
@@ -313,6 +332,25 @@
 										><TrashIcon data-icon="inline-start" />Remove</Button
 									>
 								</div>
+								{#if superset}
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={busy}
+										onclick={() => run(() => linkPlanSuperset({ id: exercise.id, linked: false }))}
+										><UnlinkIcon data-icon="inline-start" />Take out of superset {superset}</Button
+									>
+								{/if}
+								{#if position < day.exercises.length - 1 && (!superset || day.exercises[position + 1].supersetGroup !== exercise.supersetGroup)}
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={busy}
+										onclick={() => run(() => linkPlanSuperset({ id: exercise.id, linked: true }))}
+										><LinkIcon data-icon="inline-start" />Superset with {day.exercises[position + 1]
+											.name}</Button
+									>
+								{/if}
 							</div>
 						{/if}
 					</li>

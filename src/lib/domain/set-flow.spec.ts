@@ -6,6 +6,7 @@ import {
 	stepValue,
 	suggestNextSet,
 	weightStepG,
+	supersetStep,
 	type FlowExercise
 } from './set-flow';
 
@@ -125,5 +126,40 @@ describe('exercise progress', () => {
 		expect(ids(otherOpenExercises(exercises, 'a', {}))).toEqual(['c', 'e', 'x']);
 		expect(ids(otherOpenExercises(exercises, 'a', {}, 'c'))).toEqual(['e', 'x']);
 		expect(ids(otherOpenExercises(exercises, 'c', { e: 3 }))).toEqual(['a', 'x']);
+	});
+});
+
+describe('supersetStep', () => {
+	const exercise = (id: string, sets: number, supersetGroup: string | null = 'ab') => ({
+		id,
+		name: id,
+		isSkipped: 0,
+		supersetGroup,
+		target: { setCount: 3, minReps: 8, maxReps: 12 },
+		sets: Array.from({ length: sets }, () => ({}))
+	});
+
+	it('goes straight to the partner after a set, without rest', () => {
+		const step = supersetStep([exercise('a', 1), exercise('b', 0)], 'a', {});
+		expect(step).toMatchObject({ next: { id: 'b' }, rest: false });
+	});
+
+	it('rests after the round, then starts the next one from the top', () => {
+		const step = supersetStep([exercise('a', 1), exercise('b', 1)], 'b', {});
+		expect(step).toMatchObject({ next: { id: 'a' }, rest: true });
+	});
+
+	it('goes round a tri-set in plan order', () => {
+		const exercises = [exercise('a', 1), exercise('b', 1), exercise('c', 0)];
+		expect(supersetStep(exercises, 'b', {})?.next.id).toBe('c');
+	});
+
+	it('counts sets still waiting to sync', () => {
+		expect(supersetStep([exercise('a', 0), exercise('b', 0)], 'a', { a: 1 })?.next.id).toBe('b');
+	});
+
+	it('lets the last open exercise carry on alone', () => {
+		expect(supersetStep([exercise('a', 3), exercise('b', 2)], 'b', {})).toBeNull();
+		expect(supersetStep([exercise('a', 1, null), exercise('b', 0, null)], 'a', {})).toBeNull();
 	});
 });

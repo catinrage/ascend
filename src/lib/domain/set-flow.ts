@@ -21,6 +21,8 @@ export type FlowExercise = {
 	id: string;
 	name: string;
 	planned?: boolean;
+	/** Exercises sharing a group are a superset: done in turns, resting after each round. */
+	supersetGroup?: string | null;
 	isSkipped: number;
 	continuedBy?: string | null;
 	target: FlowTarget | null;
@@ -114,6 +116,33 @@ export function nextExercise<T extends FlowExercise>(
 			['todo', 'started'].includes(exerciseStatus(exercise, pendingCounts))
 		) ?? null
 	);
+}
+
+/**
+ * Where a superset goes after a set of `currentId` (counted in `pendingCounts` or its sets):
+ * straight on to a partner that is a set behind, with no rest; or, the round done, back to
+ * the first unfinished exercise of the superset after resting. Null outside a superset, or
+ * when the rest of it is finished.
+ */
+export function supersetStep<T extends FlowExercise>(
+	exercises: T[],
+	currentId: string,
+	pendingCounts: Record<string, number>
+): { next: T; rest: boolean } | null {
+	const current = exercises.find((exercise) => exercise.id === currentId);
+	if (!current?.supersetGroup) return null;
+	const isOpen = (exercise: T) =>
+		['todo', 'started'].includes(exerciseStatus(exercise, pendingCounts));
+	const members = exercises.filter((exercise) => exercise.supersetGroup === current.supersetGroup);
+	const index = members.indexOf(current);
+	// Partners after this one come first, so A → B → C goes round in plan order.
+	const others = [...members.slice(index + 1), ...members.slice(0, index)].filter(isOpen);
+	const done = doneCount(current, pendingCounts);
+	const behind = others.find((exercise) => doneCount(exercise, pendingCounts) < done);
+	if (behind) return { next: behind, rest: false };
+	const first = members.find((exercise) => exercise === current || isOpen(exercise));
+	if (!first || first === current || !isOpen(first)) return null;
+	return { next: first, rest: true };
 }
 
 /**

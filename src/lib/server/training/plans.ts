@@ -19,6 +19,7 @@ import type {
 	addPlanExerciseSchema,
 	createPlanSchema,
 	duplicatePlanSchema,
+	linkSupersetSchema,
 	movePlanDaySchema,
 	movePlannedExerciseSchema,
 	updatePlanDaySchema,
@@ -168,6 +169,7 @@ export async function getPlanEditor(planId: string) {
 					restSeconds: plannedExercises.restSeconds,
 					targetRir: plannedExercises.targetRir,
 					notes: plannedExercises.notes,
+					supersetGroup: plannedExercises.supersetGroup,
 					name: exercises.name,
 					equipmentCategory: exercises.equipmentCategory,
 					measure: exercises.measure
@@ -440,6 +442,60 @@ export async function updatePlannedExercise(input: typeof updatePlannedExerciseS
 	return input;
 }
 
+/**
+ * Supersets: linking joins an exercise with the next one of its day, so a workout goes
+ * back and forth between them and rests after each round. Unlinking takes it out, and
+ * breaks up a superset left with one exercise.
+ */
+export async function linkSuperset(input: typeof linkSupersetSchema._output) {
+	const planned = requireEditablePlannedExercise(input.id);
+	const day = db
+		.select({
+			id: plannedExercises.id,
+			position: plannedExercises.position,
+			supersetGroup: plannedExercises.supersetGroup
+		})
+		.from(plannedExercises)
+		.where(eq(plannedExercises.planDayId, planned.planDayId))
+		.orderBy(asc(plannedExercises.position))
+		.all();
+	const index = day.findIndex((item) => item.id === planned.id);
+	const current = day[index];
+	db.transaction((tx) => {
+		const setGroup = (ids: string[], group: string | null) =>
+			tx
+				.update(plannedExercises)
+				.set({ supersetGroup: group })
+				.where(inArray(plannedExercises.id, ids))
+				.run();
+		if (input.linked) {
+			const next = day[index + 1];
+			if (!next) throw new UserError('Add another exercise after this one to superset it.');
+			const group = current.supersetGroup ?? next.supersetGroup ?? newId();
+			// Joining two supersets makes them one.
+			const merged = day.filter(
+				(item) =>
+					item.supersetGroup !== null &&
+					(item.supersetGroup === current.supersetGroup ||
+						item.supersetGroup === next.supersetGroup)
+			);
+			setGroup([current.id, next.id, ...merged.map((item) => item.id)], group);
+		} else if (current.supersetGroup) {
+			setGroup([current.id], null);
+			const left = day.filter(
+				(item) => item.id !== current.id && item.supersetGroup === current.supersetGroup
+			);
+			if (left.length < 2)
+				setGroup(
+					left.map((item) => item.id),
+					null
+				);
+		}
+		touchPlan(tx, planned.planId);
+	});
+	return { id: planned.id, linked: input.linked };
+}
+
 export async function movePlannedExercise(input: typeof movePlannedExerciseSchema._output) {
 	const planned = requireEditablePlannedExercise(input.id);
 	const ordered = db
@@ -467,17 +523,28 @@ export async function movePlannedExercise(input: typeof movePlannedExerciseSchem
 
 export async function removePlannedExercise(id: string) {
 	const planned = requireEditablePlannedExercise(id);
-	const remaining = db
-		.select({ id: plannedExercises.id })
+	const day = db
+		.select({ id: plannedExercises.id, supersetGroup: plannedExercises.supersetGroup })
 		.from(plannedExercises)
 		.where(eq(plannedExercises.planDayId, planned.planDayId))
 		.orderBy(asc(plannedExercises.position))
-		.all()
-		.filter((item) => item.id !== id);
+		.all();
+	const removed = day.find((item) => item.id === id);
+	const remaining = day.filter((item) => item.id !== id);
+	// A superset left with one exercise is no superset.
+	const partners = remaining.filter(
+		(item) => removed?.supersetGroup && item.supersetGroup === removed.supersetGroup
+	);
 	db.transaction((tx) => {
 		tx.delete(plannedExercises).where(eq(plannedExercises.id, id)).run();
 		for (const [position, item] of remaining.entries()) {
-			tx.update(plannedExercises).set({ position }).where(eq(plannedExercises.id, item.id)).run();
+			tx.update(plannedExercises)
+				.set({
+					position,
+					...(partners.length === 1 && partners[0].id === item.id ? { supersetGroup: null } : {})
+				})
+				.where(eq(plannedExercises.id, item.id))
+				.run();
 		}
 		touchPlan(tx, planned.planId);
 	});

@@ -83,6 +83,9 @@ export const addPlanDaySchema = z.object({
 
 export const planIdSchema = z.object({ id: z.uuid() });
 
+/** Pairs a planned exercise with the one after it (a superset), or takes it out of one. */
+export const linkSupersetSchema = z.object({ id: z.uuid(), linked: z.boolean() });
+
 export const movePlannedExerciseSchema = z.object({
 	id: z.uuid(),
 	direction: z.enum(['up', 'down'])

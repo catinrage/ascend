@@ -917,6 +917,7 @@ export async function getActiveWorkoutDetail() {
 			unilateral: exercises.unilateral,
 			plannedUnilateral: plannedExercises.isUnilateral,
 			restSeconds: plannedExercises.restSeconds,
+			supersetGroup: plannedExercises.supersetGroup,
 			defaultRestSeconds: exercises.defaultRestSeconds,
 			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
 			continuedFromId: workoutSessionExercises.continuedFromId,
