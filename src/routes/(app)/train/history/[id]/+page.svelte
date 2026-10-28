@@ -8,6 +8,10 @@
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import ShareIcon from '@lucide/svelte/icons/share-2';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
+	import BadgeMark from '$lib/components/achievements/BadgeMark.svelte';
+	import { getSessionRewardsData } from '$lib/features/achievements/achievements.remote';
+	import { browserTimeZone } from '$lib/features/achievements/time-zone';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -18,7 +22,14 @@
 	import { setLabel, targetLabel } from '$lib/domain/set-label';
 	import { buildWorkoutShareText } from '$lib/domain/workout-summary';
 
-	const session = $derived(await getWorkoutSessionDetailData(page.params.id!));
+	const [session, rewards] = $derived(
+		await Promise.all([
+			getWorkoutSessionDetailData(page.params.id!),
+			getSessionRewardsData({ sessionId: page.params.id!, timeZone: browserTimeZone() }).catch(
+				() => null
+			)
+		])
+	);
 	const duration = $derived(
 		session?.endedAt
 			? Math.max(1, Math.round((session.endedAt - session.startedAt) / 60_000))
@@ -162,6 +173,41 @@
 							</div>
 						{/each}
 					</Card.Content>
+				</Card.Root>
+			{/if}
+			{#if rewards}
+				<Card.Root
+					size="sm"
+					class={rewards.badges.length || rewards.levelUp ? 'border-highlight/40' : ''}
+				>
+					<Card.Header>
+						<div class="flex items-center justify-between gap-3">
+							<Card.Title class="flex items-center gap-2 text-base"
+								><SparklesIcon class="text-highlight size-4" />+{rewards.xp} XP</Card.Title
+							>
+							{#if rewards.levelUp}<Badge>Level {rewards.levelUp}!</Badge>{/if}
+						</div>
+						{#if !rewards.badges.length}
+							<Card.Description>
+								<a href="/achievements" class="underline-offset-4 hover:underline"
+									>See your achievements</a
+								>
+							</Card.Description>
+						{/if}
+					</Card.Header>
+					{#if rewards.badges.length}
+						<Card.Content class="flex flex-col gap-3">
+							{#each rewards.badges as badge (badge.id)}
+								<a href="/achievements" class="flex items-center gap-3">
+									<BadgeMark icon={badge.icon} unlocked />
+									<span class="flex min-w-0 flex-col">
+										<span class="text-sm font-medium">{badge.title}</span>
+										<span class="text-muted-foreground text-xs">{badge.description}</span>
+									</span>
+								</a>
+							{/each}
+						</Card.Content>
+					{/if}
 				</Card.Root>
 			{/if}
 			{#if session.satisfaction || session.reflection || warmupLabel}
