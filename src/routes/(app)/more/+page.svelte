@@ -6,6 +6,7 @@
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import TargetIcon from '@lucide/svelte/icons/target';
 	import TimerIcon from '@lucide/svelte/icons/timer';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import ListGroup from '$lib/components/list/ListGroup.svelte';
 	import ListRow from '$lib/components/list/ListRow.svelte';
@@ -26,6 +27,12 @@
 		{
 			title: 'Training',
 			links: [
+				{
+					href: '/achievements',
+					label: 'Achievements',
+					description: 'Badges, streaks and your level',
+					icon: TrophyIcon
+				},
 				{
 					href: '/exercises',
 					label: 'Exercises',

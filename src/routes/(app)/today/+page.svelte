@@ -16,11 +16,18 @@
 	import HomeWorkoutCard from '$lib/components/workout/HomeWorkoutCard.svelte';
 	import { whenLabel } from '$lib/domain/schedule';
 	import InsightsCard from '$lib/components/progress/InsightsCard.svelte';
+	import LevelCard from '$lib/components/achievements/LevelCard.svelte';
+	import { getAchievementsData } from '$lib/features/achievements/achievements.remote';
+	import { browserTimeZone } from '$lib/features/achievements/time-zone';
 	import { getTodayData, getTrainingInsightsData } from '$lib/features/workouts/workouts.remote';
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [today, insights] = $derived(
-		await Promise.all([getTodayData(), getTrainingInsightsData().catch(() => [])])
+	const [today, insights, achievements] = $derived(
+		await Promise.all([
+			getTodayData(),
+			getTrainingInsightsData().catch(() => []),
+			getAchievementsData(browserTimeZone()).catch(() => null)
+		])
 	);
 
 	const greeting = $derived.by(() => {
@@ -169,6 +176,10 @@
 				last={today.lastHomeWorkout}
 				offDay={!today.plan || Boolean(today.restDay)}
 			/>
+		{/if}
+
+		{#if achievements}
+			<LevelCard level={achievements.level} streak={achievements.streak} href="/achievements" />
 		{/if}
 
 		<InsightsCard {insights} limit={2} title="Lately" moreHref="/progress" />
