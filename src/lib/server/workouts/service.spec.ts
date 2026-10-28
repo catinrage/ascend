@@ -59,6 +59,7 @@ const setInput = {
 	notes: null,
 	barId: null,
 	platesPerSideG: null,
+	sides: null,
 	bouts: null
 };
 

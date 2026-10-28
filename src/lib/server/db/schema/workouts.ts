@@ -64,10 +64,16 @@ export const workoutSets = sqliteTable('workout_sets', {
 	position: integer('position').notNull(),
 	type: text('type').notNull().default('working'),
 	status: text('status').notNull().default('completed'),
+	// A set done one side at a time keeps each side's weight and amount below; reps,
+	// duration_seconds and display_weight_g then hold the stronger side.
 	reps: integer('reps'),
 	repsLeft: integer('reps_left'),
 	repsRight: integer('reps_right'),
+	weightLeftG: integer('weight_left_g'),
+	weightRightG: integer('weight_right_g'),
 	durationSeconds: integer('duration_seconds'),
+	durationLeftSeconds: integer('duration_left_seconds'),
+	durationRightSeconds: integer('duration_right_seconds'),
 	// JSON array of bouts when a set was broken up (e.g. [10,10,10] seconds); reps or
 	// duration_seconds hold the total.
 	boutsJson: text('bouts_json'),

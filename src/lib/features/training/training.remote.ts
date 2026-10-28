@@ -4,6 +4,7 @@ import {
 	addPlanExerciseSchema,
 	createPlanSchema,
 	duplicatePlanSchema,
+	linkSupersetSchema,
 	movePlanDaySchema,
 	movePlannedExerciseSchema,
 	planIdSchema,
@@ -40,6 +41,9 @@ export const addExerciseToPlan = command(addPlanExerciseSchema, async (input) =>
 );
 export const savePlannedExercise = command(updatePlannedExerciseSchema, async (input) =>
 	plans.updatePlannedExercise(input)
+);
+export const linkPlanSuperset = command(linkSupersetSchema, async (input) =>
+	plans.linkSuperset(input)
 );
 export const moveExerciseInPlan = command(movePlannedExerciseSchema, async (input) =>
 	plans.movePlannedExercise(input)

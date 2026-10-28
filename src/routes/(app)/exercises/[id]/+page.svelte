@@ -14,6 +14,7 @@
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
+	import { Switch } from '$lib/components/ui/switch';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
 	import { isAssisted } from '$lib/domain/assisted';
 	import {
@@ -26,6 +27,7 @@
 	import {
 		addMuscle,
 		getExerciseDetailData,
+		saveExerciseUnilateral,
 		getMuscles,
 		saveExerciseLoadType,
 		saveExerciseMeasure,
@@ -80,6 +82,23 @@
 			measureMessage = 'Could not change how this exercise is tracked. Try again.';
 		} finally {
 			measureSaving = false;
+		}
+	}
+
+	let sidesSaving = $state(false);
+	let sidesMessage = $state('');
+
+	async function changeUnilateral(value: boolean) {
+		if (!exercise || value === (exercise.unilateral === 1)) return;
+		sidesSaving = true;
+		sidesMessage = '';
+		try {
+			await saveExerciseUnilateral({ id: exercise.id, unilateral: value });
+			await invalidateAll();
+		} catch {
+			sidesMessage = 'Could not change how sides are logged. Try again.';
+		} finally {
+			sidesSaving = false;
 		}
 	}
 
@@ -221,6 +240,28 @@
 					options={LOAD_TYPES.map(([value, label]) => ({ value, label }))}
 				/>
 				{#if loadTypeMessage}<p class="text-destructive text-sm">{loadTypeMessage}</p>{/if}
+			</section>
+
+			<section class="bg-card border-border flex flex-col gap-2.5 rounded-xl border p-3">
+				<Field.Field orientation="horizontal">
+					<Field.FieldContent>
+						<Field.FieldLabel for="unilateral">Each side separately</Field.FieldLabel>
+						<Field.FieldDescription
+							>For one-arm or one-leg work like concentration curls: log a weight and {exercise.measure ===
+							'duration'
+								? 'time'
+								: 'reps'} for your right and left side, and track each side's progress.</Field.FieldDescription
+						>
+					</Field.FieldContent>
+					{#if sidesSaving}<Spinner class="text-muted-foreground shrink-0" />{/if}
+					<Switch
+						id="unilateral"
+						checked={exercise.unilateral === 1}
+						disabled={sidesSaving}
+						onCheckedChange={changeUnilateral}
+					/>
+				</Field.Field>
+				{#if sidesMessage}<p class="text-destructive text-sm">{sidesMessage}</p>{/if}
 			</section>
 
 			<Card.Root>

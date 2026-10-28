@@ -174,3 +174,42 @@ describe('training plans', () => {
 		).rejects.toThrow(/reps/);
 	});
 });
+
+describe('supersets', () => {
+	it('pairs an exercise with the next one and breaks up a lone leftover', async () => {
+		const plan = await plans.createPlan({
+			name: 'Supersets',
+			dayCount: 1,
+			activate: false,
+			coachNotes: null
+		});
+		const dayId = (await plans.getPlanEditor(plan.id))!.days[0].id;
+		const bench = await plans.addPlanExercise({
+			planDayId: dayId,
+			exerciseId: BENCH_PRESS,
+			...target,
+			notes: null
+		});
+		const plank = await plans.addPlanExercise({
+			planDayId: dayId,
+			exerciseId: PLANK,
+			...timed,
+			notes: null
+		});
+		const groups = async () =>
+			(await plans.getPlanEditor(plan.id))!.days[0].exercises.map((item) => item.supersetGroup);
+
+		await expect(plans.linkSuperset({ id: plank.id, linked: true })).rejects.toThrow(/another/);
+		await plans.linkSuperset({ id: bench.id, linked: true });
+		const [first, second] = await groups();
+		expect(first).not.toBeNull();
+		expect(second).toBe(first);
+
+		await plans.linkSuperset({ id: bench.id, linked: false });
+		expect(await groups()).toEqual([null, null]);
+
+		await plans.linkSuperset({ id: bench.id, linked: true });
+		await plans.removePlannedExercise(bench.id);
+		expect(await groups()).toEqual([null]);
+	});
+});

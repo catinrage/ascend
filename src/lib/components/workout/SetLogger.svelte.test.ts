@@ -19,7 +19,7 @@ describe('logging a set', () => {
 		const onSubmit = vi.fn(async () => {});
 		render(SetLogger, {
 			...base,
-			suggestion: { weightG: 10_000, reps: 12, durationSeconds: null },
+			suggestion: { weightG: 10_000, reps: 12, durationSeconds: null, sides: null },
 			onSubmit
 		});
 		expect(screen.getByRole('textbox', { name: 'Weight' })).toHaveValue('10');
@@ -36,7 +36,7 @@ describe('logging a set', () => {
 		const onSubmit = vi.fn(async () => {});
 		render(SetLogger, {
 			...base,
-			suggestion: { weightG: 10_000, reps: 12, durationSeconds: null },
+			suggestion: { weightG: 10_000, reps: 12, durationSeconds: null, sides: null },
 			onSubmit
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'More weight' }));
@@ -53,7 +53,7 @@ describe('logging a set', () => {
 		render(SetLogger, {
 			...base,
 			lastSession: null,
-			suggestion: { weightG: null, reps: 12, durationSeconds: null },
+			suggestion: { weightG: null, reps: 12, durationSeconds: null, sides: null },
 			onSubmit
 		});
 		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
@@ -67,7 +67,7 @@ describe('logging a set', () => {
 		render(SetLogger, {
 			...base,
 			loadType: 'bodyweight',
-			suggestion: { weightG: null, reps: 15, durationSeconds: null },
+			suggestion: { weightG: null, reps: 15, durationSeconds: null, sides: null },
 			onSubmit
 		});
 		expect(screen.queryByRole('textbox', { name: 'Weight' })).not.toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('correcting a set', () => {
 		const onDelete = vi.fn(async () => {});
 		render(SetLogger, {
 			...base,
-			suggestion: { weightG: null, reps: null, durationSeconds: null },
+			suggestion: { weightG: null, reps: null, durationSeconds: null, sides: null },
 			editing: {
 				id: 'set-2',
 				position: 1,
@@ -104,5 +104,52 @@ describe('correcting a set', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: /delete/i }));
 		expect(onDelete).toHaveBeenCalled();
+	});
+});
+
+describe('one side at a time', () => {
+	const curl = { ...base, id: 'curl', loadType: 'dumbbell_per_hand', unilateral: true };
+
+	test('logs a different weight and reps for each side', async () => {
+		const onSubmit = vi.fn(async () => {});
+		render(SetLogger, {
+			...curl,
+			suggestion: {
+				weightG: 10_000,
+				reps: 10,
+				durationSeconds: null,
+				sides: {
+					right: { weightG: 10_000, reps: 10, durationSeconds: null },
+					left: { weightG: 5_000, reps: 12, durationSeconds: null }
+				}
+			},
+			onSubmit
+		});
+		expect(screen.getByRole('textbox', { name: 'Right weight' })).toHaveValue('10');
+		expect(screen.getByRole('textbox', { name: 'Left weight' })).toHaveValue('5');
+		await fireEvent.click(screen.getByRole('button', { name: 'More left reps' }));
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
+
+		expect(onSubmit).toHaveBeenCalledWith(
+			expect.objectContaining({
+				displayWeightG: 10_000,
+				reps: 10,
+				sides: {
+					right: { weightG: 10_000, reps: 10, durationSeconds: null },
+					left: { weightG: 5_000, reps: 13, durationSeconds: null }
+				}
+			})
+		);
+	});
+
+	test('starts both sides from the same values the first time', async () => {
+		const onSubmit = vi.fn(async () => {});
+		render(SetLogger, {
+			...curl,
+			suggestion: { weightG: 8_000, reps: 12, durationSeconds: null, sides: null },
+			onSubmit
+		});
+		expect(screen.getByRole('textbox', { name: 'Right weight' })).toHaveValue('8');
+		expect(screen.getByRole('textbox', { name: 'Left reps' })).toHaveValue('12');
 	});
 });

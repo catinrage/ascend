@@ -1,8 +1,10 @@
 import type { Handle, HandleServerError, HandleValidationError } from '@sveltejs/kit';
 import { initDatabase } from '$lib/server/db/migrate';
+import { startAutomaticBackups } from '$lib/server/backup/automatic';
 import { UserError, toAppError, validationAppError } from '$lib/server/errors';
 
 await initDatabase();
+startAutomaticBackups();
 
 export const handle: Handle = async ({ event, resolve }) => {
 	return resolve(event);

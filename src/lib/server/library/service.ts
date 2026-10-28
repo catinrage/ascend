@@ -20,7 +20,8 @@ import type {
 	assignExerciseMuscleSchema,
 	savePlateInventorySchema,
 	setExerciseLoadTypeSchema,
-	setExerciseMeasureSchema
+	setExerciseMeasureSchema,
+	setExerciseUnilateralSchema
 } from '$lib/schemas/library';
 import { UserError } from '$lib/server/errors';
 
@@ -126,6 +127,17 @@ export async function setExerciseMeasure(input: typeof setExerciseMeasureSchema.
 	const updated = db
 		.update(exercises)
 		.set({ measure: input.measure, updatedAt: nowMs() })
+		.where(eq(exercises.id, input.id))
+		.run();
+	if (updated.changes === 0) throw new UserError('Exercise not found.');
+	return input;
+}
+
+/** Sets whether new sets log each side on its own. Logged history is kept as is. */
+export async function setExerciseUnilateral(input: typeof setExerciseUnilateralSchema._output) {
+	const updated = db
+		.update(exercises)
+		.set({ unilateral: input.unilateral ? 1 : 0, updatedAt: nowMs() })
 		.where(eq(exercises.id, input.id))
 		.run();
 	if (updated.changes === 0) throw new UserError('Exercise not found.');

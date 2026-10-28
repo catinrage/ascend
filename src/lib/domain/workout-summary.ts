@@ -1,6 +1,7 @@
 import { isAssisted } from './assisted';
 import { satisfactionLabel } from './satisfaction';
 import { setLabel } from './set-label';
+import type { SetSides } from './sides';
 
 type SummarySet = {
 	type: string;
@@ -9,6 +10,7 @@ type SummarySet = {
 	durationSeconds: number | null;
 	bouts?: number[] | null;
 	rir: number | null;
+	sides?: SetSides | null;
 };
 
 type SummaryExercise = {

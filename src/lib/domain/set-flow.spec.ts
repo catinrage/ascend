@@ -6,6 +6,7 @@ import {
 	stepValue,
 	suggestNextSet,
 	weightStepG,
+	supersetStep,
 	type FlowExercise
 } from './set-flow';
 
@@ -29,7 +30,8 @@ describe('suggestNextSet', () => {
 		expect(suggestNextSet([set(10_000, 12), set(12_500, 10)], [set(5000, 8)], target)).toEqual({
 			weightG: 12_500,
 			reps: 10,
-			durationSeconds: null
+			durationSeconds: null,
+			sides: null
 		});
 	});
 
@@ -37,7 +39,8 @@ describe('suggestNextSet', () => {
 		expect(suggestNextSet([], [set(10_000, 12), set(10_000, 11)], target)).toEqual({
 			weightG: 10_000,
 			reps: 12,
-			durationSeconds: null
+			durationSeconds: null,
+			sides: null
 		});
 	});
 
@@ -45,14 +48,23 @@ describe('suggestNextSet', () => {
 		expect(suggestNextSet([], [], target)).toEqual({
 			weightG: null,
 			reps: 12,
-			durationSeconds: null
+			durationSeconds: null,
+			sides: null
 		});
 	});
 
 	it('suggests the target time for timed exercises', () => {
 		expect(
 			suggestNextSet([], [], { setCount: 3, minReps: null, maxReps: null, durationSeconds: 30 })
-		).toEqual({ weightG: null, reps: null, durationSeconds: 30 });
+		).toEqual({ weightG: null, reps: null, durationSeconds: 30, sides: null });
+	});
+
+	it('carries each side of a one-sided set forward', () => {
+		const sides = {
+			right: { weightG: 10_000, reps: 10, durationSeconds: null },
+			left: { weightG: 5_000, reps: 12, durationSeconds: null }
+		};
+		expect(suggestNextSet([{ ...set(10_000, 10), sides }], [], target).sides).toEqual(sides);
 	});
 
 	it('leaves an unloaded set without a weight', () => {
@@ -62,7 +74,7 @@ describe('suggestNextSet', () => {
 
 describe('stepping values', () => {
 	it('steps dumbbells by 1 kg and everything else by 2.5 kg', () => {
-		expect(weightStepG('dumbbell')).toBe(1000);
+		expect(weightStepG('dumbbell_per_hand')).toBe(1000);
 		expect(weightStepG('machine_stack')).toBe(2500);
 	});
 
@@ -114,5 +126,40 @@ describe('exercise progress', () => {
 		expect(ids(otherOpenExercises(exercises, 'a', {}))).toEqual(['c', 'e', 'x']);
 		expect(ids(otherOpenExercises(exercises, 'a', {}, 'c'))).toEqual(['e', 'x']);
 		expect(ids(otherOpenExercises(exercises, 'c', { e: 3 }))).toEqual(['a', 'x']);
+	});
+});
+
+describe('supersetStep', () => {
+	const exercise = (id: string, sets: number, supersetGroup: string | null = 'ab') => ({
+		id,
+		name: id,
+		isSkipped: 0,
+		supersetGroup,
+		target: { setCount: 3, minReps: 8, maxReps: 12 },
+		sets: Array.from({ length: sets }, () => ({}))
+	});
+
+	it('goes straight to the partner after a set, without rest', () => {
+		const step = supersetStep([exercise('a', 1), exercise('b', 0)], 'a', {});
+		expect(step).toMatchObject({ next: { id: 'b' }, rest: false });
+	});
+
+	it('rests after the round, then starts the next one from the top', () => {
+		const step = supersetStep([exercise('a', 1), exercise('b', 1)], 'b', {});
+		expect(step).toMatchObject({ next: { id: 'a' }, rest: true });
+	});
+
+	it('goes round a tri-set in plan order', () => {
+		const exercises = [exercise('a', 1), exercise('b', 1), exercise('c', 0)];
+		expect(supersetStep(exercises, 'b', {})?.next.id).toBe('c');
+	});
+
+	it('counts sets still waiting to sync', () => {
+		expect(supersetStep([exercise('a', 0), exercise('b', 0)], 'a', { a: 1 })?.next.id).toBe('b');
+	});
+
+	it('lets the last open exercise carry on alone', () => {
+		expect(supersetStep([exercise('a', 3), exercise('b', 2)], 'b', {})).toBeNull();
+		expect(supersetStep([exercise('a', 1, null), exercise('b', 0, null)], 'a', {})).toBeNull();
 	});
 });

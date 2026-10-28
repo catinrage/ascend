@@ -33,9 +33,13 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
 	import { clearLocalAscendData, listQueuedWorkoutSets } from '$lib/client/offline/workoutQueue';
+	import { disablePush, enablePush, pushEnabled, pushSupported } from '$lib/client/push';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
+		backUpNow,
 		eraseAllData,
+		getAutomaticBackups,
 		getBackup,
 		getCsvExport,
 		getDbInfo,
@@ -65,7 +69,10 @@
 	];
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [settings, dbInfo] = $derived(await Promise.all([getSettings(), getDbInfo()]));
+	const [settings, dbInfo, automaticBackups] = $derived(
+		await Promise.all([getSettings(), getDbInfo(), getAutomaticBackups()])
+	);
+	const latestBackup = $derived(automaticBackups[0] ?? null);
 	const totalRecords = $derived(
 		Object.values(dbInfo.tables as Record<string, number>).reduce((sum, count) => sum + count, 0)
 	);
@@ -87,7 +94,7 @@
 	let saveError = $state('');
 
 	let csvDataset = $state<CsvDataset>('workouts');
-	let busyAction = $state<'backup' | 'csv' | 'restore' | null>(null);
+	let busyAction = $state<'backup' | 'auto' | 'csv' | 'restore' | null>(null);
 	let dataMessage = $state('');
 	let pendingRestore = $state<PendingRestore | null>(null);
 
@@ -95,6 +102,33 @@
 	let eraseConfirmation = $state('');
 	let erasing = $state(false);
 	let eraseError = $state('');
+
+	let lockScreenAlerts = $state(false);
+	let lockScreenSupported = $state(true);
+	let lockScreenBusy = $state(false);
+	let lockScreenMessage = $state('');
+
+	async function toggleLockScreenAlerts(value: boolean) {
+		lockScreenBusy = true;
+		lockScreenMessage = '';
+		try {
+			if (value) {
+				lockScreenAlerts = await enablePush();
+				if (!lockScreenAlerts) {
+					lockScreenMessage =
+						'Notifications are blocked for Ascend. Allow them in your browser or phone settings.';
+				}
+			} else {
+				await disablePush();
+				lockScreenAlerts = false;
+			}
+		} catch (error) {
+			lockScreenAlerts = await pushEnabled().catch(() => false);
+			lockScreenMessage = errorMessage(error, 'Could not change lock-screen alerts.');
+		} finally {
+			lockScreenBusy = false;
+		}
+	}
 
 	let pendingOfflineSets = $state<number | null>(null);
 	let serviceWorkerStatus = $state('Checking…');
@@ -110,6 +144,10 @@
 	});
 
 	onMount(() => {
+		lockScreenSupported = pushSupported();
+		void pushEnabled()
+			.then((enabled) => (lockScreenAlerts = enabled))
+			.catch(() => (lockScreenAlerts = false));
 		listQueuedWorkoutSets()
 			.then((sets) => (pendingOfflineSets = sets.length))
 			.catch(() => (pendingOfflineSets = null));
@@ -261,6 +299,26 @@
 		}
 	}
 
+	async function makeBackupNow() {
+		busyAction = 'auto';
+		dataMessage = '';
+		try {
+			await backUpNow({});
+			await invalidateAll();
+			dataMessage = 'Backup saved on the server.';
+		} catch (error) {
+			dataMessage = errorMessage(error, 'Could not save a backup.');
+		} finally {
+			busyAction = null;
+		}
+	}
+
+	function formatSize(bytes: number) {
+		return bytes >= 1_000_000
+			? `${(bytes / 1_000_000).toFixed(1)} MB`
+			: `${Math.max(1, Math.round(bytes / 1000))} KB`;
+	}
+
 	function formatDate(iso: string) {
 		const date = new Date(iso);
 		return Number.isNaN(date.getTime())
@@ -362,6 +420,23 @@
 				{/snippet}
 			</ListRow>
 			<ListRow
+				icon={LockIcon}
+				label="Lock-screen alerts"
+				description={lockScreenSupported
+					? 'Get a notification when rest ends, even with the phone locked. On iPhone, add Ascend to the home screen first.'
+					: 'This browser cannot show notifications. On iPhone, open Ascend from the home screen.'}
+				labelFor="lock-screen-alerts"
+			>
+				{#snippet control()}
+					<Switch
+						id="lock-screen-alerts"
+						checked={lockScreenAlerts}
+						disabled={!lockScreenSupported || lockScreenBusy}
+						onCheckedChange={toggleLockScreenAlerts}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow
 				icon={SunIcon}
 				label="Keep screen awake"
 				description="Stop the phone sleeping during a workout."
@@ -377,6 +452,9 @@
 			</ListRow>
 		</ListGroup>
 		{#if saveError}<p class="text-destructive -mt-4 px-1 text-sm">{saveError}</p>{/if}
+		{#if lockScreenMessage}<p class="text-destructive -mt-4 px-1 text-sm">
+				{lockScreenMessage}
+			</p>{/if}
 
 		<ListGroup title="Units & display">
 			<ListRow icon={WeightIcon} label="Weight" value="Kilograms" />
@@ -397,6 +475,42 @@
 					<Button size="sm" disabled={busyAction !== null} onclick={exportBackup}>
 						{#if busyAction === 'backup'}<Spinner data-icon="inline-start" />{/if}Export
 					</Button>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={HistoryIcon}
+				label="Automatic backups"
+				description={latestBackup
+					? `Saved daily on the server. Last ${new Date(latestBackup.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${automaticBackups.length} kept.`
+					: 'Saved daily on the server, with the last two weeks kept. None yet.'}
+			>
+				{#snippet control()}
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={busyAction !== null}
+						onclick={makeBackupNow}
+					>
+						{#if busyAction === 'auto'}<Spinner data-icon="inline-start" />{/if}Back up now
+					</Button>
+				{/snippet}
+				{#snippet below()}
+					{#if automaticBackups.length}
+						<ul class="flex flex-col gap-1">
+							{#each automaticBackups.slice(0, 3) as backup (backup.name)}
+								<li>
+									<a
+										href={`/backups/${backup.name}`}
+										download
+										class="text-muted-foreground hover:text-foreground flex items-center justify-between gap-3 rounded-lg px-1 py-1 text-xs"
+										><span class="flex items-center gap-1.5"
+											><DownloadIcon class="size-3.5" />{backup.name.slice(14, 24)}</span
+										><span class="tabular-nums">{formatSize(backup.sizeBytes)}</span></a
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{/snippet}
 			</ListRow>
 			<ListRow

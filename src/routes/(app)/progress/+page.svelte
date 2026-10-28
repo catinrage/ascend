@@ -12,11 +12,18 @@
 	import {
 		getMuscleSetStatsData,
 		getPersonalRecordsData,
+		getTrainingInsightsData,
 		getWorkoutHistoryData
 	} from '$lib/features/workouts/workouts.remote';
+	import InsightsCard from '$lib/components/progress/InsightsCard.svelte';
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [sessions, records, muscleStats] = $derived(
-		await Promise.all([getWorkoutHistoryData(), getPersonalRecordsData(), getMuscleSetStatsData()])
+	const [sessions, records, muscleStats, insights] = $derived(
+		await Promise.all([
+			getWorkoutHistoryData(),
+			getPersonalRecordsData(),
+			getMuscleSetStatsData(),
+			getTrainingInsightsData()
+		])
 	);
 	const volume = $derived(sessions.reduce((total, session) => total + session.volumeG, 0));
 	const sets = $derived(sessions.reduce((total, session) => total + session.setCount, 0));
@@ -79,6 +86,7 @@
 					></Card.Root
 				>
 			</div>
+			<InsightsCard {insights} />
 			<Card.Root>
 				<Card.Header>
 					<Card.Title>Consistency</Card.Title>
@@ -202,9 +210,18 @@
 										<p class="text-muted-foreground text-xs">Bodyweight</p>
 									{:else}
 										<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
-										<p class="text-muted-foreground text-xs">
-											Best load {(record.maxWeightG / 1000).toFixed(1)} kg
-										</p>
+										{#if record.sides && record.sides.left > 0 && record.sides.right > 0}
+											<!-- One side at a time: how far apart the sides are. -->
+											<p class="text-muted-foreground text-xs">
+												R {(record.sides.right / 1000).toFixed(1)} · L {(
+													record.sides.left / 1000
+												).toFixed(1)} kg e1RM
+											</p>
+										{:else}
+											<p class="text-muted-foreground text-xs">
+												Best load {(record.maxWeightG / 1000).toFixed(1)} kg
+											</p>
+										{/if}
 									{/if}
 								</div>
 								<ChevronRightIcon class="text-muted-foreground" />

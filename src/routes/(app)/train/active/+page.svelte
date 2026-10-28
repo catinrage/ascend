@@ -27,9 +27,15 @@
 	import CancelWorkoutDialog from '$lib/components/workout/CancelWorkoutDialog.svelte';
 	import RestScreen from '$lib/components/workout/RestScreen.svelte';
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
-	import { nextExercise, otherOpenExercises } from '$lib/domain/set-flow';
+	import { nextExercise, otherOpenExercises, supersetStep } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
-	import { setParts, targetLabel } from '$lib/domain/set-label';
+	import type { SetSides } from '$lib/domain/sides';
+	import { addToBests, newRecords } from '$lib/domain/records';
+	import { createScreenWakeLock, primeAlertSound, timerAlert } from '$lib/client/alerts';
+	import { pushEnabled } from '$lib/client/push';
+	import { cancelRestAlert, scheduleRestAlert } from '$lib/features/push/push.remote';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
+	import { setLabel, setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
@@ -85,6 +91,9 @@
 	const workout = $derived(serverWorkout ?? offlineWorkout);
 	const restTimerStorageKey = 'ascend:rest-timer';
 	const REST_END_BUZZ_WINDOW_MS = 3000;
+	const wakeLock = createScreenWakeLock();
+	// This device gets a push when a rest ends, so the alert reaches a locked phone.
+	let lockScreenAlerts = $state(false);
 	const DEFAULT_REST_SECONDS = 90;
 	let busy = $state(false);
 	let message = $state('');
@@ -95,6 +104,10 @@
 	let syncMessage = $state('');
 	let undoing = $state(false);
 	let readinessOpen = $state(false);
+	// Bests beaten by the set just logged, shown until the next set.
+	let latestRecords = $state<{ sessionExerciseId: string; labels: string[] } | null>(null);
+	// A superset round just ended: the exercise to start the next round with once rested.
+	let afterRest = $state<string | null>(null);
 	let finishOpen = $state(false);
 	let finishError = $state('');
 	let cancelOpen = $state(false);
@@ -129,6 +142,16 @@
 		const index = plannedExercises.findIndex((exercise) => exercise.id === selected?.id);
 		return index === -1 ? null : { index: index + 1, total: plannedExercises.length };
 	});
+	const supersetPartners = $derived(
+		selected?.supersetGroup
+			? (workout?.exercises ?? [])
+					.filter(
+						(exercise) =>
+							exercise.supersetGroup === selected.supersetGroup && exercise.id !== selected.id
+					)
+					.map((exercise) => exercise.name)
+			: []
+	);
 	const upNextExercise = $derived(
 		workout && selected ? nextExercise(workout.exercises, selected.id, pendingCounts) : null
 	);
@@ -166,10 +189,19 @@
 			durationSeconds: latest.durationSeconds ?? null,
 			assisted: isAssisted(selected.loadType)
 		});
-		const amount = parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
+		// Each side reads best in full: `R 10.0 kg × 10 · L 5.0 kg × 12`.
+		const amount = latest.sides
+			? setLabel({ ...latest, durationSeconds: latest.durationSeconds ?? null })
+			: parts.load
+				? `${parts.load} ${parts.amount}`
+				: parts.amount;
 		const logged = `Set ${number}${setCount ? ` of ${setCount}` : ''} · ${amount}`;
-		const upNext =
-			setCount !== null && number >= setCount
+		const nextRound = afterRest
+			? workout?.exercises.find((exercise) => exercise.id === afterRest)
+			: null;
+		const upNext = nextRound
+			? { title: nextRound.name, detail: 'Superset · next round' }
+			: setCount !== null && number >= setCount
 				? {
 						title: upNextExercise?.name ?? (home ? 'Your next exercise' : 'Finish the workout'),
 						detail: upNextExercise?.target
@@ -205,6 +237,7 @@
 		notes: string | null;
 		barId: string | null;
 		platesPerSideG: number[] | null;
+		sides: SetSides | null;
 	} | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const resting = $derived(restTimer !== null && restRemaining > 0);
@@ -226,11 +259,19 @@
 		}
 	});
 
-	// When a rest runs out: buzz (if it just happened, not on reopening later) and clear it.
+	// When a rest runs out: chime and buzz (if it just happened, not on reopening later) and
+	// clear it. The server's push covers a locked phone.
 	$effect(() => {
 		if (!restTimer || restRemaining > 0) return;
-		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) navigator.vibrate?.([200, 100, 200]);
-		clearRest();
+		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) timerAlert(settings);
+		restTimer = null;
+		localStorage.removeItem(restTimerStorageKey);
+		openNextRound();
+	});
+
+	// The screen stays on through the workout, as the setting asks.
+	$effect(() => {
+		void wakeLock.sync(Boolean(workout) && settings?.wakeLockDuringWorkout !== 0);
 	});
 
 	onMount(() => {
@@ -248,6 +289,11 @@
 		const interval = window.setInterval(() => (now = Date.now()), 250);
 		const handleOnline = () => void syncQueuedSets();
 		window.addEventListener('online', handleOnline);
+		// The browser drops the wake lock whenever the page is hidden.
+		const handleVisibility = () =>
+			void wakeLock.sync(Boolean(workout) && settings?.wakeLockDuringWorkout !== 0);
+		document.addEventListener('visibilitychange', handleVisibility);
+		void pushEnabled().then((enabled) => (lockScreenAlerts = enabled));
 		void getActiveWorkoutSnapshot<ActiveWorkout>().then((snapshot) => {
 			if (!serverResult.reachable && snapshot) offlineWorkout = snapshot;
 		});
@@ -255,6 +301,8 @@
 		return () => {
 			window.clearInterval(interval);
 			window.removeEventListener('online', handleOnline);
+			document.removeEventListener('visibilitychange', handleVisibility);
+			void wakeLock.sync(false);
 		};
 	});
 
@@ -280,7 +328,8 @@
 					rpeX10: queued.rpeX10,
 					notes: queued.notes,
 					barId: queued.barId,
-					platesPerSideG: queued.platesPerSideG
+					platesPerSideG: queued.platesPerSideG,
+					sides: queued.sides ?? null
 				});
 				await removeQueuedWorkoutSet(queued.id);
 				synced += 1;
@@ -337,7 +386,7 @@
 				return;
 			}
 			const completed = await finishWorkout(details);
-			localStorage.removeItem(restTimerStorageKey);
+			clearRest();
 			await clearActiveWorkoutSnapshot();
 			finishOpen = false;
 			await goto(`/train/history/${completed.id}`);
@@ -357,8 +406,7 @@
 			await cancelWorkout({});
 			for (const set of currentPendingSets) await removeQueuedWorkoutSet(set.id);
 			await clearActiveWorkoutSnapshot();
-			localStorage.removeItem(restTimerStorageKey);
-			restTimer = null;
+			clearRest();
 			cancelOpen = false;
 			await invalidateAll();
 			await goto('/train');
@@ -409,6 +457,9 @@
 	async function saveSet(input: SetValues & { sessionExerciseId: string }) {
 		if (!workout) throw new Error('No active workout was found.');
 		lastDeletedSet = null;
+		// Still inside the tap, so the chime may play when this rest ends.
+		void primeAlertSound(settings);
+		latestRecords = recordsFor(input);
 		const queued = {
 			id: crypto.randomUUID(),
 			sessionId: workout.id,
@@ -417,9 +468,17 @@
 		};
 		await queueWorkoutSet(queued);
 		pendingSets = [...pendingSets, queued];
-		// The set is safe on this device, so rest starts now even if the upload is slow.
+		// The set is safe on this device, so rest starts now even if the upload is slow. In a
+		// superset the partner comes straight after, and the rest waits for the round's end.
 		const exercise = workout.exercises.find((item) => item.id === input.sessionExerciseId);
-		startRest(exercise?.restSeconds ?? DEFAULT_REST_SECONDS);
+		const step = supersetStep(workout.exercises, input.sessionExerciseId, pendingCounts);
+		if (step && (!step.rest || settings?.autoStartRestTimer === 0)) {
+			afterRest = null;
+			void openExercise(step.next.id);
+		} else {
+			afterRest = step?.next.id ?? null;
+			startRest(exercise?.restSeconds ?? DEFAULT_REST_SECONDS);
+		}
 		try {
 			await logSet({ id: queued.id, ...input });
 			await removeQueuedWorkoutSet(queued.id);
@@ -431,6 +490,25 @@
 		}
 	}
 
+	/** The bests a set about to be logged beats, counting the sets done earlier today. */
+	function recordsFor(input: SetValues & { sessionExerciseId: string }) {
+		const exercise = workout?.exercises.find((item) => item.id === input.sessionExerciseId);
+		// Offline copies from before records existed have no bests.
+		if (!exercise?.bests) return null;
+		const options = { assisted: isAssisted(exercise.loadType) };
+		const bests = structuredClone(exercise.bests);
+		const today = [
+			...exercise.sets,
+			...currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)
+		];
+		for (const set of today) {
+			addToBests(bests, { ...set, durationSeconds: set.durationSeconds ?? null }, options);
+		}
+		const labels = newRecords(bests, input, options).map((record) => record.label);
+		if (labels.length) navigator.vibrate?.([80, 60, 80, 60, 160]);
+		return labels.length ? { sessionExerciseId: exercise.id, labels } : null;
+	}
+
 	function startRest(seconds: number) {
 		if (settings?.autoStartRestTimer === 0) return;
 		now = Date.now();
@@ -440,11 +518,35 @@
 	function saveRestTimer(next: TimerState) {
 		restTimer = next;
 		localStorage.setItem(restTimerStorageKey, JSON.stringify(next));
+		if (lockScreenAlerts) {
+			scheduleRestAlert({
+				endsAt: next.endsAt,
+				title: 'Rest is over',
+				body: 'Time for your next set.'
+			}).catch(() => undefined);
+		}
 	}
 
+	/** Skips the rest of a rest, then carries on with the superset's next round. */
+	function skipRest() {
+		const nextRound = afterRest;
+		clearRest();
+		if (nextRound) void openExercise(nextRound);
+	}
+
+	function openNextRound() {
+		if (!afterRest) return;
+		const id = afterRest;
+		afterRest = null;
+		void openExercise(id);
+	}
+
+	/** Ends the rest early (skipped, undone or the workout is over). */
 	function clearRest() {
 		restTimer = null;
+		afterRest = null;
 		localStorage.removeItem(restTimerStorageKey);
+		if (lockScreenAlerts) cancelRestAlert({}).catch(() => undefined);
 	}
 
 	/** After an exercise: straight to the next planned one, else the list or finishing up. */
@@ -463,6 +565,7 @@
 		try {
 			await removeSet(id);
 			lastDeletedSet = null;
+			latestRecords = null;
 			clearRest();
 		} catch (error) {
 			message = errorMessage(error, 'Could not undo the set.');
@@ -636,12 +739,23 @@
 							totalMs={restTimer.durationMs}
 							logged={restContext.logged}
 							upNext={restContext.upNext}
+							records={latestRecords?.sessionExerciseId === selected.id ? latestRecords.labels : []}
 							{undoing}
-							onSkip={clearRest}
+							onSkip={skipRest}
 							onExtend={(ms) => restTimer && saveRestTimer(extendTimer(restTimer, ms))}
 							onUndo={undoId ? () => undoLatest(undoId) : undefined}
 						/>
 					{:else}
+						{#if latestRecords?.sessionExerciseId === selected.id}
+							<p
+								class="bg-highlight/15 text-highlight flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold"
+								role="status"
+							>
+								<TrophyIcon class="size-4 shrink-0" />New record · {latestRecords.labels.join(
+									' · '
+								)}
+							</p>
+						{/if}
 						{#key selected.id}
 							<WorkoutExerciseCard
 								exercise={selected}
@@ -655,6 +769,7 @@
 								position={selectedPosition}
 								{nextLabel}
 								{alternatives}
+								supersetWith={supersetPartners}
 								upNextId={upNextExercise?.id ?? null}
 								onNext={goNext}
 								onOpen={openExercise}

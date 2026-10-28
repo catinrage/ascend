@@ -16,6 +16,11 @@ export const setExerciseMeasureSchema = z.object({
 	measure: exerciseMeasureSchema
 });
 
+export const setExerciseUnilateralSchema = z.object({
+	id: z.uuid(),
+	unilateral: z.boolean()
+});
+
 export const setExerciseLoadTypeSchema = z.object({
 	id: z.uuid(),
 	loadType: loadTypeSchema

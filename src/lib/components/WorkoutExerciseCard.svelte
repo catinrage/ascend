@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/errors';
-	import { setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
+	import { setLabel, setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
 	import { suggestNextSet } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -39,6 +39,7 @@
 		position = null,
 		nextLabel,
 		alternatives = [],
+		supersetWith = [],
 		upNextId = null,
 		onNext,
 		onOpen,
@@ -55,6 +56,8 @@
 			loadType: string;
 			/** 'duration' for timed exercises; missing on workouts saved offline before timing existed. */
 			measure?: string;
+			/** Each side logged on its own; missing on older offline copies. */
+			unilateral?: boolean;
 			originalName: string | null;
 			substitutionReason: string | null;
 			restSeconds: number | null;
@@ -87,6 +90,8 @@
 		nextLabel: string;
 		/** Other unfinished exercises, for when this one's machine is taken. */
 		alternatives?: { id: string; name: string }[];
+		/** The other exercises of this one's superset. */
+		supersetWith?: string[];
 		/** The exercise the next button leads to, left out of the alternatives it shows. */
 		upNextId?: string | null;
 		onNext: () => void;
@@ -151,6 +156,7 @@
 	const loggedSets = $derived([...exercise.sets, ...pending]);
 	const suggestion = $derived(suggestNextSet(loggedSets, exercise.previousSets, exercise.target));
 	const compact = (set: Parameters<typeof setParts>[0]) => {
+		if (set.sides) return setLabel({ ...set, assisted });
 		const parts = setParts({ ...set, assisted });
 		return parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 	};
@@ -158,7 +164,12 @@
 		exercise.previousSets.length ? exercise.previousSets.map(compact).join(', ') : null
 	);
 	const eyebrow = $derived(
-		contextLabel ?? (position ? `Exercise ${position.index} of ${position.total}` : null)
+		contextLabel ??
+			(supersetWith.length
+				? `Superset with ${supersetWith.join(' & ')}`
+				: position
+					? `Exercise ${position.index} of ${position.total}`
+					: null)
 	);
 	const doneSummary = $derived.by(() => {
 		const reps = loggedSets.reduce((total, set) => total + (set.reps ?? 0), 0);
@@ -375,6 +386,7 @@
 					id={exercise.id}
 					loadType={exercise.loadType}
 					{timed}
+					unilateral={exercise.unilateral ?? false}
 					submitLabel={`Log set ${doneCount + 1}`}
 					{suggestion}
 					{lastSession}

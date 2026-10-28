@@ -1,10 +1,13 @@
 // The set-by-set flow of a workout: what to prefill for the next set, when an exercise is
 // done, and which exercise comes after it.
 
+import type { SetSides } from './sides';
+
 export type FlowSet = {
 	reps: number | null;
 	durationSeconds: number | null;
 	displayWeightG: number | null;
+	sides?: SetSides | null;
 };
 
 export type FlowTarget = {
@@ -18,6 +21,8 @@ export type FlowExercise = {
 	id: string;
 	name: string;
 	planned?: boolean;
+	/** Exercises sharing a group are a superset: done in turns, resting after each round. */
+	supersetGroup?: string | null;
 	isSkipped: number;
 	continuedBy?: string | null;
 	target: FlowTarget | null;
@@ -31,6 +36,8 @@ export type SetSuggestion = {
 	weightG: number | null;
 	reps: number | null;
 	durationSeconds: number | null;
+	/** Each side's values, when the set it repeats was done one side at a time. */
+	sides: SetSides | null;
 };
 
 const DEFAULT_WEIGHT_STEP_G = 2500;
@@ -50,19 +57,21 @@ export function suggestNextSet(
 		return {
 			weightG: source.displayWeightG || null,
 			reps: source.reps,
-			durationSeconds: source.durationSeconds
+			durationSeconds: source.durationSeconds,
+			sides: source.sides ?? null
 		};
 	}
 	return {
 		weightG: null,
 		reps: target ? (target.maxReps ?? target.minReps) : null,
-		durationSeconds: target?.durationSeconds ?? null
+		durationSeconds: target?.durationSeconds ?? null,
+		sides: null
 	};
 }
 
 /** How much one tap of − or + changes the weight. */
 export function weightStepG(loadType: string): number {
-	return loadType === 'dumbbell' ? DUMBBELL_WEIGHT_STEP_G : DEFAULT_WEIGHT_STEP_G;
+	return loadType === 'dumbbell_per_hand' ? DUMBBELL_WEIGHT_STEP_G : DEFAULT_WEIGHT_STEP_G;
 }
 
 /** Steps a typed number up or down, never below zero. Unreadable text counts as zero. */
@@ -107,6 +116,33 @@ export function nextExercise<T extends FlowExercise>(
 			['todo', 'started'].includes(exerciseStatus(exercise, pendingCounts))
 		) ?? null
 	);
+}
+
+/**
+ * Where a superset goes after a set of `currentId` (counted in `pendingCounts` or its sets):
+ * straight on to a partner that is a set behind, with no rest; or, the round done, back to
+ * the first unfinished exercise of the superset after resting. Null outside a superset, or
+ * when the rest of it is finished.
+ */
+export function supersetStep<T extends FlowExercise>(
+	exercises: T[],
+	currentId: string,
+	pendingCounts: Record<string, number>
+): { next: T; rest: boolean } | null {
+	const current = exercises.find((exercise) => exercise.id === currentId);
+	if (!current?.supersetGroup) return null;
+	const isOpen = (exercise: T) =>
+		['todo', 'started'].includes(exerciseStatus(exercise, pendingCounts));
+	const members = exercises.filter((exercise) => exercise.supersetGroup === current.supersetGroup);
+	const index = members.indexOf(current);
+	// Partners after this one come first, so A → B → C goes round in plan order.
+	const others = [...members.slice(index + 1), ...members.slice(0, index)].filter(isOpen);
+	const done = doneCount(current, pendingCounts);
+	const behind = others.find((exercise) => doneCount(exercise, pendingCounts) < done);
+	if (behind) return { next: behind, rest: false };
+	const first = members.find((exercise) => exercise === current || isOpen(exercise));
+	if (!first || first === current || !isOpen(first)) return null;
+	return { next: first, rest: true };
 }
 
 /**

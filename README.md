@@ -30,7 +30,13 @@ Do not add `--volumes` unless you intentionally want to delete the persisted dat
 
 Use **More → Settings → Data → Export Ascend Backup** for a portable JSON backup. Keep a recent export before upgrades or restoring older data.
 
+Ascend also saves the same backup on its own once a day, in a `backups` folder next to the database (inside the `ascend-data` volume), and keeps the last 14. Download one from **More → Settings → Data → Automatic backups** and restore it with **Restore from backup**. Set `BACKUP_DIR` to save them elsewhere (for example a mounted NAS folder), `BACKUP_KEEP` to keep a different number, or `BACKUP_AUTOMATIC=off` to stop them.
+
 For a host-level backup, copy the SQLite database from the Docker volume while the container is stopped, or snapshot the complete `ascend-data` volume with your normal backup tooling.
+
+## Lock-screen rest alerts
+
+**More → Settings → Workout → Lock-screen alerts** sends a notification when a rest ends, even with the phone locked. It uses web push, so Ascend must be served over HTTPS (your reverse proxy), and on iPhone it must be opened from the home screen. The signing keys are created on first use and stored in the database. Push services ask for a sender contact; set `PUSH_CONTACT` to a `mailto:` or `https:` address of your own if you like.
 
 ## Local development
 
