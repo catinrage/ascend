@@ -10,6 +10,9 @@ export const exercises = sqliteTable('exercises', {
 	loadType: text('load_type').notNull().default('machine_stack'),
 	// 'reps' or 'duration': whether sets are counted in reps or timed in seconds.
 	measure: text('measure').notNull().default('reps'),
+	// 1 when each side is done on its own (concentration curl, side plank): sets are logged
+	// with a weight and amount per side.
+	unilateral: integer('unilateral').notNull().default(0),
 	defaultRestSeconds: integer('default_rest_seconds').notNull().default(90),
 	defaultEquipmentId: text('default_equipment_id'),
 	defaultBarId: text('default_bar_id'),

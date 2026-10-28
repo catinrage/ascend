@@ -101,3 +101,37 @@ describe('setParts', () => {
 		);
 	});
 });
+
+describe('one-sided sets', () => {
+	const curl = {
+		reps: 10,
+		durationSeconds: null,
+		displayWeightG: 10_000,
+		sides: {
+			right: { weightG: 10_000, reps: 10, durationSeconds: null },
+			left: { weightG: 5_000, reps: 12, durationSeconds: null }
+		}
+	};
+
+	it('shows each side, right first', () => {
+		expect(setLabel(curl)).toBe('R 10.0 kg × 10 · L 5.0 kg × 12');
+	});
+
+	it('splits each side into load and amount for tight spaces', () => {
+		expect(setParts(curl)).toEqual({ load: 'R 10 · L 5 kg', amount: '× 10 · 12' });
+	});
+
+	it('shows unloaded sides with their amount', () => {
+		const sidePlank = {
+			reps: null,
+			durationSeconds: 45,
+			displayWeightG: 0,
+			sides: {
+				right: { weightG: 0, reps: null, durationSeconds: 45 },
+				left: { weightG: 0, reps: null, durationSeconds: 30 }
+			}
+		};
+		expect(setLabel(sidePlank)).toBe('R 45 s · L 30 s');
+		expect(setParts(sidePlank)).toEqual({ load: null, amount: 'R 45 s · L 30 s' });
+	});
+});

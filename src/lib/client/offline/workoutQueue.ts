@@ -1,3 +1,5 @@
+import type { SetSides } from '$lib/domain/sides';
+
 export type QueuedWorkoutSet = {
 	id: string;
 	sessionId: string;
@@ -13,6 +15,8 @@ export type QueuedWorkoutSet = {
 	notes: string | null;
 	barId: string | null;
 	platesPerSideG: number[] | null;
+	/** Missing on sets queued before one-sided sets existed. */
+	sides?: SetSides | null;
 	queuedAt: number;
 };
 

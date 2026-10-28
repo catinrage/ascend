@@ -29,7 +29,8 @@ describe('suggestNextSet', () => {
 		expect(suggestNextSet([set(10_000, 12), set(12_500, 10)], [set(5000, 8)], target)).toEqual({
 			weightG: 12_500,
 			reps: 10,
-			durationSeconds: null
+			durationSeconds: null,
+			sides: null
 		});
 	});
 
@@ -37,7 +38,8 @@ describe('suggestNextSet', () => {
 		expect(suggestNextSet([], [set(10_000, 12), set(10_000, 11)], target)).toEqual({
 			weightG: 10_000,
 			reps: 12,
-			durationSeconds: null
+			durationSeconds: null,
+			sides: null
 		});
 	});
 
@@ -45,14 +47,23 @@ describe('suggestNextSet', () => {
 		expect(suggestNextSet([], [], target)).toEqual({
 			weightG: null,
 			reps: 12,
-			durationSeconds: null
+			durationSeconds: null,
+			sides: null
 		});
 	});
 
 	it('suggests the target time for timed exercises', () => {
 		expect(
 			suggestNextSet([], [], { setCount: 3, minReps: null, maxReps: null, durationSeconds: 30 })
-		).toEqual({ weightG: null, reps: null, durationSeconds: 30 });
+		).toEqual({ weightG: null, reps: null, durationSeconds: 30, sides: null });
+	});
+
+	it('carries each side of a one-sided set forward', () => {
+		const sides = {
+			right: { weightG: 10_000, reps: 10, durationSeconds: null },
+			left: { weightG: 5_000, reps: 12, durationSeconds: null }
+		};
+		expect(suggestNextSet([{ ...set(10_000, 10), sides }], [], target).sides).toEqual(sides);
 	});
 
 	it('leaves an unloaded set without a weight', () => {
@@ -62,7 +73,7 @@ describe('suggestNextSet', () => {
 
 describe('stepping values', () => {
 	it('steps dumbbells by 1 kg and everything else by 2.5 kg', () => {
-		expect(weightStepG('dumbbell')).toBe(1000);
+		expect(weightStepG('dumbbell_per_hand')).toBe(1000);
 		expect(weightStepG('machine_stack')).toBe(2500);
 	});
 

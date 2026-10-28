@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { catalogMeasure, planLibraryInstall, type CatalogExercise } from './plan';
+import {
+	catalogMeasure,
+	catalogUnilateral,
+	planLibraryInstall,
+	type CatalogExercise
+} from './plan';
 
 const bench: CatalogExercise = {
 	id: '43c1b8eb-5e52-53ab-85fe-a67004330d45',
@@ -131,5 +136,27 @@ describe('catalogMeasure', () => {
 		const plan = planLibraryInstall([bench, plank], { exercises: [], muscles: [] }, newId, 1000);
 
 		expect(plan.exercises.map((exercise) => exercise.measure)).toEqual(['reps', 'duration']);
+	});
+});
+
+describe('catalogUnilateral', () => {
+	it('marks one-arm and one-leg exercises as done a side at a time', () => {
+		for (const name of [
+			'Concentration Curls',
+			'One-Arm Dumbbell Row',
+			'One Arm Lat Pulldown',
+			'Single-Leg Leg Extension',
+			'Kettlebell One-Legged Deadlift',
+			'Split Squat with Dumbbells',
+			'Side Plank'
+		]) {
+			expect(catalogUnilateral({ name }), name).toBe(true);
+		}
+	});
+
+	it('leaves two-sided exercises alone', () => {
+		for (const name of ['Barbell Bench Press', 'Dumbbell Curl', 'Lat Pulldown', 'Plank']) {
+			expect(catalogUnilateral({ name }), name).toBe(false);
+		}
 	});
 });

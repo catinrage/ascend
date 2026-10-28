@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { formatClock } from '$lib/domain/timer';
@@ -13,6 +14,7 @@
 		totalMs,
 		logged,
 		upNext,
+		records = [],
 		undoing = false,
 		onSkip,
 		onExtend,
@@ -24,6 +26,8 @@
 		logged: string;
 		/** What comes after the rest: `Set 3 of 3` with `15 kg × 12`, or the next exercise. */
 		upNext: { title: string; detail: string | null };
+		/** Bests the set just logged beat: `Heaviest yet`, `Left · Most reps yet`. */
+		records?: string[];
 		undoing?: boolean;
 		onSkip: () => void;
 		/** Adds (or with a negative amount, takes off) rest time. */
@@ -43,6 +47,20 @@
 	>
 		<CheckIcon class="size-4" strokeWidth={2.75} />{logged}
 	</p>
+	{#if records.length}
+		<div
+			class="bg-highlight text-highlight-foreground shadow-highlight/30 flex w-full items-center gap-3 rounded-2xl px-4 py-3 shadow-lg"
+			role="status"
+		>
+			<TrophyIcon class="size-6 shrink-0" />
+			<div class="flex min-w-0 flex-col">
+				<span class="text-[0.68rem] font-semibold tracking-[0.16em] uppercase opacity-80"
+					>New personal record</span
+				>
+				<span class="font-semibold">{records.join(' · ')}</span>
+			</div>
+		</div>
+	{/if}
 
 	<div class="relative size-64">
 		<svg viewBox="0 0 100 100" class="size-full -rotate-90" aria-hidden="true">

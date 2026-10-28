@@ -1,4 +1,5 @@
 import { formatDuration } from './duration';
+import { SIDE_LETTER, SIDE_ORDER, type SetSides } from './sides';
 
 type SetAmount = {
 	reps: number | null;
@@ -8,6 +9,8 @@ type SetAmount = {
 	bouts?: number[] | null;
 	/** The weight is assistance (an assisted dip machine): shown as `−20.0 kg`. */
 	assisted?: boolean;
+	/** Each side done on its own: shown as `R 10.0 kg × 10 · L 5.0 kg × 12`. */
+	sides?: SetSides | null;
 };
 type TargetAmount = {
 	setCount: number;
@@ -25,6 +28,17 @@ const ASSIST_SIGN = '−';
  * sets show the assistance as taken off: `−20.0 kg × 10`.
  */
 export function setLabel(set: SetAmount): string {
+	const sides = set.sides;
+	if (sides) {
+		return SIDE_ORDER.map(
+			(side) =>
+				`${SIDE_LETTER[side]} ${setLabel({
+					...sides[side],
+					displayWeightG: sides[side].weightG,
+					assisted: set.assisted
+				})}`
+		).join(' · ');
+	}
 	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
 	const load = set.displayWeightG
 		? `${set.assisted ? ASSIST_SIGN : ''}${kg(set.displayWeightG)}`
@@ -62,6 +76,25 @@ export function targetAmount(target: Omit<TargetAmount, 'setCount'>): string {
  * for unloaded sets, whose amount then says what it counts: `12 reps`, `45 s`.
  */
 export function setParts(set: SetAmount): { load: string | null; amount: string } {
+	const sides = set.sides;
+	if (sides) {
+		// `R 10 · L 5 kg` over `× 10 · 12`.
+		const parts = SIDE_ORDER.map((side) =>
+			setParts({ ...sides[side], displayWeightG: sides[side].weightG, assisted: set.assisted })
+		);
+		const loaded = parts.some((part) => part.load);
+		return {
+			load: loaded
+				? SIDE_ORDER.map(
+						(side, index) =>
+							`${SIDE_LETTER[side]} ${(parts[index].load ?? '0 kg').replace(/ kg$/, '')}`
+					).join(' · ') + ' kg'
+				: null,
+			amount: loaded
+				? `${set.durationSeconds === null ? '× ' : ''}${parts.map((part) => part.amount.replace(/^× /, '')).join(' · ')}`
+				: SIDE_ORDER.map((side, index) => `${SIDE_LETTER[side]} ${parts[index].amount}`).join(' · ')
+		};
+	}
 	const load = set.displayWeightG
 		? `${set.assisted ? ASSIST_SIGN : ''}${Math.round(set.displayWeightG / 10) / 100} kg`
 		: null;

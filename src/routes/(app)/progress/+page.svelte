@@ -202,9 +202,18 @@
 										<p class="text-muted-foreground text-xs">Bodyweight</p>
 									{:else}
 										<p>{(record.estimated1rmG / 1000).toFixed(1)} kg e1RM</p>
-										<p class="text-muted-foreground text-xs">
-											Best load {(record.maxWeightG / 1000).toFixed(1)} kg
-										</p>
+										{#if record.sides && record.sides.left > 0 && record.sides.right > 0}
+											<!-- One side at a time: how far apart the sides are. -->
+											<p class="text-muted-foreground text-xs">
+												R {(record.sides.right / 1000).toFixed(1)} · L {(
+													record.sides.left / 1000
+												).toFixed(1)} kg e1RM
+											</p>
+										{:else}
+											<p class="text-muted-foreground text-xs">
+												Best load {(record.maxWeightG / 1000).toFixed(1)} kg
+											</p>
+										{/if}
 									{/if}
 								</div>
 								<ChevronRightIcon class="text-muted-foreground" />

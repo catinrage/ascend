@@ -100,19 +100,54 @@ export const movePlanDaySchema = z.object({
 	direction: z.enum(['up', 'down'])
 });
 
+const sideAmountSchema = z.object({
+	weightG: z.number().int().min(0).max(1_000_000),
+	reps: z.number().int().min(0).max(1000).nullable(),
+	durationSeconds: z.number().int().min(0).max(86_400).nullable()
+});
+
 // A set records reps for rep-counted exercises and durationSeconds for timed ones.
 // A set broken into bouts ("10+10+10" seconds) also lists them; the total is in
-// reps or durationSeconds.
+// reps or durationSeconds. A set done one side at a time (a concentration curl) lists
+// each side; the totals then hold the stronger side.
 const setAmountShape = {
 	reps: z.number().int().min(1).max(1000).nullable().default(null),
 	durationSeconds: durationSecondsSchema.nullable().default(null),
-	bouts: z.array(z.number().int().min(1).max(86_400)).min(2).max(20).nullable().default(null)
+	bouts: z.array(z.number().int().min(1).max(86_400)).min(2).max(20).nullable().default(null),
+	sides: z.object({ left: sideAmountSchema, right: sideAmountSchema }).nullable().default(null)
 };
 
+type SideAmountInput = z.infer<typeof sideAmountSchema>;
+
 function checkSetAmount(
-	input: { reps: number | null; durationSeconds: number | null; bouts: number[] | null },
+	input: {
+		reps: number | null;
+		durationSeconds: number | null;
+		bouts: number[] | null;
+		sides: { left: SideAmountInput; right: SideAmountInput } | null;
+	},
 	context: z.RefinementCtx
 ) {
+	if (input.sides) {
+		const timed = input.durationSeconds !== null;
+		for (const side of ['left', 'right'] as const) {
+			const amount = input.sides[side];
+			if ((timed ? amount.durationSeconds : amount.reps) === null) {
+				context.addIssue({
+					code: 'custom',
+					path: ['sides', side],
+					message: timed ? 'Log the time for each side.' : 'Log the reps for each side.'
+				});
+			}
+		}
+		if (input.bouts) {
+			context.addIssue({
+				code: 'custom',
+				path: ['bouts'],
+				message: 'A set done one side at a time cannot also be split into bouts.'
+			});
+		}
+	}
 	if ((input.reps === null) === (input.durationSeconds === null)) {
 		context.addIssue({
 			code: 'custom',

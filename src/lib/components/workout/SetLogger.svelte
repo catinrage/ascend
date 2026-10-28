@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { SetSides } from '$lib/domain/sides';
+
 	export type SetType =
 		'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
 
@@ -13,6 +15,8 @@
 		notes: string | null;
 		barId: string | null;
 		platesPerSideG: number[] | null;
+		/** Each side's weight and amount when done one side at a time; the totals then hold the stronger side. */
+		sides: SetSides | null;
 	};
 
 	/** A logged set being corrected. */
@@ -28,6 +32,7 @@
 		rpeX10: number | null;
 		notes: string | null;
 		barId: string | null;
+		sides?: SetSides | null;
 	};
 </script>
 
@@ -52,6 +57,8 @@
 	import { calculatePlatesWithInventory } from '$lib/domain/plates';
 	import { isAssisted } from '$lib/domain/assisted';
 	import { parseSetEntry, setEntryInputValue } from '$lib/domain/set-entry';
+	import { SIDE_LABEL, SIDE_ORDER, strongerSide, type SideName } from '$lib/domain/sides';
+	import { Switch } from '$lib/components/ui/switch';
 	import { weightStepG, type SetSuggestion } from '$lib/domain/set-flow';
 
 	const REPS_STEP = 1;
@@ -61,6 +68,7 @@
 		id,
 		loadType,
 		timed,
+		unilateral = false,
 		submitLabel = 'Log set',
 		suggestion,
 		lastSession,
@@ -75,6 +83,8 @@
 		id: string;
 		loadType: string;
 		timed: boolean;
+		/** Done one side at a time (a concentration curl): each side starts with its own weight and amount. */
+		unilateral?: boolean;
 		/** `Log set 3`; corrections always say `Save correction`. */
 		submitLabel?: string;
 		suggestion: SetSuggestion;
@@ -107,7 +117,8 @@
 				rir: editing.rir?.toString() ?? '',
 				rpe: editing.rpeX10 === null ? '' : (editing.rpeX10 / 10).toString(),
 				notes: editing.notes ?? '',
-				barId: editing.barId ?? ''
+				barId: editing.barId ?? '',
+				sides: editing.sides ?? null
 			};
 		}
 		return {
@@ -118,9 +129,17 @@
 			rir: '',
 			rpe: '',
 			notes: '',
-			barId: loadType === 'barbell' ? (bars[0]?.id ?? '') : ''
+			barId: loadType === 'barbell' ? (bars[0]?.id ?? '') : '',
+			sides: suggestion.sides
 		};
 	});
+	const kgText = (grams: number) => (grams ? String(grams / 1000) : '');
+	const amountText = (side: { reps: number | null; durationSeconds: number | null } | undefined) =>
+		timed
+			? side?.durationSeconds
+				? durationInputValue(side.durationSeconds)
+				: ''
+			: (side?.reps?.toString() ?? '');
 
 	let weightKg = $state(initial.weight);
 	let reps = $state(initial.reps);
@@ -130,6 +149,29 @@
 	let rpe = $state(initial.rpe);
 	let notes = $state(initial.notes);
 	let selectedBarId = $state(initial.barId);
+	// Each side on its own: a correction keeps how the set was logged.
+	let oneSided = $state(
+		untrack(() => (editing ? Boolean(initial.sides) : Boolean(initial.sides) || unilateral))
+	);
+	// Each side starts from its own last values, or from the shared ones.
+	let sideValues = $state(
+		untrack(
+			() =>
+				Object.fromEntries(
+					SIDE_ORDER.map((side) => [
+						side,
+						{
+							weight: initial.sides ? kgText(initial.sides[side].weightG) : initial.weight,
+							amount: initial.sides
+								? amountText(initial.sides[side])
+								: timed
+									? initial.duration
+									: initial.reps
+						}
+					])
+				) as Record<SideName, { weight: string; amount: string }>
+		)
+	);
 	let moreOpen = $state(false);
 	let saving = $state(false);
 	let deleting = $state(false);
@@ -140,9 +182,14 @@
 	const weightOptional = $derived(timed || loadType === 'bodyweight');
 	// Assisted machines log the weight that helps: less of it is the harder set.
 	const assisted = $derived(isAssisted(loadType));
-	const showWeight = $derived(!weightOptional || initial.weight !== '' || moreOpen);
+	const showWeight = $derived(
+		!weightOptional ||
+			initial.weight !== '' ||
+			moreOpen ||
+			(oneSided && SIDE_ORDER.some((side) => sideValues[side].weight !== ''))
+	);
 	const plateCalculation = $derived.by(() => {
-		if (loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
+		if (oneSided || loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
 		const bar = bars.find((item) => item.id === selectedBarId);
 		const targetG = Math.round((parseDecimal(weightKg) ?? Number.NaN) * 1000);
 		if (!bar || !Number.isFinite(targetG)) return null;
@@ -181,7 +228,79 @@
 
 	onDestroy(() => clearInterval(holdInterval));
 
+	/** Switches between one entry for the set and one per side, carrying the values across. */
+	function setOneSided(value: boolean) {
+		if (value === oneSided) return;
+		if (value) {
+			for (const side of SIDE_ORDER) {
+				sideValues[side] = { weight: weightKg, amount: timed ? duration : reps };
+			}
+		} else {
+			weightKg = sideValues.right.weight;
+			if (timed) duration = sideValues.right.amount;
+			else reps = sideValues.right.amount;
+		}
+		oneSided = value;
+	}
+
+	/** Set type, effort and note, shared by both ways of logging. */
+	function readDetails() {
+		const parsedRir = parseDecimal(rir);
+		const rpeValue = parseDecimal(rpe);
+		const rpeX10 = rpeValue === null ? null : Math.round(rpeValue * 10);
+		if (parsedRir !== null && (!Number.isInteger(parsedRir) || parsedRir < 0 || parsedRir > 10)) {
+			return 'RIR is a whole number from 0 to 10.';
+		}
+		if (rpeX10 !== null && (rpeX10 < 10 || rpeX10 > 100)) return 'RPE is from 1 to 10.';
+		return { type: setType, rir: parsedRir, rpeX10, notes: notes.trim() || null };
+	}
+
+	function readSides(): SetSides | string {
+		const sides: Partial<SetSides> = {};
+		for (const side of SIDE_ORDER) {
+			const values = sideValues[side];
+			const entry = parseSetEntry(values.amount, timed ? 'duration' : 'reps');
+			if (!entry) {
+				return timed
+					? `Enter how long the ${side} side lasted, like 45 or 1:30.`
+					: `Enter the reps for the ${side} side.`;
+			}
+			const weight = values.weight.trim() === '' ? 0 : parseDecimal(values.weight);
+			const weightG = Math.round((weight ?? Number.NaN) * 1000);
+			if (!Number.isFinite(weightG) || weightG < 0) return `Check the ${side} weight.`;
+			if (!weightOptional && values.weight.trim() === '') {
+				return assisted
+					? `Enter the assistance for the ${side} side, or 0 for none.`
+					: `Enter the weight for the ${side} side.`;
+			}
+			sides[side] = {
+				weightG,
+				reps: timed ? null : entry.total,
+				durationSeconds: timed ? entry.total : null
+			};
+		}
+		return sides as SetSides;
+	}
+
 	function read(): SetValues | string {
+		const details = readDetails();
+		if (typeof details === 'string') return details;
+		if (oneSided) {
+			const sides = readSides();
+			if (typeof sides === 'string') return sides;
+			// The stronger side stands in for the set wherever a single number is needed.
+			const stronger = sides[strongerSide(sides, assisted)];
+			return {
+				...details,
+				reps: timed ? null : stronger.reps,
+				durationSeconds: timed ? stronger.durationSeconds : null,
+				bouts: null,
+				displayWeightG: stronger.weightG,
+				barId: null,
+				platesPerSideG: null,
+				sides
+			};
+		}
 		const entry = parseSetEntry(timed ? duration : reps, timed ? 'duration' : 'reps');
 		if (!entry) {
 			return timed
@@ -197,24 +316,15 @@
 				? 'Enter the assistance you used, or 0 for none.'
 				: 'Enter the weight you used.';
 		}
-		const parsedRir = parseDecimal(rir);
-		const rpeValue = parseDecimal(rpe);
-		const rpeX10 = rpeValue === null ? null : Math.round(rpeValue * 10);
-		if (parsedRir !== null && (!Number.isInteger(parsedRir) || parsedRir < 0 || parsedRir > 10)) {
-			return 'RIR is a whole number from 0 to 10.';
-		}
-		if (rpeX10 !== null && (rpeX10 < 10 || rpeX10 > 100)) return 'RPE is from 1 to 10.';
 		return {
+			...details,
 			reps: timed ? null : entry.total,
 			durationSeconds: timed ? entry.total : null,
 			bouts: entry.bouts,
 			displayWeightG,
-			type: setType,
-			rir: parsedRir,
-			rpeX10,
-			notes: notes.trim() || null,
 			barId: selectedBarId || null,
-			platesPerSideG: plateCalculation?.achievable ? plateCalculation.perSide : null
+			platesPerSideG: plateCalculation?.achievable ? plateCalculation.perSide : null,
+			sides: null
 		};
 	}
 
@@ -280,38 +390,68 @@
 		</div>
 	{/if}
 
-	<div class="grid {showWeight ? 'grid-cols-2' : 'grid-cols-1'} gap-3">
-		{#if showWeight}
-			<ValueStepper
-				id={`${id}-weight`}
-				label={assisted ? 'Assistance' : 'Weight'}
-				unit="kg"
-				step={weightStepG(loadType) / 1000}
-				bind:value={weightKg}
-				placeholder={weightOptional ? '0' : '—'}
-			/>
-		{/if}
-		{#if timed}
-			<ValueStepper
-				id={`${id}-duration`}
-				label="Time"
-				unit="seconds"
-				step={SECONDS_STEP}
-				inputmode="tel"
-				bind:value={duration}
-				disabled={holdStartedAt !== null}
-			/>
-		{:else}
-			<ValueStepper
-				id={`${id}-reps`}
-				label="Reps"
-				unit="reps"
-				step={REPS_STEP}
-				inputmode="tel"
-				bind:value={reps}
-			/>
-		{/if}
-	</div>
+	{#if oneSided}
+		{#each SIDE_ORDER as side (side)}
+			<div class="flex flex-col gap-1.5" role="group" aria-label={SIDE_LABEL[side]}>
+				<p class="text-muted-foreground px-1 text-xs font-semibold tracking-[0.14em] uppercase">
+					{SIDE_LABEL[side]}
+				</p>
+				<div class="grid {showWeight ? 'grid-cols-2' : 'grid-cols-1'} gap-3">
+					{#if showWeight}
+						<ValueStepper
+							id={`${id}-${side}-weight`}
+							label={`${SIDE_LABEL[side]} ${assisted ? 'assist' : 'weight'}`}
+							unit="kg"
+							step={weightStepG(loadType) / 1000}
+							bind:value={sideValues[side].weight}
+							placeholder={weightOptional ? '0' : '—'}
+						/>
+					{/if}
+					<ValueStepper
+						id={`${id}-${side}-amount`}
+						label={`${SIDE_LABEL[side]} ${timed ? 'time' : 'reps'}`}
+						unit={timed ? 'seconds' : 'reps'}
+						step={timed ? SECONDS_STEP : REPS_STEP}
+						inputmode="tel"
+						bind:value={sideValues[side].amount}
+					/>
+				</div>
+			</div>
+		{/each}
+	{:else}
+		<div class="grid {showWeight ? 'grid-cols-2' : 'grid-cols-1'} gap-3">
+			{#if showWeight}
+				<ValueStepper
+					id={`${id}-weight`}
+					label={assisted ? 'Assistance' : 'Weight'}
+					unit="kg"
+					step={weightStepG(loadType) / 1000}
+					bind:value={weightKg}
+					placeholder={weightOptional ? '0' : '—'}
+				/>
+			{/if}
+			{#if timed}
+				<ValueStepper
+					id={`${id}-duration`}
+					label="Time"
+					unit="seconds"
+					step={SECONDS_STEP}
+					inputmode="tel"
+					bind:value={duration}
+					disabled={holdStartedAt !== null}
+				/>
+			{:else}
+				<ValueStepper
+					id={`${id}-reps`}
+					label="Reps"
+					unit="reps"
+					step={REPS_STEP}
+					inputmode="tel"
+					bind:value={reps}
+				/>
+			{/if}
+		</div>
+	{/if}
 
 	{#if plateCalculation}
 		<div class="flex flex-wrap items-center justify-center gap-1.5">
@@ -328,7 +468,7 @@
 		</div>
 	{/if}
 
-	{#if timed}
+	{#if timed && !oneSided}
 		<button
 			type="button"
 			class="flex h-12 items-center justify-center gap-2 rounded-2xl text-sm font-semibold transition-colors {holdStartedAt ===
@@ -423,6 +563,15 @@
 					/>
 				</Field.Field>
 			{/if}
+			<Field.Field orientation="horizontal">
+				<Field.FieldContent>
+					<Field.FieldLabel for={`${id}-sides`}>Each side separately</Field.FieldLabel>
+					<Field.FieldDescription
+						>A weight and {timed ? 'time' : 'reps'} for your right and left side.</Field.FieldDescription
+					>
+				</Field.FieldContent>
+				<Switch id={`${id}-sides`} checked={oneSided} onCheckedChange={setOneSided} />
+			</Field.Field>
 			<Field.Field>
 				<Field.FieldLabel for={`${id}-notes`}>Set note</Field.FieldLabel>
 				<Input
@@ -432,7 +581,7 @@
 					placeholder="Optional cue or pain note"
 				/>
 			</Field.Field>
-			<p class="text-muted-foreground text-xs">
+			<p class="text-muted-foreground text-xs {oneSided ? 'hidden' : ''}">
 				Had to pause mid-set? Type {timed ? '10+10+10' : '5+3+2'} and each part is saved.
 			</p>
 		</div>

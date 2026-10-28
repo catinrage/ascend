@@ -7,6 +7,7 @@
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
 	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import ShareIcon from '@lucide/svelte/icons/share-2';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -25,6 +26,18 @@
 	);
 	// Bodyweight home workouts move no load, so they count exercises instead of volume.
 	const showExerciseCount = $derived(session?.kind === 'home' && session.volumeG === 0);
+	// Bests beaten in this workout, against every workout before it.
+	const newRecords = $derived(
+		(session?.exercises ?? []).flatMap((exercise) =>
+			exercise.sets.flatMap((set) =>
+				set.records.map((record) => ({
+					exercise: exercise.name,
+					label: record.label,
+					set: setLabel({ ...set, assisted: isAssisted(exercise.loadType) })
+				}))
+			)
+		)
+	);
 	let shareMessage = $state('');
 	const warmupLabel = $derived.by(() => {
 		if (!session?.warmupEndedAt) return null;
@@ -129,6 +142,28 @@
 					></Card.Root
 				>
 			</div>
+			{#if newRecords.length}
+				<Card.Root size="sm" class="border-highlight/40">
+					<Card.Header>
+						<Card.Title class="flex items-center gap-2 text-base"
+							><TrophyIcon class="text-highlight size-4" />{newRecords.length === 1
+								? 'New record'
+								: `${newRecords.length} new records`}</Card.Title
+						>
+					</Card.Header>
+					<Card.Content class="flex flex-col gap-2">
+						{#each newRecords as record, index (index)}
+							<div class="flex items-start justify-between gap-3 text-sm">
+								<div class="flex min-w-0 flex-col">
+									<span class="font-medium">{record.exercise}</span>
+									<span class="text-muted-foreground text-xs">{record.label}</span>
+								</div>
+								<span class="shrink-0 text-right tabular-nums">{record.set}</span>
+							</div>
+						{/each}
+					</Card.Content>
+				</Card.Root>
+			{/if}
 			{#if session.satisfaction || session.reflection || warmupLabel}
 				<Card.Root size="sm">
 					<Card.Header>
@@ -251,6 +286,11 @@
 												? ` · ${set.rir} RIR`
 												: ''}
 										</p>
+										{#each set.records as record (record.label)}
+											<p class="text-highlight flex items-center justify-end gap-1 text-xs">
+												<TrophyIcon class="size-3" />{record.label}
+											</p>
+										{/each}
 										{#if set.targetMet === false}
 											<p class="text-warning text-xs">Below the plan</p>
 										{/if}

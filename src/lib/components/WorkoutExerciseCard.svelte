@@ -55,6 +55,8 @@
 			loadType: string;
 			/** 'duration' for timed exercises; missing on workouts saved offline before timing existed. */
 			measure?: string;
+			/** Each side logged on its own; missing on older offline copies. */
+			unilateral?: boolean;
 			originalName: string | null;
 			substitutionReason: string | null;
 			restSeconds: number | null;
@@ -375,6 +377,7 @@
 					id={exercise.id}
 					loadType={exercise.loadType}
 					{timed}
+					unilateral={exercise.unilateral ?? false}
 					submitLabel={`Log set ${doneCount + 1}`}
 					{suggestion}
 					{lastSession}

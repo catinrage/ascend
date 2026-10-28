@@ -29,6 +29,9 @@
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
 	import { nextExercise, otherOpenExercises } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
+	import type { SetSides } from '$lib/domain/sides';
+	import { addToBests, newRecords } from '$lib/domain/records';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import { setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
@@ -95,6 +98,8 @@
 	let syncMessage = $state('');
 	let undoing = $state(false);
 	let readinessOpen = $state(false);
+	// Bests beaten by the set just logged, shown until the next set.
+	let latestRecords = $state<{ sessionExerciseId: string; labels: string[] } | null>(null);
 	let finishOpen = $state(false);
 	let finishError = $state('');
 	let cancelOpen = $state(false);
@@ -205,6 +210,7 @@
 		notes: string | null;
 		barId: string | null;
 		platesPerSideG: number[] | null;
+		sides: SetSides | null;
 	} | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const resting = $derived(restTimer !== null && restRemaining > 0);
@@ -280,7 +286,8 @@
 					rpeX10: queued.rpeX10,
 					notes: queued.notes,
 					barId: queued.barId,
-					platesPerSideG: queued.platesPerSideG
+					platesPerSideG: queued.platesPerSideG,
+					sides: queued.sides ?? null
 				});
 				await removeQueuedWorkoutSet(queued.id);
 				synced += 1;
@@ -409,6 +416,7 @@
 	async function saveSet(input: SetValues & { sessionExerciseId: string }) {
 		if (!workout) throw new Error('No active workout was found.');
 		lastDeletedSet = null;
+		latestRecords = recordsFor(input);
 		const queued = {
 			id: crypto.randomUUID(),
 			sessionId: workout.id,
@@ -429,6 +437,25 @@
 		} catch {
 			syncMessage = 'Set saved locally. It will sync when connection returns.';
 		}
+	}
+
+	/** The bests a set about to be logged beats, counting the sets done earlier today. */
+	function recordsFor(input: SetValues & { sessionExerciseId: string }) {
+		const exercise = workout?.exercises.find((item) => item.id === input.sessionExerciseId);
+		// Offline copies from before records existed have no bests.
+		if (!exercise?.bests) return null;
+		const options = { assisted: isAssisted(exercise.loadType) };
+		const bests = structuredClone(exercise.bests);
+		const today = [
+			...exercise.sets,
+			...currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)
+		];
+		for (const set of today) {
+			addToBests(bests, { ...set, durationSeconds: set.durationSeconds ?? null }, options);
+		}
+		const labels = newRecords(bests, input, options).map((record) => record.label);
+		if (labels.length) navigator.vibrate?.([80, 60, 80, 60, 160]);
+		return labels.length ? { sessionExerciseId: exercise.id, labels } : null;
 	}
 
 	function startRest(seconds: number) {
@@ -463,6 +490,7 @@
 		try {
 			await removeSet(id);
 			lastDeletedSet = null;
+			latestRecords = null;
 			clearRest();
 		} catch (error) {
 			message = errorMessage(error, 'Could not undo the set.');
@@ -636,12 +664,23 @@
 							totalMs={restTimer.durationMs}
 							logged={restContext.logged}
 							upNext={restContext.upNext}
+							records={latestRecords?.sessionExerciseId === selected.id ? latestRecords.labels : []}
 							{undoing}
 							onSkip={clearRest}
 							onExtend={(ms) => restTimer && saveRestTimer(extendTimer(restTimer, ms))}
 							onUndo={undoId ? () => undoLatest(undoId) : undefined}
 						/>
 					{:else}
+						{#if latestRecords?.sessionExerciseId === selected.id}
+							<p
+								class="bg-highlight/15 text-highlight flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold"
+								role="status"
+							>
+								<TrophyIcon class="size-4 shrink-0" />New record · {latestRecords.labels.join(
+									' · '
+								)}
+							</p>
+						{/if}
 						{#key selected.id}
 							<WorkoutExerciseCard
 								exercise={selected}

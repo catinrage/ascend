@@ -57,6 +57,13 @@
 			"when": 1790347300150,
 			"tag": "0007_home_workouts",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "6",
+			"when": 1793180425825,
+			"tag": "0008_one_sided_sets",
+			"breakpoints": true
 		}
 	]
 }

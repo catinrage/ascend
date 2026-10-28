@@ -1,10 +1,13 @@
 // The set-by-set flow of a workout: what to prefill for the next set, when an exercise is
 // done, and which exercise comes after it.
 
+import type { SetSides } from './sides';
+
 export type FlowSet = {
 	reps: number | null;
 	durationSeconds: number | null;
 	displayWeightG: number | null;
+	sides?: SetSides | null;
 };
 
 export type FlowTarget = {
@@ -31,6 +34,8 @@ export type SetSuggestion = {
 	weightG: number | null;
 	reps: number | null;
 	durationSeconds: number | null;
+	/** Each side's values, when the set it repeats was done one side at a time. */
+	sides: SetSides | null;
 };
 
 const DEFAULT_WEIGHT_STEP_G = 2500;
@@ -50,19 +55,21 @@ export function suggestNextSet(
 		return {
 			weightG: source.displayWeightG || null,
 			reps: source.reps,
-			durationSeconds: source.durationSeconds
+			durationSeconds: source.durationSeconds,
+			sides: source.sides ?? null
 		};
 	}
 	return {
 		weightG: null,
 		reps: target ? (target.maxReps ?? target.minReps) : null,
-		durationSeconds: target?.durationSeconds ?? null
+		durationSeconds: target?.durationSeconds ?? null,
+		sides: null
 	};
 }
 
 /** How much one tap of − or + changes the weight. */
 export function weightStepG(loadType: string): number {
-	return loadType === 'dumbbell' ? DUMBBELL_WEIGHT_STEP_G : DEFAULT_WEIGHT_STEP_G;
+	return loadType === 'dumbbell_per_hand' ? DUMBBELL_WEIGHT_STEP_G : DEFAULT_WEIGHT_STEP_G;
 }
 
 /** Steps a typed number up or down, never below zero. Unreadable text counts as zero. */

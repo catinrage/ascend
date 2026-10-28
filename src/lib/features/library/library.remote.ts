@@ -9,7 +9,8 @@ import {
 	assignExerciseMuscleSchema,
 	savePlateInventorySchema,
 	setExerciseLoadTypeSchema,
-	setExerciseMeasureSchema
+	setExerciseMeasureSchema,
+	setExerciseUnilateralSchema
 } from '$lib/schemas/library';
 import * as library from '$lib/server/library/service';
 import {
@@ -27,6 +28,9 @@ export const addExercise = command(createExerciseSchema, async (input) => {
 });
 export const saveExerciseMeasure = command(setExerciseMeasureSchema, async (input) =>
 	library.setExerciseMeasure(input)
+);
+export const saveExerciseUnilateral = command(setExerciseUnilateralSchema, async (input) =>
+	library.setExerciseUnilateral(input)
 );
 export const saveExerciseLoadType = command(setExerciseLoadTypeSchema, async (input) =>
 	library.setExerciseLoadType(input)

@@ -1,4 +1,4 @@
-import { desc, eq, and, asc, count, gte, inArray, lte } from 'drizzle-orm';
+import { desc, eq, and, asc, count, gte, inArray, lt, lte } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { listExerciseSummaries } from '$lib/server/library/service';
 import {
@@ -23,7 +23,17 @@ import { isAssisted, setLoadColumns } from '$lib/domain/assisted';
 import { sevenDayAverage } from '$lib/domain/body';
 import { epley1RM } from '$lib/domain/oneRM';
 import { longestBout, parseBouts } from '$lib/domain/set-entry';
+import {
+	setVolumeG,
+	sideColumns,
+	sidesOf,
+	strongerSide,
+	type SetSides,
+	type SideColumns,
+	type SideName
+} from '$lib/domain/sides';
 import { setMeetsTarget } from '$lib/domain/targets';
+import { addToBests, emptyBests, recordsInOrder, type Bests } from '$lib/domain/records';
 import {
 	nextScheduledDay,
 	orderDaysByPosition,
@@ -45,6 +55,94 @@ import { getLastHomeWorkout, homeExerciseSuggestions } from './home';
 /** Replaces the stored bouts column with the parsed list. */
 function withBouts<T extends { boutsJson: string | null }>({ boutsJson, ...set }: T) {
 	return { ...set, bouts: parseBouts(boutsJson) };
+}
+
+/** The per-side columns of a set read back. */
+const sideSelection = {
+	weightLeftG: workoutSets.weightLeftG,
+	weightRightG: workoutSets.weightRightG,
+	repsLeft: workoutSets.repsLeft,
+	repsRight: workoutSets.repsRight,
+	durationLeftSeconds: workoutSets.durationLeftSeconds,
+	durationRightSeconds: workoutSets.durationRightSeconds
+};
+
+/** Replaces the stored per-side columns with the sides of a one-sided set, or null. */
+function withSides<T extends SideColumns>(set: T) {
+	const rest: Record<string, unknown> = { ...set };
+	for (const column of Object.keys(sideSelection)) delete rest[column];
+	return { ...(rest as Omit<T, keyof typeof sideSelection>), sides: sidesOf(set) };
+}
+
+/**
+ * The amount and weight to store for a set. A one-sided set keeps both sides and stands in
+ * with its stronger side; it has no bouts or bar.
+ */
+function storedAmount(
+	input: {
+		reps: number | null;
+		durationSeconds: number | null;
+		bouts: number[] | null;
+		displayWeightG: number;
+		sides: SetSides | null;
+	},
+	loadType: string
+) {
+	const sides = input.sides;
+	if (!sides) {
+		return {
+			reps: input.reps,
+			durationSeconds: input.durationSeconds,
+			boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
+			...setLoadColumns(loadType, input.displayWeightG),
+			...sideColumns(null)
+		};
+	}
+	const stronger = sides[strongerSide(sides, isAssisted(loadType))];
+	const timed = input.durationSeconds !== null;
+	return {
+		reps: timed ? null : Math.max(1, stronger.reps ?? 0),
+		durationSeconds: timed ? Math.max(1, stronger.durationSeconds ?? 0) : null,
+		boutsJson: null,
+		...setLoadColumns(loadType, stronger.weightG),
+		...sideColumns({
+			left: timed ? { ...sides.left, reps: null } : { ...sides.left, durationSeconds: null },
+			right: timed ? { ...sides.right, reps: null } : { ...sides.right, durationSeconds: null }
+		})
+	};
+}
+
+/**
+ * An exercise's bests over finished workouts, those that started before `beforeMs` when
+ * given, to tell which new sets beat them.
+ */
+function exerciseBests(exerciseId: string, assisted: boolean, beforeMs?: number): Bests {
+	const rows = db
+		.select({
+			type: workoutSets.type,
+			displayWeightG: workoutSets.displayWeightG,
+			reps: workoutSets.reps,
+			durationSeconds: workoutSets.durationSeconds,
+			boutsJson: workoutSets.boutsJson,
+			...sideSelection
+		})
+		.from(workoutSets)
+		.innerJoin(
+			workoutSessionExercises,
+			eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+		)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.where(
+			and(
+				eq(workoutSessionExercises.exerciseId, exerciseId),
+				eq(workoutSessions.status, 'completed'),
+				beforeMs === undefined ? undefined : lt(workoutSessions.startedAt, beforeMs)
+			)
+		)
+		.all();
+	const bests = emptyBests();
+	for (const row of rows) addToBests(bests, withSides(withBouts(row)), { assisted });
+	return bests;
 }
 
 /** A rest-paused set ("5+3+2") estimates strength from its biggest unbroken part. */
@@ -172,10 +270,10 @@ export async function getWorkoutHistory(limit = 50) {
 				)
 			);
 			const completedSets = sets.flat();
-			const volumeG = completedSets.reduce(
-				(total, set) => total + (set.reps ?? 0) * (set.normalizedExternalWeightG ?? 0),
-				0
-			);
+			// Assistance (an assisted dip machine) is not load moved, so it adds no volume.
+			const volumeG = completedSets
+				.filter((set) => !isAssisted(set.loadType))
+				.reduce((total, set) => total + setVolumeG({ ...set, sides: sidesOf(set) }), 0);
 			return {
 				id: session.id,
 				kind: session.kind,
@@ -251,6 +349,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 				.where(inArray(plannedSets.plannedExerciseId, plannedIds))
 				.orderBy(asc(plannedSets.position))
 		: [];
+	const startedAt = result.session.startedAt;
 	const sessionExercises = await Promise.all(
 		exerciseRows.map(async (exercise) => {
 			const originalExercise = exercise.substitutedForExerciseId
@@ -291,18 +390,27 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 						rpeX10: workoutSets.rpeX10,
 						notes: workoutSets.notes,
 						barId: workoutSets.barId,
-						plateConfigurationJson: workoutSets.plateConfigurationJson
+						plateConfigurationJson: workoutSets.plateConfigurationJson,
+						...sideSelection
 					})
 					.from(workoutSets)
 					.where(eq(workoutSets.sessionExerciseId, exercise.id))
 					.orderBy(asc(workoutSets.position))
-					.then((sets) =>
-						sets.map(({ plannedSetId, ...set }) => {
-							const withSplit = withBouts(set);
+					.then((sets) => {
+						const assisted = isAssisted(exercise.loadType);
+						const read = sets.map(({ plannedSetId, ...set }) => {
+							const withSplit = withSides(withBouts(set));
 							const target = prescribed.find((item) => item.id === plannedSetId) ?? null;
 							return { ...withSplit, targetMet: setMeetsTarget(withSplit, target) };
-						})
-					)
+						});
+						// The bests each set beat, against workouts before this one.
+						const records = recordsInOrder(
+							exerciseBests(exercise.exerciseId, assisted, startedAt),
+							read,
+							{ assisted }
+						);
+						return read.map((set, index) => ({ ...set, records: records[index] }));
+					})
 			};
 		})
 	);
@@ -321,10 +429,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 		planName: result.planName,
 		exercises: withContinuations(sessionExercises),
 		setCount: allSets.length,
-		volumeG: loadedSets.reduce(
-			(total, set) => total + (set.reps ?? 0) * (set.displayWeightG ?? 0),
-			0
-		)
+		volumeG: loadedSets.reduce((total, set) => total + setVolumeG(set), 0)
 	};
 }
 
@@ -339,7 +444,8 @@ export async function getPersonalRecords() {
 			reps: workoutSets.reps,
 			durationSeconds: workoutSets.durationSeconds,
 			boutsJson: workoutSets.boutsJson,
-			completedAt: workoutSets.completedAt
+			completedAt: workoutSets.completedAt,
+			...sideSelection
 		})
 		.from(workoutSets)
 		.innerJoin(
@@ -365,9 +471,24 @@ export async function getPersonalRecords() {
 			leastAssistanceG: number | null;
 			repsAtLeastAssistance: number;
 			achievedAt: number | null;
+			/** Exercises done one side at a time: each side's best estimated one-rep max. */
+			sides: { left: number; right: number } | null;
 		}
 	>();
-	for (const set of sets) {
+	// A one-sided set counts as one effort per side.
+	const efforts = sets.flatMap((row) => {
+		const sides = sidesOf(row);
+		if (!sides) return [{ ...row, side: null as SideName | null }];
+		return (['left', 'right'] as const).map((side) => ({
+			...row,
+			side,
+			weightG: sides[side].weightG,
+			reps: sides[side].reps,
+			durationSeconds: sides[side].durationSeconds,
+			boutsJson: null
+		}));
+	});
+	for (const set of efforts) {
 		const weightG = set.weightG ?? 0;
 		const bouts = parseBouts(set.boutsJson);
 		const reps = set.reps ?? 0;
@@ -390,9 +511,14 @@ export async function getPersonalRecords() {
 				estimated1rmG: estimate,
 				leastAssistanceG: assisted && set.reps !== null ? weightG : null,
 				repsAtLeastAssistance: assisted ? reps : 0,
-				achievedAt: set.completedAt
+				achievedAt: set.completedAt,
+				sides: set.side ? { left: 0, right: 0, [set.side]: estimate } : null
 			});
 			continue;
+		}
+		if (set.side) {
+			current.sides ??= { left: 0, right: 0 };
+			current.sides[set.side] = Math.max(current.sides[set.side], estimate);
 		}
 		if (assisted && set.reps !== null) {
 			const least = current.leastAssistanceG;
@@ -455,7 +581,8 @@ export async function getExerciseProgress(exerciseId: string) {
 			rpeX10: workoutSets.rpeX10,
 			notes: workoutSets.notes,
 			barId: workoutSets.barId,
-			plateConfigurationJson: workoutSets.plateConfigurationJson
+			plateConfigurationJson: workoutSets.plateConfigurationJson,
+			...sideSelection
 		})
 		.from(workoutSessionExercises)
 		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
@@ -487,6 +614,7 @@ export async function getExerciseProgress(exerciseId: string) {
 				rpeX10: number | null;
 				notes: string | null;
 				estimated1rmG: number | null;
+				sides: SetSides | null;
 			}>;
 		}
 	>();
@@ -510,6 +638,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			rir: row.rir,
 			rpeX10: row.rpeX10,
 			notes: row.notes,
+			sides: sidesOf(row),
 			estimated1rmG:
 				row.reps === null || row.displayWeightG === null || isAssisted(exercise.loadType)
 					? null
@@ -698,6 +827,8 @@ export async function getActiveWorkoutDetail() {
 			name: exercises.name,
 			loadType: exercises.loadType,
 			measure: exercises.measure,
+			unilateral: exercises.unilateral,
+			plannedUnilateral: plannedExercises.isUnilateral,
 			restSeconds: plannedExercises.restSeconds,
 			defaultRestSeconds: exercises.defaultRestSeconds,
 			plannedExerciseId: workoutSessionExercises.plannedExerciseId,
@@ -716,7 +847,7 @@ export async function getActiveWorkoutDetail() {
 		.orderBy(asc(workoutSessionExercises.position));
 	const substitutionOptions = listExerciseSummaries();
 	const loaded = await Promise.all(
-		rows.map(async ({ defaultRestSeconds, ...exercise }) => {
+		rows.map(async ({ defaultRestSeconds, plannedUnilateral, ...exercise }) => {
 			const originalExercise = exercise.substitutedForExerciseId
 				? (
 						await db
@@ -752,7 +883,8 @@ export async function getActiveWorkoutDetail() {
 				rpeX10: workoutSets.rpeX10,
 				notes: workoutSets.notes,
 				barId: workoutSets.barId,
-				plateConfigurationJson: workoutSets.plateConfigurationJson
+				plateConfigurationJson: workoutSets.plateConfigurationJson,
+				...sideSelection
 			};
 			const plannedTargets = exercise.plannedExerciseId
 				? await db
@@ -769,6 +901,10 @@ export async function getActiveWorkoutDetail() {
 				...exercise,
 				// Exercises added on the day have no plan entry; use the exercise's own rest.
 				restSeconds: exercise.restSeconds ?? defaultRestSeconds,
+				// Each side logged on its own, set on the exercise or for this plan entry.
+				unilateral: exercise.unilateral === 1 || plannedUnilateral === 1,
+				// What earlier workouts reached, to tell a new best the moment it is logged.
+				bests: exerciseBests(exercise.exerciseId, isAssisted(exercise.loadType)),
 				target: plannedTargets.length
 					? {
 							setCount: plannedTargets.length,
@@ -787,14 +923,14 @@ export async function getActiveWorkoutDetail() {
 					.from(workoutSets)
 					.where(eq(workoutSets.sessionExerciseId, exercise.id))
 					.orderBy(asc(workoutSets.position))
-					.then((sets) => sets.map(withBouts)),
+					.then((sets) => sets.map((set) => withSides(withBouts(set)))),
 				previousSets: previousExercise
 					? await db
 							.select({ ...setSelection })
 							.from(workoutSets)
 							.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
 							.orderBy(asc(workoutSets.position))
-							.then((sets) => sets.map(withBouts))
+							.then((sets) => sets.map((set) => withSides(withBouts(set))))
 					: []
 			};
 		})
@@ -855,7 +991,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 			)[0]
 		: null;
 	if (input.barId && !bar) throw new UserError('Selected bar is not available.');
-	if (bar && input.displayWeightG < bar.weightG) {
+	if (bar && !input.sides && input.displayWeightG < bar.weightG) {
 		throw new UserError('Total weight cannot be lighter than the selected bar.');
 	}
 	const current = await db
@@ -887,20 +1023,17 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		position,
 		type: input.type,
 		status: 'completed',
-		reps: input.reps,
-		repsLeft: null,
-		repsRight: null,
-		durationSeconds: input.durationSeconds,
-		boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
 		loadType: row.loadType,
-		...setLoadColumns(row.loadType, input.displayWeightG),
-		barId: bar?.id ?? null,
-		barWeightGSnapshot: bar?.weightG ?? null,
+		...storedAmount(input, row.loadType),
+		// Each side of a one-sided set is a single dumbbell or handle, never a loaded bar.
+		barId: input.sides ? null : (bar?.id ?? null),
+		barWeightGSnapshot: input.sides ? null : (bar?.weightG ?? null),
 		bodyWeightGSnapshot: null,
 		addedWeightG: null,
 		equipmentId: null,
 		equipmentNameSnapshot: null,
-		plateConfigurationJson: input.platesPerSideG ? JSON.stringify(input.platesPerSideG) : null,
+		plateConfigurationJson:
+			input.platesPerSideG && !input.sides ? JSON.stringify(input.platesPerSideG) : null,
 		loadDetailsJson: null,
 		rir: input.rir,
 		rpeX10: input.rpeX10,
@@ -955,26 +1088,24 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 			)[0]
 		: null;
 	if (input.barId && !bar) throw new UserError('Selected bar is not available.');
-	if (bar && input.displayWeightG < bar.weightG) {
+	if (bar && !input.sides && input.displayWeightG < bar.weightG) {
 		throw new UserError('Total weight cannot be lighter than the selected bar.');
 	}
 	const updatedAt = Date.now();
 	await db
 		.update(workoutSets)
 		.set({
-			reps: input.reps,
-			durationSeconds: input.durationSeconds,
-			boutsJson: input.bouts ? JSON.stringify(input.bouts) : null,
 			loadType: existing.loadType,
-			...setLoadColumns(existing.loadType, input.displayWeightG),
+			...storedAmount(input, existing.loadType),
 			type: input.type,
 			rir: input.rir,
 			rpeX10: input.rpeX10,
 			isFailure: input.type === 'failure' ? 1 : 0,
 			notes: input.notes,
-			barId: bar?.id ?? null,
-			barWeightGSnapshot: bar?.weightG ?? null,
-			plateConfigurationJson: input.platesPerSideG ? JSON.stringify(input.platesPerSideG) : null,
+			barId: input.sides ? null : (bar?.id ?? null),
+			barWeightGSnapshot: input.sides ? null : (bar?.weightG ?? null),
+			plateConfigurationJson:
+				input.platesPerSideG && !input.sides ? JSON.stringify(input.platesPerSideG) : null,
 			updatedAt
 		})
 		.where(eq(workoutSets.id, input.id));
@@ -999,7 +1130,8 @@ export async function deleteLatestWorkoutSet(id: string) {
 				rpeX10: workoutSets.rpeX10,
 				notes: workoutSets.notes,
 				barId: workoutSets.barId,
-				plateConfigurationJson: workoutSets.plateConfigurationJson
+				plateConfigurationJson: workoutSets.plateConfigurationJson,
+				...sideSelection
 			})
 			.from(workoutSets)
 			.innerJoin(
@@ -1031,6 +1163,7 @@ export async function deleteLatestWorkoutSet(id: string) {
 		reps: existing.reps,
 		durationSeconds: existing.durationSeconds,
 		bouts: parseBouts(existing.boutsJson),
+		sides: sidesOf(existing),
 		displayWeightG: existing.displayWeightG,
 		type: setTypeSchema.parse(existing.type),
 		rir: existing.rir,

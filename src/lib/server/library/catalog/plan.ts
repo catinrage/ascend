@@ -43,6 +43,15 @@ export function catalogMeasure(entry: CatalogExercise): ExerciseMeasure {
 }
 const SECONDARY_CONTRIBUTION = 0.5;
 
+// One arm or one leg at a time, where the two sides can differ in strength.
+export const ONE_SIDED =
+	/\b(one|single)[- ](arm|leg|legged)\b|concentration curl|side plank|split squat|side bend/i;
+
+/** Whether the catalog exercise is done one side at a time. */
+export function catalogUnilateral(entry: Pick<CatalogExercise, 'name'>): boolean {
+	return ONE_SIDED.test(entry.name);
+}
+
 export function planLibraryInstall(
 	catalog: CatalogExercise[],
 	existing: ExistingLibrary,
@@ -80,6 +89,7 @@ export function planLibraryInstall(
 			equipmentCategory: entry.equipmentCategory,
 			loadType: entry.loadType,
 			measure: catalogMeasure(entry),
+			unilateral: catalogUnilateral(entry) ? 1 : 0,
 			level: entry.level,
 			mechanic: entry.mechanic,
 			force: entry.force,
