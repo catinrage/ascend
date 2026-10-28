@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const sendNotification = vi.fn(async () => ({}));
 vi.mock('web-push', async (original) => {
-	const actual = await original<typeof import('web-push')>();
+	const actual = await original<{ default: Record<string, unknown> }>();
 	return { ...actual, default: { ...actual.default, sendNotification } };
 });
 

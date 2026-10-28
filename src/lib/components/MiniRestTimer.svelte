@@ -5,6 +5,10 @@
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import { Button } from '$lib/components/ui/button';
 	import { extendTimer, formatClock, remainingMs, type TimerState } from '$lib/domain/timer';
+	import { timerAlert } from '$lib/client/alerts';
+	import { pushEnabled } from '$lib/client/push';
+	import { scheduleRestAlert } from '$lib/features/push/push.remote';
+	import { getSettings } from '$lib/features/settings/settings.remote';
 
 	const storageKey = 'ascend:rest-timer';
 	let timer = $state<TimerState | null>(null);
@@ -14,7 +18,11 @@
 		page.url.pathname.startsWith('/timers') || page.url.pathname.startsWith('/train/active')
 	);
 
+	let alertSettings = $state<{ timerSound: number; timerVibration: number } | null>(null);
+	let lockScreenAlerts = false;
+
 	function refresh() {
+		const before = timer && !hiddenOnCurrentPage ? remainingMs(timer, now) : 0;
 		now = Date.now();
 		const stored = localStorage.getItem(storageKey);
 		if (!stored) {
@@ -23,6 +31,8 @@
 		}
 		try {
 			timer = JSON.parse(stored) as TimerState;
+			// A rest running out while another page is open still chimes.
+			if (before > 0 && remainingMs(timer, now) === 0) timerAlert(alertSettings);
 		} catch {
 			localStorage.removeItem(storageKey);
 			timer = null;
@@ -34,9 +44,20 @@
 		const next = extendTimer(timer, extraMs);
 		localStorage.setItem(storageKey, JSON.stringify(next));
 		timer = next;
+		if (lockScreenAlerts) {
+			scheduleRestAlert({
+				endsAt: next.endsAt,
+				title: 'Rest is over',
+				body: 'Time for your next set.'
+			}).catch(() => undefined);
+		}
 	}
 
 	onMount(() => {
+		getSettings()
+			.then((settings) => (alertSettings = settings))
+			.catch(() => undefined);
+		void pushEnabled().then((enabled) => (lockScreenAlerts = enabled));
 		refresh();
 		const interval = window.setInterval(refresh, 500);
 		return () => window.clearInterval(interval);

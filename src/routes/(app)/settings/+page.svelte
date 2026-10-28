@@ -37,7 +37,9 @@
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
+		backUpNow,
 		eraseAllData,
+		getAutomaticBackups,
 		getBackup,
 		getCsvExport,
 		getDbInfo,
@@ -67,7 +69,10 @@
 	];
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [settings, dbInfo] = $derived(await Promise.all([getSettings(), getDbInfo()]));
+	const [settings, dbInfo, automaticBackups] = $derived(
+		await Promise.all([getSettings(), getDbInfo(), getAutomaticBackups()])
+	);
+	const latestBackup = $derived(automaticBackups[0] ?? null);
 	const totalRecords = $derived(
 		Object.values(dbInfo.tables as Record<string, number>).reduce((sum, count) => sum + count, 0)
 	);
@@ -89,7 +94,7 @@
 	let saveError = $state('');
 
 	let csvDataset = $state<CsvDataset>('workouts');
-	let busyAction = $state<'backup' | 'csv' | 'restore' | null>(null);
+	let busyAction = $state<'backup' | 'auto' | 'csv' | 'restore' | null>(null);
 	let dataMessage = $state('');
 	let pendingRestore = $state<PendingRestore | null>(null);
 
@@ -294,6 +299,26 @@
 		}
 	}
 
+	async function makeBackupNow() {
+		busyAction = 'auto';
+		dataMessage = '';
+		try {
+			await backUpNow({});
+			await invalidateAll();
+			dataMessage = 'Backup saved on the server.';
+		} catch (error) {
+			dataMessage = errorMessage(error, 'Could not save a backup.');
+		} finally {
+			busyAction = null;
+		}
+	}
+
+	function formatSize(bytes: number) {
+		return bytes >= 1_000_000
+			? `${(bytes / 1_000_000).toFixed(1)} MB`
+			: `${Math.max(1, Math.round(bytes / 1000))} KB`;
+	}
+
 	function formatDate(iso: string) {
 		const date = new Date(iso);
 		return Number.isNaN(date.getTime())
@@ -450,6 +475,42 @@
 					<Button size="sm" disabled={busyAction !== null} onclick={exportBackup}>
 						{#if busyAction === 'backup'}<Spinner data-icon="inline-start" />{/if}Export
 					</Button>
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={HistoryIcon}
+				label="Automatic backups"
+				description={latestBackup
+					? `Saved daily on the server. Last ${new Date(latestBackup.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${automaticBackups.length} kept.`
+					: 'Saved daily on the server, with the last two weeks kept. None yet.'}
+			>
+				{#snippet control()}
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={busyAction !== null}
+						onclick={makeBackupNow}
+					>
+						{#if busyAction === 'auto'}<Spinner data-icon="inline-start" />{/if}Back up now
+					</Button>
+				{/snippet}
+				{#snippet below()}
+					{#if automaticBackups.length}
+						<ul class="flex flex-col gap-1">
+							{#each automaticBackups.slice(0, 3) as backup (backup.name)}
+								<li>
+									<a
+										href={`/backups/${backup.name}`}
+										download
+										class="text-muted-foreground hover:text-foreground flex items-center justify-between gap-3 rounded-lg px-1 py-1 text-xs"
+										><span class="flex items-center gap-1.5"
+											><DownloadIcon class="size-3.5" />{backup.name.slice(14, 24)}</span
+										><span class="tabular-nums">{formatSize(backup.sizeBytes)}</span></a
+									>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{/snippet}
 			</ListRow>
 			<ListRow
