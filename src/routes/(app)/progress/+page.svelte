@@ -12,11 +12,18 @@
 	import {
 		getMuscleSetStatsData,
 		getPersonalRecordsData,
+		getTrainingInsightsData,
 		getWorkoutHistoryData
 	} from '$lib/features/workouts/workouts.remote';
+	import InsightsCard from '$lib/components/progress/InsightsCard.svelte';
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [sessions, records, muscleStats] = $derived(
-		await Promise.all([getWorkoutHistoryData(), getPersonalRecordsData(), getMuscleSetStatsData()])
+	const [sessions, records, muscleStats, insights] = $derived(
+		await Promise.all([
+			getWorkoutHistoryData(),
+			getPersonalRecordsData(),
+			getMuscleSetStatsData(),
+			getTrainingInsightsData()
+		])
 	);
 	const volume = $derived(sessions.reduce((total, session) => total + session.volumeG, 0));
 	const sets = $derived(sessions.reduce((total, session) => total + session.setCount, 0));
@@ -79,6 +86,7 @@
 					></Card.Root
 				>
 			</div>
+			<InsightsCard {insights} />
 			<Card.Root>
 				<Card.Header>
 					<Card.Title>Consistency</Card.Title>

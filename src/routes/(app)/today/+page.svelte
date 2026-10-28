@@ -15,9 +15,13 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import HomeWorkoutCard from '$lib/components/workout/HomeWorkoutCard.svelte';
 	import { whenLabel } from '$lib/domain/schedule';
-	import { getTodayData } from '$lib/features/workouts/workouts.remote';
+	import InsightsCard from '$lib/components/progress/InsightsCard.svelte';
+	import { getTodayData, getTrainingInsightsData } from '$lib/features/workouts/workouts.remote';
 
-	const today = $derived(await getTodayData());
+	// One await for all of the page's queries: they load in parallel and resolve together.
+	const [today, insights] = $derived(
+		await Promise.all([getTodayData(), getTrainingInsightsData().catch(() => [])])
+	);
 
 	const greeting = $derived.by(() => {
 		const hour = new Date().getHours();
@@ -166,6 +170,8 @@
 				offDay={!today.plan || Boolean(today.restDay)}
 			/>
 		{/if}
+
+		<InsightsCard {insights} limit={2} title="Lately" moreHref="/progress" />
 
 		<div class="grid grid-cols-2 gap-3">
 			<Card.Root size="sm">

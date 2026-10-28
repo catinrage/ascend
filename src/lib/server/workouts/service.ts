@@ -34,6 +34,7 @@ import {
 } from '$lib/domain/sides';
 import { setMeetsTarget } from '$lib/domain/targets';
 import { addToBests, emptyBests, recordsInOrder, type Bests } from '$lib/domain/records';
+import { topSet, trainingInsights, type ExerciseHistory, type TopSet } from '$lib/domain/insights';
 import {
 	nextScheduledDay,
 	orderDaysByPosition,
@@ -647,6 +648,92 @@ export async function getExerciseProgress(exerciseId: string) {
 		sessions.set(row.sessionId, session);
 	}
 	return { exercise, sessions: [...sessions.values()] };
+}
+
+const INSIGHT_WINDOW_MS = 120 * 86_400_000;
+
+/** Plain observations from the last few months of training and weigh-ins. */
+export async function getTrainingInsights(now = Date.now()) {
+	const since = now - INSIGHT_WINDOW_MS;
+	const rows = await db
+		.select({
+			sessionId: workoutSessions.id,
+			startedAt: workoutSessions.startedAt,
+			exerciseId: exercises.id,
+			name: exercises.name,
+			loadType: exercises.loadType,
+			measure: exercises.measure,
+			type: workoutSets.type,
+			weightG: workoutSets.displayWeightG,
+			reps: workoutSets.reps,
+			durationSeconds: workoutSets.durationSeconds
+		})
+		.from(workoutSets)
+		.innerJoin(
+			workoutSessionExercises,
+			eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+		)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.where(and(eq(workoutSessions.status, 'completed'), gte(workoutSessions.startedAt, since)))
+		.orderBy(asc(workoutSessions.startedAt));
+	// Each exercise's sets, grouped by workout in the order they were done.
+	const histories = new Map<
+		string,
+		Omit<ExerciseHistory, 'sessions'> & {
+			bySession: Map<string, { startedAt: number; sets: TopSet[] }>;
+		}
+	>();
+	for (const row of rows) {
+		if (row.type === 'warmup') continue;
+		const history = histories.get(row.exerciseId) ?? {
+			exerciseId: row.exerciseId,
+			name: row.name,
+			assisted: isAssisted(row.loadType),
+			timed: row.measure === 'duration',
+			bySession: new Map()
+		};
+		const session = history.bySession.get(row.sessionId) ?? { startedAt: row.startedAt, sets: [] };
+		session.sets.push({
+			weightG: row.weightG ?? 0,
+			reps: row.reps,
+			durationSeconds: row.durationSeconds
+		});
+		history.bySession.set(row.sessionId, session);
+		histories.set(row.exerciseId, history);
+	}
+	const exerciseHistories: ExerciseHistory[] = [...histories.values()].map(
+		({ bySession, ...history }) => ({
+			...history,
+			sessions: [...bySession.values()].map((session) => ({
+				startedAt: session.startedAt,
+				top: topSet(session.sets, history)!
+			}))
+		})
+	);
+	const workouts = await db
+		.select({ startedAt: workoutSessions.startedAt, endedAt: workoutSessions.endedAt })
+		.from(workoutSessions)
+		.where(and(eq(workoutSessions.status, 'completed'), gte(workoutSessions.startedAt, since)));
+	const bodyWeights = await db
+		.select({ measuredAt: bodyWeightEntries.measuredAt, weightG: bodyWeightEntries.weightG })
+		.from(bodyWeightEntries)
+		.where(gte(bodyWeightEntries.measuredAt, now - 14 * 86_400_000));
+	return trainingInsights({
+		exercises: exerciseHistories,
+		workouts: workouts.flatMap((workout) =>
+			workout.endedAt
+				? [
+						{
+							startedAt: workout.startedAt,
+							minutes: (workout.endedAt - workout.startedAt) / 60_000
+						}
+					]
+				: []
+		),
+		bodyWeights,
+		now
+	});
 }
 
 export async function getMuscleSetStats() {
