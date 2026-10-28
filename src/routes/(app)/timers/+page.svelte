@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { primeAlertSound, timerAlert } from '$lib/client/alerts';
 	import { onMount } from 'svelte';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -56,33 +57,14 @@
 	const stopwatchElapsed = $derived(stopwatch ? stopwatchElapsedMs(stopwatch, now) : 0);
 	const intervalRemaining = $derived(intervalTimer ? intervalRemainingMs(intervalTimer, now) : 0);
 	const intervalPaused = $derived(intervalTimer?.pausedAt != null);
-	let audioContext: AudioContext | null = null;
 	let wakeLock: { release: () => Promise<void>; released?: boolean } | null = null;
 
-	async function primeAlerts() {
-		if (settings.timerSound !== 1) return;
-		audioContext ??= new AudioContext();
-		if (audioContext.state === 'suspended') await audioContext.resume();
+	function primeAlerts() {
+		return primeAlertSound(settings);
 	}
 
 	function alertTransition() {
-		if (settings.timerVibration === 1 && 'vibrate' in navigator) {
-			navigator.vibrate([180, 90, 180]);
-		}
-		if (settings.timerSound !== 1) return;
-		try {
-			audioContext ??= new AudioContext();
-			const oscillator = audioContext.createOscillator();
-			const gain = audioContext.createGain();
-			oscillator.frequency.value = 880;
-			gain.gain.setValueAtTime(0.12, audioContext.currentTime);
-			gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.35);
-			oscillator.connect(gain).connect(audioContext.destination);
-			oscillator.start();
-			oscillator.stop(audioContext.currentTime + 0.35);
-		} catch {
-			// Audio is a progressive enhancement and can be blocked by the browser.
-		}
+		timerAlert(settings, [180, 90, 180]);
 	}
 
 	async function requestWakeLock() {

@@ -31,6 +31,9 @@
 	import { isAssisted } from '$lib/domain/assisted';
 	import type { SetSides } from '$lib/domain/sides';
 	import { addToBests, newRecords } from '$lib/domain/records';
+	import { createScreenWakeLock, primeAlertSound, timerAlert } from '$lib/client/alerts';
+	import { pushEnabled } from '$lib/client/push';
+	import { cancelRestAlert, scheduleRestAlert } from '$lib/features/push/push.remote';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import { setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
@@ -88,6 +91,9 @@
 	const workout = $derived(serverWorkout ?? offlineWorkout);
 	const restTimerStorageKey = 'ascend:rest-timer';
 	const REST_END_BUZZ_WINDOW_MS = 3000;
+	const wakeLock = createScreenWakeLock();
+	// This device gets a push when a rest ends, so the alert reaches a locked phone.
+	let lockScreenAlerts = $state(false);
 	const DEFAULT_REST_SECONDS = 90;
 	let busy = $state(false);
 	let message = $state('');
@@ -232,11 +238,18 @@
 		}
 	});
 
-	// When a rest runs out: buzz (if it just happened, not on reopening later) and clear it.
+	// When a rest runs out: chime and buzz (if it just happened, not on reopening later) and
+	// clear it. The server's push covers a locked phone.
 	$effect(() => {
 		if (!restTimer || restRemaining > 0) return;
-		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) navigator.vibrate?.([200, 100, 200]);
-		clearRest();
+		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) timerAlert(settings);
+		restTimer = null;
+		localStorage.removeItem(restTimerStorageKey);
+	});
+
+	// The screen stays on through the workout, as the setting asks.
+	$effect(() => {
+		void wakeLock.sync(Boolean(workout) && settings?.wakeLockDuringWorkout !== 0);
 	});
 
 	onMount(() => {
@@ -254,6 +267,11 @@
 		const interval = window.setInterval(() => (now = Date.now()), 250);
 		const handleOnline = () => void syncQueuedSets();
 		window.addEventListener('online', handleOnline);
+		// The browser drops the wake lock whenever the page is hidden.
+		const handleVisibility = () =>
+			void wakeLock.sync(Boolean(workout) && settings?.wakeLockDuringWorkout !== 0);
+		document.addEventListener('visibilitychange', handleVisibility);
+		void pushEnabled().then((enabled) => (lockScreenAlerts = enabled));
 		void getActiveWorkoutSnapshot<ActiveWorkout>().then((snapshot) => {
 			if (!serverResult.reachable && snapshot) offlineWorkout = snapshot;
 		});
@@ -261,6 +279,8 @@
 		return () => {
 			window.clearInterval(interval);
 			window.removeEventListener('online', handleOnline);
+			document.removeEventListener('visibilitychange', handleVisibility);
+			void wakeLock.sync(false);
 		};
 	});
 
@@ -344,7 +364,7 @@
 				return;
 			}
 			const completed = await finishWorkout(details);
-			localStorage.removeItem(restTimerStorageKey);
+			clearRest();
 			await clearActiveWorkoutSnapshot();
 			finishOpen = false;
 			await goto(`/train/history/${completed.id}`);
@@ -364,8 +384,7 @@
 			await cancelWorkout({});
 			for (const set of currentPendingSets) await removeQueuedWorkoutSet(set.id);
 			await clearActiveWorkoutSnapshot();
-			localStorage.removeItem(restTimerStorageKey);
-			restTimer = null;
+			clearRest();
 			cancelOpen = false;
 			await invalidateAll();
 			await goto('/train');
@@ -416,6 +435,8 @@
 	async function saveSet(input: SetValues & { sessionExerciseId: string }) {
 		if (!workout) throw new Error('No active workout was found.');
 		lastDeletedSet = null;
+		// Still inside the tap, so the chime may play when this rest ends.
+		void primeAlertSound(settings);
 		latestRecords = recordsFor(input);
 		const queued = {
 			id: crypto.randomUUID(),
@@ -467,11 +488,20 @@
 	function saveRestTimer(next: TimerState) {
 		restTimer = next;
 		localStorage.setItem(restTimerStorageKey, JSON.stringify(next));
+		if (lockScreenAlerts) {
+			scheduleRestAlert({
+				endsAt: next.endsAt,
+				title: 'Rest is over',
+				body: 'Time for your next set.'
+			}).catch(() => undefined);
+		}
 	}
 
+	/** Ends the rest early (skipped, undone or the workout is over). */
 	function clearRest() {
 		restTimer = null;
 		localStorage.removeItem(restTimerStorageKey);
+		if (lockScreenAlerts) cancelRestAlert({}).catch(() => undefined);
 	}
 
 	/** After an exercise: straight to the next planned one, else the list or finishing up. */

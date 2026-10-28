@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { databasePath } from '$lib/server/db';
 
 export const MAX_ROWS = 200;
-const HIDDEN = /\b(ai_settings|sqlite_dbpage|__drizzle_migrations)\b/i;
+const HIDDEN = /\b(ai_settings|push_keys|push_subscriptions|sqlite_dbpage|__drizzle_migrations)\b/i;
 
 let connection: Database.Database | null = null;
 

@@ -33,6 +33,8 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
 	import { clearLocalAscendData, listQueuedWorkoutSets } from '$lib/client/offline/workoutQueue';
+	import { disablePush, enablePush, pushEnabled, pushSupported } from '$lib/client/push';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
 		eraseAllData,
@@ -96,6 +98,33 @@
 	let erasing = $state(false);
 	let eraseError = $state('');
 
+	let lockScreenAlerts = $state(false);
+	let lockScreenSupported = $state(true);
+	let lockScreenBusy = $state(false);
+	let lockScreenMessage = $state('');
+
+	async function toggleLockScreenAlerts(value: boolean) {
+		lockScreenBusy = true;
+		lockScreenMessage = '';
+		try {
+			if (value) {
+				lockScreenAlerts = await enablePush();
+				if (!lockScreenAlerts) {
+					lockScreenMessage =
+						'Notifications are blocked for Ascend. Allow them in your browser or phone settings.';
+				}
+			} else {
+				await disablePush();
+				lockScreenAlerts = false;
+			}
+		} catch (error) {
+			lockScreenAlerts = await pushEnabled().catch(() => false);
+			lockScreenMessage = errorMessage(error, 'Could not change lock-screen alerts.');
+		} finally {
+			lockScreenBusy = false;
+		}
+	}
+
 	let pendingOfflineSets = $state<number | null>(null);
 	let serviceWorkerStatus = $state('Checking…');
 
@@ -110,6 +139,10 @@
 	});
 
 	onMount(() => {
+		lockScreenSupported = pushSupported();
+		void pushEnabled()
+			.then((enabled) => (lockScreenAlerts = enabled))
+			.catch(() => (lockScreenAlerts = false));
 		listQueuedWorkoutSets()
 			.then((sets) => (pendingOfflineSets = sets.length))
 			.catch(() => (pendingOfflineSets = null));
@@ -362,6 +395,23 @@
 				{/snippet}
 			</ListRow>
 			<ListRow
+				icon={LockIcon}
+				label="Lock-screen alerts"
+				description={lockScreenSupported
+					? 'Get a notification when rest ends, even with the phone locked. On iPhone, add Ascend to the home screen first.'
+					: 'This browser cannot show notifications. On iPhone, open Ascend from the home screen.'}
+				labelFor="lock-screen-alerts"
+			>
+				{#snippet control()}
+					<Switch
+						id="lock-screen-alerts"
+						checked={lockScreenAlerts}
+						disabled={!lockScreenSupported || lockScreenBusy}
+						onCheckedChange={toggleLockScreenAlerts}
+					/>
+				{/snippet}
+			</ListRow>
+			<ListRow
 				icon={SunIcon}
 				label="Keep screen awake"
 				description="Stop the phone sleeping during a workout."
@@ -377,6 +427,9 @@
 			</ListRow>
 		</ListGroup>
 		{#if saveError}<p class="text-destructive -mt-4 px-1 text-sm">{saveError}</p>{/if}
+		{#if lockScreenMessage}<p class="text-destructive -mt-4 px-1 text-sm">
+				{lockScreenMessage}
+			</p>{/if}
 
 		<ListGroup title="Units & display">
 			<ListRow icon={WeightIcon} label="Weight" value="Kilograms" />
