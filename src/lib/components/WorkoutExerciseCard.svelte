@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/errors';
-	import { setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
+	import { setLabel, setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
 	import { suggestNextSet } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -156,6 +156,7 @@
 	const loggedSets = $derived([...exercise.sets, ...pending]);
 	const suggestion = $derived(suggestNextSet(loggedSets, exercise.previousSets, exercise.target));
 	const compact = (set: Parameters<typeof setParts>[0]) => {
+		if (set.sides) return setLabel({ ...set, assisted });
 		const parts = setParts({ ...set, assisted });
 		return parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 	};

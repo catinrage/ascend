@@ -392,10 +392,7 @@
 
 	{#if oneSided}
 		{#each SIDE_ORDER as side (side)}
-			<div class="flex flex-col gap-1.5" role="group" aria-label={SIDE_LABEL[side]}>
-				<p class="text-muted-foreground px-1 text-xs font-semibold tracking-[0.14em] uppercase">
-					{SIDE_LABEL[side]}
-				</p>
+			<div role="group" aria-label={SIDE_LABEL[side]}>
 				<div class="grid {showWeight ? 'grid-cols-2' : 'grid-cols-1'} gap-3">
 					{#if showWeight}
 						<ValueStepper

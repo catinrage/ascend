@@ -35,7 +35,7 @@
 	import { pushEnabled } from '$lib/client/push';
 	import { cancelRestAlert, scheduleRestAlert } from '$lib/features/push/push.remote';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
-	import { setParts, targetLabel } from '$lib/domain/set-label';
+	import { setLabel, setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
@@ -189,7 +189,12 @@
 			durationSeconds: latest.durationSeconds ?? null,
 			assisted: isAssisted(selected.loadType)
 		});
-		const amount = parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
+		// Each side reads best in full: `R 10.0 kg × 10 · L 5.0 kg × 12`.
+		const amount = latest.sides
+			? setLabel({ ...latest, durationSeconds: latest.durationSeconds ?? null })
+			: parts.load
+				? `${parts.load} ${parts.amount}`
+				: parts.amount;
 		const logged = `Set ${number}${setCount ? ` of ${setCount}` : ''} · ${amount}`;
 		const nextRound = afterRest
 			? workout?.exercises.find((exercise) => exercise.id === afterRest)
