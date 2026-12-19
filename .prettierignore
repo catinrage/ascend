@@ -18,6 +18,7 @@ android
 ios
 build-mobile
 static/sql-wasm.wasm
+backups
 
 # Generated exercise library (scripts/build-exercise-library.mjs)
 src/lib/core/library/catalog/exercise-library.json

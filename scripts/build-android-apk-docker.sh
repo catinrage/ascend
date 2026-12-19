@@ -14,7 +14,7 @@ docker run --rm \
 	-v "$HOME/.gradle:/root/.gradle" \
 	-w /workspace/android \
 	ghcr.io/cirruslabs/android-sdk:35 \
-	bash -lc "chmod +x gradlew && ./gradlew assembleDebug --no-daemon"
+	bash -lc "yes | sdkmanager --licenses >/dev/null 2>&1 || true; chmod +x gradlew && ./gradlew assembleDebug --no-daemon"
 
 cp android/app/build/outputs/apk/debug/app-debug.apk ./ascend.apk
 echo ""

@@ -53,11 +53,14 @@ if (existsSync(stylesPath)) {
 	if (!xml.includes('android:windowBackground')) {
 		xml = xml.replace(
 			/(<style name="AppTheme\.NoActionBar"[^>]*>)/,
-			'$1\n        <item name="android:windowBackground">#09090b</item>'
+			'$1\n        <item name="android:windowBackground">@color/ic_launcher_background</item>'
 		);
 		writeFileSync(stylesPath, xml);
 	} else {
-		xml = xml.replace(/(<item name="android:windowBackground">)[^<]+(<\/item>)/, '$1#09090b$2');
+		xml = xml.replace(
+			/(<item name="android:windowBackground">)[^<]+(<\/item>)/,
+			'$1@color/ic_launcher_background$2'
+		);
 		writeFileSync(stylesPath, xml);
 	}
 }
