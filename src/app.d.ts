@@ -2,6 +2,7 @@
 // for information about these interfaces
 declare global {
 	const __ASCEND_LOCAL_DB__: boolean;
+	const __ASCEND_APP_VERSION__: string;
 
 	namespace App {
 		interface Error {

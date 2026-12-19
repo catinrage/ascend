@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import AppUpdatePrompt from '$lib/components/AppUpdatePrompt.svelte';
 	import BottomNav from '$lib/components/BottomNav.svelte';
 	import MiniRestTimer from '$lib/components/MiniRestTimer.svelte';
 	import NetworkStatus from '$lib/components/NetworkStatus.svelte';
 	import { mountOfflineWorkoutSync } from '$lib/client/offline/workoutSync.svelte';
 
 	let { children } = $props();
+	const isLocalDb = typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__;
 
 	onMount(() => {
 		const stopSync = mountOfflineWorkoutSync();
@@ -44,6 +46,9 @@
 	class="mx-auto w-full max-w-md pt-[env(safe-area-inset-top)] pb-[calc(6rem+env(safe-area-inset-bottom))] print:max-w-none print:pt-0 print:pb-0 {pageEntrance}"
 >
 	<div class="print:hidden"><NetworkStatus /></div>
+	{#if isLocalDb}
+		<div class="print:hidden"><AppUpdatePrompt /></div>
+	{/if}
 	{@render children()}
 </div>
 <div class="print:hidden">

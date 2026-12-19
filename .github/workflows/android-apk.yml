@@ -1,18 +1,29 @@
-name: Build Android APK
+name: Build & Release Android APK
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release_as:
+        description: 'Release version bump (auto from Conventional Commits, patch, minor, major, or exact X.Y.Z)'
+        required: false
+        default: 'auto'
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-apk:
+  build-and-release:
+    if: "github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore(release):')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -23,7 +34,21 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
 
-      - uses: actions/setup-java@v4
+      - name: Typecheck and run unit tests
+        run: |
+          pnpm check
+          pnpm test
+
+      - name: Prepare SemVer bump and changelog
+        id: semver
+        run: |
+          node scripts/release.mjs \
+            --repo "${{ github.repository }}" \
+            --release-as "${{ inputs.release_as || 'auto' }}" \
+            --notes-out "${RUNNER_TEMP}/release-notes.md" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -34,24 +59,69 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platform-tools" "platforms;android-36"
 
-      - name: Build static web bundle and sync Android project
+      - name: Decode Android release keystore
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            KS_PATH="${RUNNER_TEMP}/ascend-release.p12"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            echo "path=$KS_PATH" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured; falling back to debug signing."
+            echo "path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build static mobile bundle and sync Android project
         run: pnpm mobile:sync
 
-      - name: Build debug APK
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../ascend.apk
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../ascend.apk
+          cd ..
+          cp ascend.apk "ascend-${{ steps.semver.outputs.tag }}.apk"
+          sha256sum ascend.apk > ascend.apk.sha256
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/ascend-release.p12"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ascend-android-apk
-          path: ascend.apk
+          path: |
+            ascend.apk
+            ascend.apk.sha256
 
-      - name: Attach APK to GitHub Release on tags
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ascend.apk
+      - name: Commit release bump, push tag, and publish GitHub Release
+        if: steps.semver.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.semver.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.semver.outputs.version }}
+        run: |
+          pnpm exec prettier --write package.json CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json android/app/build.gradle CHANGELOG.md
+          git commit -m "chore(release): ${RELEASE_TAG} [skip ci]"
+          git tag -a "${RELEASE_TAG}" -m "Ascend ${RELEASE_TAG}"
+          git push origin HEAD:main
+          git push origin "refs/tags/${RELEASE_TAG}"
+          gh release create "${RELEASE_TAG}" \
+            ascend.apk \
+            "ascend-${RELEASE_TAG}.apk" \
+            ascend.apk.sha256 \
+            --repo "${{ github.repository }}" \
+            --title "Ascend ${RELEASE_TAG}" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md"

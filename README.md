@@ -6,9 +6,10 @@ Ascend is a dark, mobile-first workout and body-tracking PWA for a single owner.
 
 Ascend can run completely standalone inside a native Android wrapper (Capacitor) with **no VPS or backend server**. Your SQLite database, progress photos, and daily rolling backups are stored natively on the phone, and rest timer notifications fire offline on the lock screen via Android local notifications.
 
-### Build or download `ascend.apk`
+### Install & auto-update `ascend.apk`
 
-- **GitHub Actions (recommended, no local Android SDK needed):** Push to `main` or manually run the **Build Android APK** workflow (`.github/workflows/android-apk.yml`), then download the `ascend-android-apk` artifact containing `ascend.apk`. Releases tagged `v*` attach `ascend.apk` automatically.
+- **Download latest signed release (recommended):** Grab `ascend.apk` directly from [**GitHub Releases**](https://github.com/catinrage/ascend/releases/latest) (`https://github.com/catinrage/ascend/releases/latest/download/ascend.apk`) and open it on your Android phone.
+- **Automated SemVer releases & in-app updates:** Every user-facing push to `main` automatically computes the next Semantic Version from Conventional Commits, updates `CHANGELOG.md`, builds a signed release APK (`ANDROID_KEYSTORE_*`), and publishes a GitHub Release. Installed Android apps automatically check GitHub Releases in the background (and under **More → Settings → About this install → App updates**), stream and verify the new APK's SHA-256 checksum, and launch Android's system package updater in-place without touching your on-device database.
 - **Local Docker build (no Android Studio needed):**
 
 ```bash

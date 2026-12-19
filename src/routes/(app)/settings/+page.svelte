@@ -12,7 +12,10 @@
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import MoonIcon from '@lucide/svelte/icons/moon';
+	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import SunIcon from '@lucide/svelte/icons/sun';
 	import TableIcon from '@lucide/svelte/icons/table';
 	import TimerIcon from '@lucide/svelte/icons/timer';
@@ -27,13 +30,16 @@
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import ListGroup from '$lib/components/list/ListGroup.svelte';
 	import ListRow from '$lib/components/list/ListRow.svelte';
+	import ReleaseNotesList from '$lib/components/ReleaseNotesList.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
+	import { Progress } from '$lib/components/ui/progress';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
 	import { clearLocalAscendData, listQueuedWorkoutActions } from '$lib/client/offline/workoutQueue';
 	import { disablePush, enablePush, pushEnabled, pushSupported } from '$lib/client/push';
+	import { appUpdater } from '$lib/mobile/updater.svelte';
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
 	import {
@@ -147,6 +153,7 @@
 	});
 
 	onMount(() => {
+		void appUpdater.init();
 		lockScreenSupported = pushSupported();
 		void pushEnabled()
 			.then((enabled) => (lockScreenAlerts = enabled))
@@ -648,7 +655,109 @@
 						: `${pendingOfflineSets} waiting`}
 			/>
 			<ListRow icon={SmartphoneIcon} label="App shell" value={serviceWorkerStatus} />
-			<ListRow icon={ActivityIcon} label="Build" value={buildLabel} />
+			<ListRow
+				icon={appUpdater.available ? SparklesIcon : RefreshCwIcon}
+				label="App updates"
+				tone={appUpdater.available ? 'primary' : undefined}
+				description={appUpdater.available
+					? `v${appUpdater.currentVersion} installed · v${appUpdater.available.version} ready to install`
+					: appUpdater.status === 'up_to_date'
+						? `v${appUpdater.currentVersion} · Up to date${appUpdater.lastCheckedAt ? ` · Checked ${formatDate(appUpdater.lastCheckedAt)}` : ''}`
+						: `v${appUpdater.currentVersion}${appUpdater.lastCheckedAt ? ` · Last checked ${formatDate(appUpdater.lastCheckedAt)}` : ' · Checks GitHub Releases automatically'}`}
+			>
+				{#snippet control()}
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={appUpdater.status === 'checking' ||
+							appUpdater.status === 'downloading' ||
+							appUpdater.status === 'installing'}
+						onclick={() => void appUpdater.checkForUpdates({ manual: true })}
+					>
+						{#if appUpdater.status === 'checking'}<Spinner
+								data-icon="inline-start"
+							/>Checking{:else}Check{/if}
+					</Button>
+				{/snippet}
+				{#snippet below()}
+					{#if appUpdater.available}
+						{@const release = appUpdater.available}
+						<div class="border-primary/30 bg-muted/30 flex flex-col gap-3 rounded-xl border p-3">
+							<div class="flex flex-wrap items-center justify-between gap-2">
+								<div class="flex items-center gap-2">
+									<Badge variant="default">v{release.version}</Badge>
+									{#if release.publishedAt}
+										<span class="text-muted-foreground text-xs">
+											{formatDate(release.publishedAt)}
+										</span>
+									{/if}
+								</div>
+								{#if release.apkSizeBytes > 0}
+									<span class="text-muted-foreground text-xs tabular-nums">
+										{formatSize(release.apkSizeBytes)}
+									</span>
+								{/if}
+							</div>
+
+							<ReleaseNotesList sections={release.sections} />
+
+							{#if appUpdater.status === 'downloading'}
+								<div class="flex flex-col gap-1.5">
+									<Progress value={appUpdater.progressPercent} max={100} class="h-2" />
+									<span class="text-muted-foreground text-xs tabular-nums">
+										Downloading… {appUpdater.progressPercent}%
+										{#if appUpdater.totalBytes > 0}
+											({formatSize(appUpdater.downloadedBytes)} / {formatSize(
+												appUpdater.totalBytes
+											)})
+										{/if}
+									</span>
+								</div>
+							{:else if appUpdater.status === 'permission_required'}
+								<div class="flex flex-col gap-2">
+									<p class="text-muted-foreground text-xs">
+										Allow Ascend to install updates in Android settings, then tap Install now.
+									</p>
+									<div class="grid grid-cols-2 gap-2">
+										<Button size="sm" onclick={() => void appUpdater.openPermissionSettings()}>
+											<ShieldAlertIcon data-icon="inline-start" />Allow installs
+										</Button>
+										<Button
+											size="sm"
+											variant="outline"
+											onclick={() => void appUpdater.launchNativeInstaller()}
+										>
+											Install now
+										</Button>
+									</div>
+								</div>
+							{:else}
+								<Button
+									size="sm"
+									disabled={appUpdater.status === 'installing'}
+									onclick={() => void appUpdater.startUpdate()}
+								>
+									{#if appUpdater.status === 'installing'}
+										<Spinner data-icon="inline-start" />Launching installer…
+									{:else}
+										<DownloadIcon data-icon="inline-start" />{appUpdater.isNativeAndroid
+											? `Install v${release.version}`
+											: `Download APK (v${release.version})`}
+									{/if}
+								</Button>
+							{/if}
+						</div>
+					{/if}
+					{#if appUpdater.error}
+						<p class="text-destructive text-xs">{appUpdater.error}</p>
+					{/if}
+				{/snippet}
+			</ListRow>
+			<ListRow
+				icon={ActivityIcon}
+				label="Build"
+				value={`v${appUpdater.currentVersion} · ${buildLabel}`}
+			/>
 		</ListGroup>
 
 		<ListGroup title="Start over">

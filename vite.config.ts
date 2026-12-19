@@ -2,10 +2,14 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const isMobile = process.env.CAPACITOR === '1';
+const pkgVersion =
+	(JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version?: string }).version ??
+	'0.0.1';
 
 const ascendMobileRemotes: Plugin = {
 	name: 'ascend-mobile-remotes',
@@ -30,7 +34,8 @@ const ascendMobileRemotes: Plugin = {
 
 export default defineConfig({
 	define: {
-		__ASCEND_LOCAL_DB__: JSON.stringify(isMobile)
+		__ASCEND_LOCAL_DB__: JSON.stringify(isMobile),
+		__ASCEND_APP_VERSION__: JSON.stringify(pkgVersion)
 	},
 	plugins: [ascendMobileRemotes, tailwindcss(), sveltekit()],
 	// A second dev server (e.g. against a sandbox database) must use its own dependency cache;
