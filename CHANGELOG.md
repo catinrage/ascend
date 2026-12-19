@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to Ascend are documented in this file.
+
+## [0.1.0](https://github.com/catinrage/ascend/commits/v0.1.0) (2026-12-19)
+
+### Features
+
+- **release:** automated semver releases, changelogs, and in-app auto-updater ([0d7505b](https://github.com/catinrage/ascend/commit/0d7505b5a824557d54f36d9b378bc7fff9f7be39))
+- **mobile:** add standalone Capacitor mobile app with on-device SQLite ([751e896](https://github.com/catinrage/ascend/commit/751e896290f4569ea9c5b67b41b7844dd1e9fc68))
+- **workout:** support full offline workout flow and sync queue ([fcf8785](https://github.com/catinrage/ascend/commit/fcf8785d1721bde01b5fd93d452892fd059c7ec4))
+- **achievements:** badges, weekly streaks and levels ([#5](https://github.com/catinrage/ascend/pull/5)) ([0c45787](https://github.com/catinrage/ascend/commit/0c45787dde954df49fb229cfa16e97ad24b77f72))
+- **workout:** do exercises in any order and track assisted machines ([225e3ee](https://github.com/catinrage/ascend/commit/225e3ee70cd392404ef0dc9615901ff8209ced98))
+- **workout:** redesign the set, rest and done screens ([c591d4b](https://github.com/catinrage/ascend/commit/c591d4b1ef06dcea8d1007d67ea9a201df79e2ac))
+- **workout:** log a set in one tap, rest, then move on ([7406919](https://github.com/catinrage/ascend/commit/74069196668b422072481a0629cd93dac70b4d88))
+- **body:** average several weigh-ins on the same day ([b2415c3](https://github.com/catinrage/ascend/commit/b2415c3e07d41970730ebec02782e1f2d3529975))
+- **ui:** start and track home workouts on off-gym days ([96a6faf](https://github.com/catinrage/ascend/commit/96a6faf35daa0c822195794caa5bb0053b5730bf))
+- **workouts:** record home workouts outside the plan ([3ebe6ba](https://github.com/catinrage/ascend/commit/3ebe6ba4174136d4f4b102805a885e30120427fa))
+
+### Bug Fixes
+
+- **ci:** use preinstalled sdkmanager instead of removed Android tools package ([6008060](https://github.com/catinrage/ascend/commit/6008060f284002dc946586173001d9010c44cb07))
+- **library:** describe Cat Stretch as a move done for reps ([629e0c2](https://github.com/catinrage/ascend/commit/629e0c27d38519eb63df093578af4b551a326578))
+- **assistant:** remove blank gaps between tool badges ([b90b99f](https://github.com/catinrage/ascend/commit/b90b99fb0056952bee1e110ad4ff9db56dc23726))
+- **library:** count cat and cow stretches in reps, add Cat-Cow Stretch ([acbfde1](https://github.com/catinrage/ascend/commit/acbfde16a4053109aac123162a7ea902007adbc9))
+- **goals:** set a time target for timed exercises ([503c7e3](https://github.com/catinrage/ascend/commit/503c7e30cad9f353eb41c8a6f1ad4f2735c0530b))
+
+### Improvements
+
+- Log each side separately, celebrate records, lock-screen rest alerts, auto backups, insights, supersets ([#4](https://github.com/catinrage/ascend/pull/4)) ([e22d602](https://github.com/catinrage/ascend/commit/e22d602446bcb88df3dfb859f1d0d41c9ac93282))
+
+**Full Changelog**: https://github.com/catinrage/ascend/commits/v0.1.0
