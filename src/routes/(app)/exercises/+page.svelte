@@ -33,24 +33,37 @@
 		getLibraryStatus,
 		getMuscles
 	} from '$lib/features/library/library.remote';
+	import { getPracticedExercisesData } from '$lib/features/workouts/workouts.remote';
 
 	const PAGE_SIZE = 40;
 	type LoadType = (typeof LOAD_TYPES)[number][0];
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [exercises, muscles, libraryStatus] = $derived(
-		await Promise.all([getExerciseSummaries(), getMuscles(), getLibraryStatus()])
+	const [exercises, muscles, libraryStatus, practiced] = $derived(
+		await Promise.all([
+			getExerciseSummaries(),
+			getMuscles(),
+			getLibraryStatus(),
+			getPracticedExercisesData()
+		])
 	);
+	const practicedById = $derived(new Map(practiced.map((item) => [item.exerciseId, item])));
 
 	let query = $state('');
 	let category = $state('');
 	let muscle = $state('');
 	let equipment = $state('');
+	let onlyTrained = $state(false);
 	let visibleCount = $state(PAGE_SIZE);
 
-	const results = $derived(searchExercises(exercises, query, { category, muscle, equipment }));
+	const results = $derived.by(() => {
+		const base = onlyTrained
+			? exercises.filter((exercise) => practicedById.has(exercise.id))
+			: exercises;
+		return searchExercises(base, query, { category, muscle, equipment });
+	});
 	const visible = $derived(results.items.slice(0, visibleCount));
-	const hasFilters = $derived(Boolean(query || category || muscle || equipment));
+	const hasFilters = $derived(Boolean(query || category || muscle || equipment || onlyTrained));
 	const muscleOptions = $derived([
 		{ value: '', label: 'All muscles' },
 		...muscles.map((item) => ({ value: item.name, label: item.name }))
@@ -62,7 +75,7 @@
 
 	$effect(() => {
 		// Any change to the search resets paging back to the first page of results.
-		void [query, category, muscle, equipment];
+		void [query, category, muscle, equipment, onlyTrained];
 		visibleCount = PAGE_SIZE;
 	});
 
@@ -82,6 +95,7 @@
 		category = '';
 		muscle = '';
 		equipment = '';
+		onlyTrained = false;
 	}
 
 	async function create() {
@@ -248,11 +262,23 @@
 				<AppSelect id="filter-muscle" bind:value={muscle} options={muscleOptions} />
 				<AppSelect id="filter-equipment" bind:value={equipment} options={equipmentOptions} />
 			</div>
-			<div class="flex items-center justify-between gap-3 px-1 text-sm">
-				<span class="text-muted-foreground" aria-live="polite">
-					{results.total.toLocaleString()}
-					{results.total === 1 ? 'exercise' : 'exercises'}
-				</span>
+			<div class="flex items-center justify-between gap-2 px-1 text-sm">
+				<div class="flex items-center gap-2">
+					<span class="text-muted-foreground" aria-live="polite">
+						{results.total.toLocaleString()}
+						{results.total === 1 ? 'exercise' : 'exercises'}
+					</span>
+					{#if practicedById.size > 0}
+						<Button
+							variant={onlyTrained ? 'default' : 'outline'}
+							size="sm"
+							class="h-7 rounded-full px-2.5 text-xs"
+							onclick={() => (onlyTrained = !onlyTrained)}
+						>
+							Trained ({practicedById.size})
+						</Button>
+					{/if}
+				</div>
 				{#if hasFilters}
 					<Button variant="ghost" size="sm" onclick={clearFilters}>Clear filters</Button>
 				{/if}
@@ -264,6 +290,7 @@
 				class="bg-card border-border divide-border flex flex-col divide-y overflow-hidden rounded-2xl border"
 			>
 				{#each visible as exercise (exercise.id)}
+					{@const trained = practicedById.get(exercise.id)}
 					<li>
 						<a
 							href={`/exercises/${exercise.id}`}
@@ -277,7 +304,11 @@
 										.join(' · ') || 'No muscles mapped yet'}
 								</span>
 							</span>
-							{#if !exercise.isLibrary}
+							{#if trained}
+								<Badge variant="secondary" class="shrink-0 tabular-nums">
+									{trained.sessionCount}× · {trained.headline}
+								</Badge>
+							{:else if !exercise.isLibrary}
 								<Badge variant="secondary">Custom</Badge>
 							{:else if exercise.level}
 								<Badge variant="outline">{levelLabel(exercise.level)}</Badge>

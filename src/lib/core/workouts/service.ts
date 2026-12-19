@@ -22,9 +22,11 @@ import {
 } from '$lib/core/db/schema';
 import { isAssisted, setLoadColumns } from '$lib/domain/assisted';
 import { sevenDayAverage } from '$lib/domain/body';
+import { formatDuration } from '$lib/domain/duration';
 import { epley1RM } from '$lib/domain/oneRM';
 import { longestBout, parseBouts } from '$lib/domain/set-entry';
 import {
+	SIDE_ORDER,
 	setVolumeG,
 	sideColumns,
 	sidesOf,
@@ -552,20 +554,281 @@ export async function getPersonalRecords() {
 	);
 }
 
+export interface PracticedExerciseSummary {
+	exerciseId: string;
+	name: string;
+	loadType: string;
+	measure: string;
+	equipmentCategory: string | null;
+	primaryMuscles: string[];
+	assisted: boolean;
+	sessionCount: number;
+	workingSetCount: number;
+	setCount: number;
+	lastTrainedAt: number;
+	headline: string;
+	subheadline: string;
+	sparkline: number[];
+}
+
+export async function getPracticedExercises(): Promise<PracticedExerciseSummary[]> {
+	const rows = await db
+		.select({
+			sessionId: workoutSessions.id,
+			startedAt: workoutSessions.startedAt,
+			exerciseId: exercises.id,
+			name: exercises.name,
+			loadType: exercises.loadType,
+			measure: exercises.measure,
+			equipmentCategory: exercises.equipmentCategory,
+			type: workoutSets.type,
+			reps: workoutSets.reps,
+			durationSeconds: workoutSets.durationSeconds,
+			boutsJson: workoutSets.boutsJson,
+			displayWeightG: workoutSets.displayWeightG,
+			...sideSelection
+		})
+		.from(workoutSets)
+		.innerJoin(
+			workoutSessionExercises,
+			eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+		)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.where(eq(workoutSessions.status, 'completed'))
+		.orderBy(asc(workoutSessions.startedAt), asc(workoutSets.position));
+
+	if (rows.length === 0) return [];
+
+	const exerciseIds = [...new Set(rows.map((r) => r.exerciseId))];
+	const muscleRows = await db
+		.select({
+			exerciseId: exerciseMuscles.exerciseId,
+			muscleName: muscles.name
+		})
+		.from(exerciseMuscles)
+		.innerJoin(muscles, eq(exerciseMuscles.muscleId, muscles.id))
+		.where(
+			and(inArray(exerciseMuscles.exerciseId, exerciseIds), eq(exerciseMuscles.role, 'primary'))
+		);
+
+	const primaryMusclesByExercise = new Map<string, string[]>();
+	for (const m of muscleRows) {
+		const list = primaryMusclesByExercise.get(m.exerciseId) ?? [];
+		list.push(m.muscleName);
+		primaryMusclesByExercise.set(m.exerciseId, list);
+	}
+
+	type SessionBucket = {
+		startedAt: number;
+		hasWorking: boolean;
+		metricValues: number[];
+		workingMetricValues: number[];
+	};
+
+	const grouped = new Map<
+		string,
+		{
+			exerciseId: string;
+			name: string;
+			loadType: string;
+			measure: string;
+			equipmentCategory: string | null;
+			assisted: boolean;
+			timed: boolean;
+			setCount: number;
+			workingSetCount: number;
+			lastTrainedAt: number;
+			maxWeightG: number;
+			maxReps: number;
+			maxDurationSeconds: number;
+			estimated1rmG: number;
+			leastAssistanceG: number | null;
+			repsAtLeastAssistance: number;
+			sessions: Map<string, SessionBucket>;
+		}
+	>();
+
+	for (const row of rows) {
+		const assisted = isAssisted(row.loadType);
+		const timed = row.measure === 'duration';
+		const isWarmup = row.type === 'warmup';
+		const bouts = parseBouts(row.boutsJson);
+		const sides = sidesOf(row);
+
+		const entry = grouped.get(row.exerciseId) ?? {
+			exerciseId: row.exerciseId,
+			name: row.name,
+			loadType: row.loadType,
+			measure: row.measure,
+			equipmentCategory: row.equipmentCategory,
+			assisted,
+			timed,
+			setCount: 0,
+			workingSetCount: 0,
+			lastTrainedAt: row.startedAt,
+			maxWeightG: 0,
+			maxReps: 0,
+			maxDurationSeconds: 0,
+			estimated1rmG: 0,
+			leastAssistanceG: null,
+			repsAtLeastAssistance: 0,
+			sessions: new Map()
+		};
+
+		entry.setCount += 1;
+		if (!isWarmup) entry.workingSetCount += 1;
+		if (row.startedAt > entry.lastTrainedAt) entry.lastTrainedAt = row.startedAt;
+
+		const efforts = sides
+			? SIDE_ORDER.map((side) => ({
+					weightG: sides[side].weightG,
+					reps: sides[side].reps,
+					durationSeconds: sides[side].durationSeconds ?? 0
+				}))
+			: [
+					{
+						weightG: row.displayWeightG ?? 0,
+						reps: row.reps === null ? null : unbrokenReps(row.reps, bouts),
+						durationSeconds: longestBout({ durationSeconds: row.durationSeconds, bouts })
+					}
+				];
+
+		let sessionMetric = 0;
+		for (const effort of efforts) {
+			if (!isWarmup) {
+				entry.maxWeightG = Math.max(entry.maxWeightG, effort.weightG);
+				entry.maxReps = Math.max(entry.maxReps, effort.reps ?? 0);
+				entry.maxDurationSeconds = Math.max(entry.maxDurationSeconds, effort.durationSeconds);
+
+				if (assisted && effort.reps !== null) {
+					if (
+						entry.leastAssistanceG === null ||
+						effort.weightG < entry.leastAssistanceG ||
+						(effort.weightG === entry.leastAssistanceG && effort.reps > entry.repsAtLeastAssistance)
+					) {
+						entry.leastAssistanceG = effort.weightG;
+						entry.repsAtLeastAssistance = effort.reps;
+					}
+				} else if (!timed && effort.reps !== null && effort.weightG > 0) {
+					const est = epley1RM(effort.weightG, effort.reps) ?? 0;
+					entry.estimated1rmG = Math.max(entry.estimated1rmG, est);
+				}
+			}
+
+			if (timed) {
+				sessionMetric = Math.max(sessionMetric, effort.durationSeconds);
+			} else if (assisted) {
+				sessionMetric = effort.weightG / 1000;
+			} else if (effort.weightG > 0 && effort.reps !== null) {
+				sessionMetric = Math.max(
+					sessionMetric,
+					(epley1RM(effort.weightG, effort.reps) ?? effort.weightG) / 1000
+				);
+			} else {
+				sessionMetric = Math.max(sessionMetric, effort.reps ?? 0);
+			}
+		}
+
+		const bucket = entry.sessions.get(row.sessionId) ?? {
+			startedAt: row.startedAt,
+			hasWorking: false,
+			metricValues: [],
+			workingMetricValues: []
+		};
+		bucket.metricValues.push(sessionMetric);
+		if (!isWarmup) {
+			bucket.hasWorking = true;
+			bucket.workingMetricValues.push(sessionMetric);
+		}
+		entry.sessions.set(row.sessionId, bucket);
+		grouped.set(row.exerciseId, entry);
+	}
+
+	return [...grouped.values()]
+		.map((entry) => {
+			let headline: string;
+			let subheadline: string;
+			if (entry.timed) {
+				headline = `${formatDuration(entry.maxDurationSeconds)} longest`;
+				subheadline =
+					entry.maxWeightG > 0 ? `Top ${(entry.maxWeightG / 1000).toFixed(1)} kg` : 'Timed';
+			} else if (entry.assisted && entry.leastAssistanceG !== null) {
+				headline =
+					entry.leastAssistanceG === 0
+						? `Unassisted × ${entry.repsAtLeastAssistance}`
+						: `−${(entry.leastAssistanceG / 1000).toFixed(1)} kg × ${entry.repsAtLeastAssistance}`;
+				subheadline = 'Least assist';
+			} else if (entry.maxWeightG === 0) {
+				headline = `${entry.maxReps} reps best`;
+				subheadline = 'Bodyweight';
+			} else if (entry.estimated1rmG > 0) {
+				headline = `${(entry.estimated1rmG / 1000).toFixed(1)} kg e1RM`;
+				subheadline = `Top ${(entry.maxWeightG / 1000).toFixed(1)} kg`;
+			} else {
+				headline = `${(entry.maxWeightG / 1000).toFixed(1)} kg top`;
+				subheadline = `${entry.maxReps} reps best`;
+			}
+
+			const orderedBuckets = [...entry.sessions.values()].sort((a, b) => a.startedAt - b.startedAt);
+			const sparkline = orderedBuckets.slice(-8).map((bucket) => {
+				const values = bucket.hasWorking ? bucket.workingMetricValues : bucket.metricValues;
+				if (values.length === 0) return 0;
+				return entry.assisted ? Math.min(...values) : Math.max(...values);
+			});
+
+			return {
+				exerciseId: entry.exerciseId,
+				name: entry.name,
+				loadType: entry.loadType,
+				measure: entry.measure,
+				equipmentCategory: entry.equipmentCategory,
+				primaryMuscles: primaryMusclesByExercise.get(entry.exerciseId) ?? [],
+				assisted: entry.assisted,
+				sessionCount: entry.sessions.size,
+				workingSetCount: entry.workingSetCount,
+				setCount: entry.setCount,
+				lastTrainedAt: entry.lastTrainedAt,
+				headline,
+				subheadline,
+				sparkline
+			};
+		})
+		.sort((a, b) => b.lastTrainedAt - a.lastTrainedAt);
+}
+
 export async function getExerciseProgress(exerciseId: string) {
-	const exercise = (
+	const exerciseRow = (
 		await db
 			.select({
 				id: exercises.id,
 				name: exercises.name,
 				loadType: exercises.loadType,
-				measure: exercises.measure
+				measure: exercises.measure,
+				unilateral: exercises.unilateral,
+				category: exercises.category,
+				equipmentCategory: exercises.equipmentCategory
 			})
 			.from(exercises)
 			.where(eq(exercises.id, exerciseId))
 			.limit(1)
 	)[0];
-	if (!exercise) return null;
+	if (!exerciseRow) return null;
+	const primaryMuscleRows = await db
+		.select({ name: muscles.name })
+		.from(exerciseMuscles)
+		.innerJoin(muscles, eq(exerciseMuscles.muscleId, muscles.id))
+		.where(and(eq(exerciseMuscles.exerciseId, exerciseId), eq(exerciseMuscles.role, 'primary')));
+	const exercise = {
+		id: exerciseRow.id,
+		name: exerciseRow.name,
+		loadType: exerciseRow.loadType,
+		measure: exerciseRow.measure,
+		unilateral: exerciseRow.unilateral === 1,
+		category: exerciseRow.category,
+		equipmentCategory: exerciseRow.equipmentCategory,
+		primaryMuscles: primaryMuscleRows.map((m) => m.name)
+	};
 	const rows = await db
 		.select({
 			sessionId: workoutSessions.id,
@@ -603,6 +866,7 @@ export async function getExerciseProgress(exerciseId: string) {
 		string,
 		{
 			id: string;
+			kind: string;
 			startedAt: number;
 			endedAt: number | null;
 			name: string;
@@ -617,20 +881,38 @@ export async function getExerciseProgress(exerciseId: string) {
 				rir: number | null;
 				rpeX10: number | null;
 				notes: string | null;
+				plateConfigurationJson: string | null;
 				estimated1rmG: number | null;
 				sides: SetSides | null;
 			}>;
 		}
 	>();
+	const assisted = isAssisted(exercise.loadType);
 	for (const row of rows) {
 		const session = sessions.get(row.sessionId) ?? {
 			id: row.sessionId,
+			kind: row.kind,
 			startedAt: row.startedAt,
 			endedAt: row.endedAt,
 			name: sessionName(row),
 			sets: []
 		};
 		const bouts = parseBouts(row.boutsJson);
+		const sides = sidesOf(row);
+		const estimated1rmG = assisted
+			? null
+			: sides
+				? Math.max(
+						0,
+						...SIDE_ORDER.map((side) => {
+							const amount = sides[side];
+							if (amount.reps === null || amount.weightG <= 0) return 0;
+							return epley1RM(amount.weightG, amount.reps) ?? 0;
+						})
+					) || null
+				: row.reps === null || row.displayWeightG === null
+					? null
+					: epley1RM(row.displayWeightG, unbrokenReps(row.reps, bouts));
 		session.sets.push({
 			id: row.setId,
 			position: row.position,
@@ -642,11 +924,9 @@ export async function getExerciseProgress(exerciseId: string) {
 			rir: row.rir,
 			rpeX10: row.rpeX10,
 			notes: row.notes,
-			sides: sidesOf(row),
-			estimated1rmG:
-				row.reps === null || row.displayWeightG === null || isAssisted(exercise.loadType)
-					? null
-					: epley1RM(row.displayWeightG, unbrokenReps(row.reps, bouts))
+			plateConfigurationJson: row.plateConfigurationJson,
+			sides,
+			estimated1rmG
 		});
 		sessions.set(row.sessionId, session);
 	}

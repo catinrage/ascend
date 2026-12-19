@@ -33,12 +33,17 @@
 		saveExerciseMeasure,
 		setExerciseMuscle
 	} from '$lib/features/library/library.remote';
+	import { getExerciseProgressData } from '$lib/features/workouts/workouts.remote';
 
 	type Role = 'primary' | 'secondary' | 'stabilizer';
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [exercise, muscles] = $derived(
-		await Promise.all([getExerciseDetailData(page.params.id!), getMuscles()])
+	const [exercise, muscles, progress] = $derived(
+		await Promise.all([
+			getExerciseDetailData(page.params.id!),
+			getMuscles(),
+			getExerciseProgressData(page.params.id!)
+		])
 	);
 	const steps = $derived(
 		exercise?.instructions
@@ -188,6 +193,25 @@
 					</div>
 				{/each}
 			</div>
+
+			{#if progress && progress.sessions.length > 0}
+				<Card.Root size="sm" class="border-primary/30">
+					<Card.Header class="gap-1">
+						<Card.Title class="text-base">
+							{progress.sessions.length}
+							{progress.sessions.length === 1 ? 'session' : 'sessions'} logged
+						</Card.Title>
+						<Card.Description>
+							See every set, reps, weight, personal records and trend charts.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content class="pt-0">
+						<Button href={`/progress/${exercise.id}`} class="w-full">
+							<ChartLineIcon data-icon="inline-start" />View progress & set history
+						</Button>
+					</Card.Content>
+				</Card.Root>
+			{/if}
 
 			<section
 				class="bg-card border-border flex flex-col gap-2.5 rounded-xl border p-3"

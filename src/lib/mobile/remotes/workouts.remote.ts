@@ -14,6 +14,7 @@ import {
 	getLastCompletedSession,
 	getMuscleSetStats,
 	getPersonalRecords,
+	getPracticedExercises,
 	getToday,
 	getTrainingInsights,
 	getWorkoutHistory,
@@ -49,6 +50,7 @@ export const getActiveWorkoutData = query(async () => getActiveWorkout());
 export const getLastSession = query(async () => getLastCompletedSession());
 export const getWorkoutHistoryData = query(async () => getWorkoutHistory());
 export const getPersonalRecordsData = query(async () => getPersonalRecords());
+export const getPracticedExercisesData = query(async () => getPracticedExercises());
 export const getMuscleSetStatsData = query(async () => getMuscleSetStats());
 export const getTrainingInsightsData = query(async () => getTrainingInsights());
 export const getExerciseProgressData = query(uuidSchema, async (exerciseId) =>

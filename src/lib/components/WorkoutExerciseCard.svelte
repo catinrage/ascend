@@ -4,6 +4,7 @@
 	import { suggestNextSet } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
+	import ChartLineIcon from '@lucide/svelte/icons/chart-line';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
@@ -289,6 +290,12 @@
 				<span class="text-muted-foreground bg-muted/30 rounded-full px-3 py-1"
 					>{exercise.restSeconds ?? 90}s rest</span
 				>
+				<a
+					href={`/progress/${exercise.exerciseId}`}
+					class="text-muted-foreground hover:text-foreground bg-muted/30 hover:bg-muted/60 inline-flex items-center gap-1 rounded-full px-3 py-1 transition-colors"
+				>
+					<ChartLineIcon class="size-3.5" />History
+				</a>
 			</div>
 			{#if exercise.target?.cue}
 				<p class="text-muted-foreground border-highlight/60 border-l-2 pl-3 text-sm">
