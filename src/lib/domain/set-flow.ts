@@ -4,6 +4,7 @@
 import type { SetSides } from './sides';
 
 export type FlowSet = {
+	type?: string;
 	reps: number | null;
 	durationSeconds: number | null;
 	displayWeightG: number | null;
@@ -52,7 +53,8 @@ export function suggestNextSet(
 	previous: FlowSet[],
 	target: FlowTarget | null
 ): SetSuggestion {
-	const source = done.at(-1) ?? previous[0] ?? null;
+	const firstWorkingPrev = previous.find((set) => set.type !== 'warmup') ?? previous[0];
+	const source = done.at(-1) ?? firstWorkingPrev ?? null;
 	if (source) {
 		return {
 			weightG: source.displayWeightG || null,

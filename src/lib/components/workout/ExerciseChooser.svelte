@@ -12,12 +12,19 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import type { SearchableExercise } from '$lib/domain/exercise-search';
+	import {
+		evaluateOverloadCue,
+		type RecentSessionInput,
+		type RecentSessionSetInput
+	} from '$lib/domain/overload-cue';
 	import { targetLabel } from '$lib/domain/set-label';
 	import { doneCount as countDone, exerciseStatus } from '$lib/domain/set-flow';
 
 	type ChooserExercise = {
 		id: string;
 		name: string;
+		loadType?: string;
+		measure?: string;
 		planned?: boolean;
 		isSkipped: number;
 		continuedBy?: string | null;
@@ -29,6 +36,8 @@
 			durationSeconds?: number | null;
 		} | null;
 		sets: unknown[];
+		previousSets?: RecentSessionSetInput[];
+		recentSessions?: RecentSessionInput[];
 	};
 
 	let {
@@ -75,6 +84,29 @@
 		switched: RepeatIcon
 	};
 
+	function cueFor(exercise: ChooserExercise) {
+		if (!exercise.loadType) return null;
+		const sessions: RecentSessionInput[] = exercise.recentSessions?.length
+			? exercise.recentSessions
+			: exercise.previousSets?.length
+				? [
+						{
+							sessionId: 'prev',
+							startedAt: 0,
+							name: 'Last time',
+							sets: exercise.previousSets
+						}
+					]
+				: [];
+		if (sessions.length === 0) return null;
+		return evaluateOverloadCue({
+			recentSessions: sessions,
+			target: exercise.target,
+			loadType: exercise.loadType,
+			measure: exercise.measure ?? 'reps'
+		});
+	}
+
 	function describe(exercise: ChooserExercise) {
 		const done = doneCount(exercise);
 		const target = exercise.target
@@ -94,10 +126,14 @@
 				return exercise.target
 					? `${done} of ${exercise.target.setCount} sets`
 					: `${done} ${done === 1 ? 'set' : 'sets'}`;
-			default:
-				return exercise.originalName
+			default: {
+				const cue = cueFor(exercise);
+				const lastHint = cue?.lastSummaryCompact ? ` · Last ${cue.lastSummaryCompact}` : '';
+				const base = exercise.originalName
 					? `Instead of ${exercise.originalName}${target ? ` · ${target}` : ''}`
 					: (target ?? 'Not started');
+				return `${base}${lastHint}`;
+			}
 		}
 	}
 
@@ -160,6 +196,7 @@
 				: 'This day has no planned exercises.'}
 	>
 		{#each planned as exercise (exercise.id)}
+			{@const cue = status(exercise) === 'todo' ? cueFor(exercise) : null}
 			<ListRow
 				href={`?exercise=${exercise.id}`}
 				icon={exercise.id === upNextId ? CircleDashedIcon : ICONS[status(exercise)]}
@@ -168,7 +205,11 @@
 				description={describe(exercise)}
 			>
 				{#snippet control()}
-					{#if exercise.id === upNextId}<Badge>Up next</Badge>{/if}
+					{#if exercise.id === upNextId}<Badge>Up next</Badge
+						>{:else if cue?.tone === 'overload'}<Badge
+							variant="outline"
+							class="border-highlight/40 text-highlight">Overload</Badge
+						>{/if}
 				{/snippet}
 			</ListRow>
 		{/each}

@@ -1265,20 +1265,6 @@ export async function getActiveWorkoutDetail() {
 							.limit(1)
 					)[0]
 				: null;
-			const previousExercise = (
-				await db
-					.select({ id: workoutSessionExercises.id })
-					.from(workoutSessionExercises)
-					.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
-					.where(
-						and(
-							eq(workoutSessionExercises.exerciseId, exercise.exerciseId),
-							eq(workoutSessions.status, 'completed')
-						)
-					)
-					.orderBy(desc(workoutSessions.endedAt))
-					.limit(1)
-			)[0];
 			const setSelection = {
 				id: workoutSets.id,
 				position: workoutSets.position,
@@ -1294,6 +1280,7 @@ export async function getActiveWorkoutDetail() {
 				plateConfigurationJson: workoutSets.plateConfigurationJson,
 				...sideSelection
 			};
+			const recentSessions = readRecentExerciseSessions(exercise.exerciseId, 3);
 			const plannedTargets = exercise.plannedExerciseId
 				? await db
 						.select({
@@ -1332,14 +1319,8 @@ export async function getActiveWorkoutDetail() {
 					.where(eq(workoutSets.sessionExerciseId, exercise.id))
 					.orderBy(asc(workoutSets.position))
 					.then((sets) => sets.map((set) => withSides(withBouts(set)))),
-				previousSets: previousExercise
-					? await db
-							.select({ ...setSelection })
-							.from(workoutSets)
-							.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
-							.orderBy(asc(workoutSets.position))
-							.then((sets) => sets.map((set) => withSides(withBouts(set))))
-					: []
+				previousSets: recentSessions[0]?.sets ?? [],
+				recentSessions
 			};
 		})
 	);
@@ -1693,22 +1674,6 @@ export async function getWorkoutStarterPack() {
 	const homeSuggestionIds = homeExerciseSuggestions('');
 	const lastHomeWorkout = getLastHomeWorkout();
 
-	const setSelection = {
-		id: workoutSets.id,
-		position: workoutSets.position,
-		type: workoutSets.type,
-		reps: workoutSets.reps,
-		durationSeconds: workoutSets.durationSeconds,
-		boutsJson: workoutSets.boutsJson,
-		displayWeightG: workoutSets.displayWeightG,
-		rir: workoutSets.rir,
-		rpeX10: workoutSets.rpeX10,
-		notes: workoutSets.notes,
-		barId: workoutSets.barId,
-		plateConfigurationJson: workoutSets.plateConfigurationJson,
-		...sideSelection
-	};
-
 	const completedExercises = db
 		.select({
 			exerciseId: workoutSessionExercises.exerciseId,
@@ -1741,35 +1706,26 @@ export async function getWorkoutStarterPack() {
 		plateConfigurationJson: string | null;
 		sides: SetSides | null;
 	};
+	type StarterRecentSession = {
+		sessionId: string;
+		startedAt: number;
+		endedAt: number | null;
+		name: string;
+		kind: string;
+		sets: StarterSet[];
+	};
 
-	const exerciseHistory: Record<string, { bests: Bests; previousSets: StarterSet[] }> = {};
+	const exerciseHistory: Record<
+		string,
+		{ bests: Bests; previousSets: StarterSet[]; recentSessions: StarterRecentSession[] }
+	> = {};
 
 	for (const [exerciseId, loadType] of loadTypeByExerciseId.entries()) {
-		const previousExercise = db
-			.select({ id: workoutSessionExercises.id })
-			.from(workoutSessionExercises)
-			.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
-			.where(
-				and(
-					eq(workoutSessionExercises.exerciseId, exerciseId),
-					eq(workoutSessions.status, 'completed')
-				)
-			)
-			.orderBy(desc(workoutSessions.endedAt))
-			.limit(1)
-			.get();
-		const previousSets = previousExercise
-			? db
-					.select({ ...setSelection })
-					.from(workoutSets)
-					.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
-					.orderBy(asc(workoutSets.position))
-					.all()
-					.map((set) => withSides(withBouts(set)))
-			: [];
+		const recentSessions = readRecentExerciseSessions(exerciseId, 3);
 		exerciseHistory[exerciseId] = {
 			bests: exerciseBests(exerciseId, isAssisted(loadType)),
-			previousSets
+			previousSets: recentSessions[0]?.sets ?? [],
+			recentSessions
 		};
 	}
 
@@ -1802,6 +1758,7 @@ export async function getWorkoutStarterPack() {
 			} | null;
 			bests: Bests;
 			previousSets: (typeof exerciseHistory)[string]['previousSets'];
+			recentSessions: StarterRecentSession[];
 		}[];
 	}[] = [];
 
@@ -1865,7 +1822,8 @@ export async function getWorkoutStarterPack() {
 						.all();
 					const history = exerciseHistory[row.exerciseId] ?? {
 						bests: emptyBests(),
-						previousSets: []
+						previousSets: [],
+						recentSessions: []
 					};
 					return {
 						plannedExerciseId: row.plannedExerciseId,
@@ -1891,7 +1849,8 @@ export async function getWorkoutStarterPack() {
 								}
 							: null,
 						bests: history.bests,
-						previousSets: history.previousSets
+						previousSets: history.previousSets,
+						recentSessions: history.recentSessions
 					};
 				})
 			};
@@ -1913,6 +1872,118 @@ export async function getWorkoutStarterPack() {
 		plates: platesList,
 		cachedAt: Date.now()
 	};
+}
+
+function readRecentExerciseSessions(exerciseId: string, limit = 3) {
+	const rows = db
+		.select({
+			sessionId: workoutSessions.id,
+			startedAt: workoutSessions.startedAt,
+			endedAt: workoutSessions.endedAt,
+			kind: workoutSessions.kind,
+			dayName: trainingPlanDays.name,
+			dayTitle: trainingPlanDays.title,
+			id: workoutSets.id,
+			position: workoutSets.position,
+			type: workoutSets.type,
+			reps: workoutSets.reps,
+			durationSeconds: workoutSets.durationSeconds,
+			boutsJson: workoutSets.boutsJson,
+			displayWeightG: workoutSets.displayWeightG,
+			rir: workoutSets.rir,
+			rpeX10: workoutSets.rpeX10,
+			notes: workoutSets.notes,
+			barId: workoutSets.barId,
+			plateConfigurationJson: workoutSets.plateConfigurationJson,
+			...sideSelection
+		})
+		.from(workoutSets)
+		.innerJoin(
+			workoutSessionExercises,
+			eq(workoutSets.sessionExerciseId, workoutSessionExercises.id)
+		)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.leftJoin(trainingPlanDays, eq(workoutSessions.trainingPlanDayId, trainingPlanDays.id))
+		.where(
+			and(
+				eq(workoutSessionExercises.exerciseId, exerciseId),
+				eq(workoutSessions.status, 'completed')
+			)
+		)
+		.orderBy(
+			desc(workoutSessions.startedAt),
+			asc(workoutSessionExercises.position),
+			asc(workoutSets.position)
+		)
+		.all();
+
+	const sessions = new Map<
+		string,
+		{
+			sessionId: string;
+			startedAt: number;
+			endedAt: number | null;
+			name: string;
+			kind: string;
+			sets: Array<{
+				id: string;
+				position: number;
+				type: string;
+				reps: number | null;
+				durationSeconds: number | null;
+				bouts: number[] | null;
+				displayWeightG: number | null;
+				rir: number | null;
+				rpeX10: number | null;
+				notes: string | null;
+				barId: string | null;
+				plateConfigurationJson: string | null;
+				sides: SetSides | null;
+			}>;
+		}
+	>();
+
+	for (const row of rows) {
+		let bucket = sessions.get(row.sessionId);
+		if (!bucket) {
+			if (sessions.size >= limit) break;
+			bucket = {
+				sessionId: row.sessionId,
+				startedAt: row.startedAt,
+				endedAt: row.endedAt,
+				name: sessionName(row),
+				kind: row.kind,
+				sets: []
+			};
+			sessions.set(row.sessionId, bucket);
+		}
+		bucket.sets.push(
+			withSides(
+				withBouts({
+					id: row.id,
+					position: row.position,
+					type: row.type,
+					reps: row.reps,
+					durationSeconds: row.durationSeconds,
+					boutsJson: row.boutsJson,
+					displayWeightG: row.displayWeightG,
+					rir: row.rir,
+					rpeX10: row.rpeX10,
+					notes: row.notes,
+					barId: row.barId,
+					plateConfigurationJson: row.plateConfigurationJson,
+					weightLeftG: row.weightLeftG,
+					weightRightG: row.weightRightG,
+					repsLeft: row.repsLeft,
+					repsRight: row.repsRight,
+					durationLeftSeconds: row.durationLeftSeconds,
+					durationRightSeconds: row.durationRightSeconds
+				})
+			)
+		);
+	}
+
+	return [...sessions.values()];
 }
 
 function loggedSetsInSession(sessionId: string) {

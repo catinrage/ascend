@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { errorMessage } from '$lib/errors';
 	import { setLabel, setParts, targetLabel as formatTarget } from '$lib/domain/set-label';
+	import { evaluateOverloadCue, type RecentSessionInput } from '$lib/domain/overload-cue';
 	import { suggestNextSet } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
@@ -13,6 +14,7 @@
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import ExercisePicker from '$lib/components/ExercisePicker.svelte';
+	import RecentSessionsCard from '$lib/components/workout/RecentSessionsCard.svelte';
 	import SetTrack from '$lib/components/workout/SetTrack.svelte';
 	import SetLogger, {
 		type EditedSet,
@@ -77,6 +79,7 @@
 			continuedBy?: string | null;
 			sets: WorkoutSet[];
 			previousSets: WorkoutSet[];
+			recentSessions?: RecentSessionInput[];
 		};
 		/** Part of a home workout, where every exercise is added on the day and none is skipped. */
 		home?: boolean;
@@ -126,6 +129,12 @@
 	let substituteSaving = $state(false);
 	// Carry on past the planned sets once the owner asks to.
 	let extraSets = $state(false);
+	let overloadApplied = $state(false);
+
+	$effect(() => {
+		void exercise.id;
+		overloadApplied = false;
+	});
 
 	const timed = $derived(exercise.measure === 'duration');
 	const assisted = $derived(isAssisted(exercise.loadType));
@@ -149,7 +158,42 @@
 	// Exercises added on the day by mistake are removed rather than skipped.
 	const canRemove = $derived(exercise.planned === false && exercise.sets.length === 0);
 	const loggedSets = $derived(exercise.sets);
-	const suggestion = $derived(suggestNextSet(loggedSets, exercise.previousSets, exercise.target));
+	const effectiveRecentSessions = $derived<RecentSessionInput[]>(
+		exercise.recentSessions?.length
+			? exercise.recentSessions
+			: exercise.previousSets.length
+				? [
+						{
+							sessionId: 'prev',
+							startedAt: 0,
+							name: 'Last time',
+							sets: exercise.previousSets
+						}
+					]
+				: []
+	);
+	const overloadCue = $derived(
+		evaluateOverloadCue({
+			recentSessions: effectiveRecentSessions,
+			target: exercise.target,
+			loadType: exercise.loadType,
+			measure: exercise.measure ?? 'reps'
+		})
+	);
+	const currentWorkingIndex = $derived(exercise.sets.filter((set) => set.type !== 'warmup').length);
+	const baseSuggestion = $derived(
+		suggestNextSet(loggedSets, exercise.previousSets, exercise.target)
+	);
+	const suggestion = $derived(
+		overloadApplied && doneCount === 0 && !editing && overloadCue?.trySet
+			? {
+					weightG: overloadCue.trySet.weightG,
+					reps: overloadCue.trySet.reps,
+					durationSeconds: overloadCue.trySet.durationSeconds,
+					sides: overloadCue.trySet.sides
+				}
+			: baseSuggestion
+	);
 	const compact = (set: Parameters<typeof setParts>[0]) => {
 		if (set.sides) return setLabel({ ...set, assisted });
 		const parts = setParts({ ...set, assisted });
@@ -382,7 +426,16 @@
 				{/if}
 			</div>
 		{:else}
-			{#key `${doneCount}-${editing?.id ?? ''}`}
+			{#if overloadCue && !editing}
+				<RecentSessionsCard
+					cue={overloadCue}
+					{currentWorkingIndex}
+					canApplyTry={doneCount === 0 && overloadCue.trySet !== null}
+					{overloadApplied}
+					onToggleOverload={() => (overloadApplied = !overloadApplied)}
+				/>
+			{/if}
+			{#key `${doneCount}-${editing?.id ?? ''}-${overloadApplied}`}
 				<SetLogger
 					id={exercise.id}
 					loadType={exercise.loadType}
@@ -390,7 +443,7 @@
 					unilateral={exercise.unilateral ?? false}
 					submitLabel={`Log set ${doneCount + 1}`}
 					{suggestion}
-					{lastSession}
+					lastSession={overloadCue ? null : lastSession}
 					{editing}
 					{bars}
 					{plates}

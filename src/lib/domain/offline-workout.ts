@@ -73,6 +73,7 @@ export type ActiveWorkoutExercise = {
 	originalName: string | null;
 	sets: ActiveWorkoutSet[];
 	previousSets: ActiveWorkoutSet[];
+	recentSessions?: RecentExerciseSession[];
 	planned: boolean;
 	continuedBy: string | null;
 };
@@ -110,9 +111,19 @@ export type ActiveWorkout = {
 	exercises: ActiveWorkoutExercise[];
 };
 
+export type RecentExerciseSession = {
+	sessionId: string;
+	startedAt: number;
+	endedAt: number | null;
+	name: string;
+	kind: string;
+	sets: ActiveWorkoutSet[];
+};
+
 export type ExerciseOfflineHistory = {
 	bests: Bests;
 	previousSets: ActiveWorkoutSet[];
+	recentSessions?: RecentExerciseSession[];
 };
 
 export type StarterExerciseTemplate = {
@@ -131,6 +142,7 @@ export type StarterExerciseTemplate = {
 	target: WorkoutSetTarget | null;
 	bests: Bests;
 	previousSets: ActiveWorkoutSet[];
+	recentSessions?: RecentExerciseSession[];
 };
 
 export type StarterPlanDay = {
@@ -414,10 +426,14 @@ function historyForExercise(
 	pack: WorkoutStarterPack | null
 ): ExerciseOfflineHistory {
 	const found = pack?.exerciseHistory[exerciseId];
-	if (!found) return { bests: emptyBests(), previousSets: [] };
+	if (!found) return { bests: emptyBests(), previousSets: [], recentSessions: [] };
 	return {
 		bests: structuredClone(found.bests),
-		previousSets: found.previousSets.map((set) => structuredClone(set))
+		previousSets: found.previousSets.map((set) => structuredClone(set)),
+		recentSessions: (found.recentSessions ?? []).map((session) => ({
+			...session,
+			sets: session.sets.map((set) => structuredClone(set))
+		}))
 	};
 }
 
@@ -532,6 +548,10 @@ export function createOfflineGymWorkout(
 			originalName: null,
 			sets: [],
 			previousSets: template.previousSets.map((set) => structuredClone(set)),
+			recentSessions: (template.recentSessions ?? []).map((session) => ({
+				...session,
+				sets: session.sets.map((set) => structuredClone(set))
+			})),
 			planned: true,
 			continuedBy: null
 		};
@@ -637,6 +657,7 @@ export function applyAddExercise(
 		originalName: null,
 		sets: [],
 		previousSets: history.previousSets,
+		recentSessions: history.recentSessions,
 		planned: false,
 		continuedBy: null
 	};
@@ -768,7 +789,8 @@ export function applySubstituteExercise(
 								: (exercise.originalName ?? originalOption?.name ?? exercise.name),
 							substitutionReason: restoringOriginal ? null : input.reason,
 							bests: history.bests,
-							previousSets: history.previousSets
+							previousSets: history.previousSets,
+							recentSessions: history.recentSessions
 						}
 					: exercise
 			)
@@ -814,6 +836,7 @@ export function applySubstituteExercise(
 		originalName: current.name,
 		sets: [],
 		previousSets: history.previousSets,
+		recentSessions: history.recentSessions,
 		planned: current.plannedExerciseId !== null,
 		continuedBy: null
 	};
