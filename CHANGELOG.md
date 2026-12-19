@@ -2,6 +2,14 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.2.0](https://github.com/catinrage/ascend/compare/v0.1.0...v0.2.0) (2026-12-19)
+
+### Features
+
+- **progress:** add complete per-exercise set history, charts, and practiced directory ([12f6140](https://github.com/catinrage/ascend/commit/12f6140e7d0c9f1f9ab8d51ec3245df8cce9dd6a))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.1.0...v0.2.0
+
 ## [0.1.0](https://github.com/catinrage/ascend/commits/v0.1.0) (2026-12-19)
 
 ### Features
