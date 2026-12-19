@@ -34,6 +34,7 @@ export type ExerciseSummary = {
 	name: string;
 	loadType: string;
 	measure: string;
+	unilateral: boolean;
 	category: string | null;
 	equipmentCategory: string | null;
 	level: string | null;
@@ -51,6 +52,7 @@ export function listExerciseSummaries(): ExerciseSummary[] {
 			name: exercises.name,
 			loadType: exercises.loadType,
 			measure: exercises.measure,
+			unilateral: exercises.unilateral,
 			category: exercises.category,
 			equipmentCategory: exercises.equipmentCategory,
 			level: exercises.level,
@@ -62,8 +64,9 @@ export function listExerciseSummaries(): ExerciseSummary[] {
 		.orderBy(asc(exercises.name))
 		.all();
 	const muscleNames = musclesByExercise();
-	return rows.map(({ libraryId, ...row }) => ({
+	return rows.map(({ libraryId, unilateral, ...row }) => ({
 		...row,
+		unilateral: unilateral === 1,
 		isLibrary: libraryId !== null,
 		primaryMuscles: muscleNames.get(row.id)?.primary ?? [],
 		secondaryMuscles: muscleNames.get(row.id)?.secondary ?? []

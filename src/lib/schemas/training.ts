@@ -169,10 +169,24 @@ function checkSetAmount(
 	}
 }
 
+export const startWorkoutSchema = z.object({
+	id: z.uuid().optional(),
+	planDayId: z.uuid().optional(),
+	startedAt: z.number().int().positive().optional(),
+	exerciseIds: z.record(z.string(), z.uuid()).optional()
+});
+
+export const startHomeWorkoutSchema = z.object({
+	id: z.uuid().optional(),
+	startedAt: z.number().int().positive().optional()
+});
+
 export const logWorkoutSetSchema = z
 	.object({
 		id: z.uuid(),
+		sessionId: z.uuid().optional(),
 		sessionExerciseId: z.uuid(),
+		completedAt: z.number().int().positive().optional(),
 		...setAmountShape,
 		displayWeightG: z.number().int().min(0).max(1_000_000),
 		type: setTypeSchema.default('working'),
@@ -191,6 +205,7 @@ export const logWorkoutSetSchema = z
 export const updateWorkoutSetSchema = z
 	.object({
 		id: z.uuid(),
+		sessionId: z.uuid().optional(),
 		...setAmountShape,
 		displayWeightG: z.number().int().min(0).max(1_000_000),
 		type: setTypeSchema,
@@ -202,23 +217,33 @@ export const updateWorkoutSetSchema = z
 	})
 	.superRefine(checkSetAmount);
 
-export const deleteWorkoutSetSchema = z.object({ id: z.uuid() });
+export const deleteWorkoutSetSchema = z.object({
+	id: z.uuid(),
+	sessionId: z.uuid().optional(),
+	allowMissing: z.boolean().optional()
+});
 
 export const setWorkoutExerciseSkippedSchema = z.object({
+	sessionId: z.uuid().optional(),
 	sessionExerciseId: z.uuid(),
 	skipped: z.boolean(),
 	reason: z
 		.enum(['pain', 'equipment_unavailable', 'time', 'coach_instruction', 'fatigue', 'other'])
-		.nullable()
+		.nullable(),
+	at: z.number().int().positive().optional()
 });
 
 export const substituteWorkoutExerciseSchema = z.object({
+	sessionId: z.uuid().optional(),
 	sessionExerciseId: z.uuid(),
 	exerciseId: z.uuid(),
-	reason: z.string().trim().max(300).nullable()
+	reason: z.string().trim().max(300).nullable(),
+	replacementId: z.uuid().optional(),
+	at: z.number().int().positive().optional()
 });
 
 export const updateWorkoutSessionSchema = z.object({
+	sessionId: z.uuid().optional(),
 	energyBefore: z.number().int().min(1).max(5).nullable(),
 	sleepHours: z.number().min(0).max(24).nullable(),
 	soreness: z.number().int().min(1).max(5).nullable(),
@@ -227,6 +252,8 @@ export const updateWorkoutSessionSchema = z.object({
 });
 
 export const finishWorkoutSchema = z.object({
+	sessionId: z.uuid().optional(),
+	endedAt: z.number().int().positive().optional(),
 	energyAfter: z.number().int().min(1).max(5).nullable(),
 	difficulty: z.number().int().min(1).max(5).nullable(),
 	painLevel: z.enum(['none', 'mild', 'moderate', 'severe']).nullable(),
@@ -235,11 +262,26 @@ export const finishWorkoutSchema = z.object({
 	reflection: z.string().trim().max(2000).nullable().default(null)
 });
 
-export const warmupActionSchema = z.object({ action: z.enum(['start', 'finish', 'skip']) });
+export const warmupActionSchema = z.object({
+	sessionId: z.uuid().optional(),
+	action: z.enum(['start', 'finish', 'skip']),
+	at: z.number().int().positive().optional()
+});
 
-export const addWorkoutExerciseSchema = z.object({ exerciseId: z.uuid() });
+export const addWorkoutExerciseSchema = z.object({
+	id: z.uuid().optional(),
+	sessionId: z.uuid().optional(),
+	exerciseId: z.uuid()
+});
 
-export const removeWorkoutExerciseSchema = z.object({ sessionExerciseId: z.uuid() });
+export const removeWorkoutExerciseSchema = z.object({
+	sessionId: z.uuid().optional(),
+	sessionExerciseId: z.uuid()
+});
+
+export const cancelWorkoutSchema = z.object({
+	sessionId: z.uuid().optional()
+});
 
 export const savePlanScheduleSchema = z
 	.object({

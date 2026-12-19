@@ -22,7 +22,6 @@
 	import * as Field from '$lib/components/ui/field';
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
-	import type { QueuedWorkoutSet } from '$lib/client/offline/workoutQueue';
 
 	type SkipReason =
 		'pain' | 'equipment_unavailable' | 'time' | 'coach_instruction' | 'fatigue' | 'other';
@@ -35,7 +34,7 @@
 		bars,
 		plates,
 		substitutionOptions,
-		pendingSets,
+		pendingSetIds = [],
 		position = null,
 		nextLabel,
 		alternatives = [],
@@ -83,7 +82,8 @@
 		bars: { id: string; name: string; weightG: number }[];
 		plates: { weightG: number; availableCount: number }[];
 		substitutionOptions: SearchableExercise[];
-		pendingSets: QueuedWorkoutSet[];
+		/** Set IDs saved locally that have not synced to the server yet. */
+		pendingSetIds?: string[];
 		/** Where this exercise sits in the plan, e.g. 2 of 6. */
 		position?: { index: number; total: number } | null;
 		/** Where the button after this exercise leads: `Next: Leverage Iso Row`, `Finish workout`. */
@@ -128,7 +128,7 @@
 
 	const timed = $derived(exercise.measure === 'duration');
 	const assisted = $derived(isAssisted(exercise.loadType));
-	const doneCount = $derived(exercise.sets.length + pendingSets.length);
+	const doneCount = $derived(exercise.sets.length);
 	const setCount = $derived(exercise.target?.setCount ?? null);
 	const targetReached = $derived(setCount !== null && doneCount >= setCount);
 	const showDone = $derived(targetReached && !extraSets && !editing);
@@ -146,14 +146,8 @@
 		return `Instead of ${exercise.originalName}${reason}`;
 	});
 	// Exercises added on the day by mistake are removed rather than skipped.
-	const canRemove = $derived(
-		exercise.planned === false && exercise.sets.length === 0 && pendingSets.length === 0
-	);
-	// Offline copies from before timed sets have no durationSeconds.
-	const pending = $derived(
-		pendingSets.map((set) => ({ ...set, durationSeconds: set.durationSeconds ?? null }))
-	);
-	const loggedSets = $derived([...exercise.sets, ...pending]);
+	const canRemove = $derived(exercise.planned === false && exercise.sets.length === 0);
+	const loggedSets = $derived(exercise.sets);
 	const suggestion = $derived(suggestNextSet(loggedSets, exercise.previousSets, exercise.target));
 	const compact = (set: Parameters<typeof setParts>[0]) => {
 		if (set.sides) return setLabel({ ...set, assisted });
@@ -196,7 +190,7 @@
 		!home && doneCount === 0 && !editing && Boolean(onOpen) && alternatives.length > 0
 	);
 	const otherThanNext = $derived(alternatives.filter((option) => option.id !== upNextId));
-	// Only the latest set can be deleted, and only once it is on the server.
+	// Only the latest set can be deleted (works for both synced and locally queued sets).
 	const canDeleteEditing = $derived(editing !== null && editing.id === exercise.sets.at(-1)?.id);
 
 	function selectSet(index: number) {
@@ -328,7 +322,7 @@
 	{:else}
 		{#if loggedSets.length || setCount !== null}
 			<SetTrack
-				sets={[...exercise.sets, ...pending.map((set) => ({ ...set, pending: true }))]}
+				sets={exercise.sets.map((set) => ({ ...set, pending: pendingSetIds.includes(set.id) }))}
 				{setCount}
 				{assisted}
 				current={!showDone && !exercise.continuedBy && !editing}
@@ -485,7 +479,6 @@
 					variant="ghost"
 					size="sm"
 					class="text-muted-foreground"
-					disabled={pendingSets.length > 0}
 					onclick={() => (substituteOpen = !substituteOpen)}
 				>
 					<RefreshCwIcon data-icon="inline-start" />{exercise.sets.length

@@ -32,7 +32,7 @@
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
-	import { clearLocalAscendData, listQueuedWorkoutSets } from '$lib/client/offline/workoutQueue';
+	import { clearLocalAscendData, listQueuedWorkoutActions } from '$lib/client/offline/workoutQueue';
 	import { disablePush, enablePush, pushEnabled, pushSupported } from '$lib/client/push';
 	import LockIcon from '@lucide/svelte/icons/lock';
 	import { getSettings, saveWorkoutSettings } from '$lib/features/settings/settings.remote';
@@ -148,8 +148,8 @@
 		void pushEnabled()
 			.then((enabled) => (lockScreenAlerts = enabled))
 			.catch(() => (lockScreenAlerts = false));
-		listQueuedWorkoutSets()
-			.then((sets) => (pendingOfflineSets = sets.length))
+		listQueuedWorkoutActions()
+			.then((actions) => (pendingOfflineSets = actions.length))
 			.catch(() => (pendingOfflineSets = null));
 		if (!('serviceWorker' in navigator)) serviceWorkerStatus = 'Not supported';
 		else
@@ -602,7 +602,7 @@
 			<ListRow
 				icon={HistoryIcon}
 				label="Offline queue"
-				description="Sets saved on this phone, waiting to sync."
+				description="Workout changes saved on this device, waiting to sync."
 				value={pendingOfflineSets === null
 					? '—'
 					: pendingOfflineSets === 0

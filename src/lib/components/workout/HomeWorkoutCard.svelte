@@ -7,7 +7,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { daysAgoLabel } from '$lib/domain/session-name';
-	import { startHomeWorkoutSession } from '$lib/features/workouts/workouts.remote';
+	import { offlineWorkout } from '$lib/client/offline/workoutSync.svelte';
 
 	let {
 		last,
@@ -44,7 +44,7 @@
 		starting = true;
 		error = '';
 		try {
-			await startHomeWorkoutSession({});
+			await offlineWorkout.startHomeWorkout();
 			await goto('/train/active');
 		} catch (cause) {
 			error = errorMessage(cause, 'Could not start a home workout.');

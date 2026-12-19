@@ -1,6 +1,7 @@
 import { desc, eq, and, asc, count, gte, inArray, lt, lte } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { listExerciseSummaries } from '$lib/server/library/service';
+import { listBars, listExerciseSummaries, listPlateInventory } from '$lib/server/library/service';
+import { getAppSettings } from '$lib/server/settings/service';
 import {
 	bodyWeightEntries,
 	bars,
@@ -47,6 +48,8 @@ import type {
 	logWorkoutSetSchema,
 	finishWorkoutSchema,
 	setWorkoutExerciseSkippedSchema,
+	startHomeWorkoutSchema,
+	startWorkoutSchema,
 	updateWorkoutSetSchema,
 	updateWorkoutSessionSchema
 } from '$lib/schemas/training';
@@ -783,14 +786,27 @@ export async function getActiveWorkout() {
 	return rows[0] ?? null;
 }
 
-function newSession(origin: {
-	kind: SessionKind;
-	trainingPlanId: string | null;
-	trainingPlanDayId: string | null;
-}) {
-	const timestamp = Date.now();
+function getSessionById(id: string) {
+	return db.select().from(workoutSessions).where(eq(workoutSessions.id, id)).get() ?? null;
+}
+
+async function resolveTargetSession(sessionId: string | undefined, missingMessage: string) {
+	const session = sessionId ? getSessionById(sessionId) : await getActiveWorkout();
+	if (!session) throw new UserError(missingMessage);
+	return session;
+}
+
+function newSession(
+	origin: {
+		kind: SessionKind;
+		trainingPlanId: string | null;
+		trainingPlanDayId: string | null;
+	},
+	options?: { id?: string; startedAt?: number }
+) {
+	const timestamp = options?.startedAt ?? Date.now();
 	return {
-		id: crypto.randomUUID(),
+		id: options?.id ?? crypto.randomUUID(),
 		...origin,
 		scheduledDate: timestamp,
 		arrivedAt: timestamp,
@@ -813,30 +829,43 @@ function newSession(origin: {
 }
 
 /** Starts the next scheduled day, or a specific day of the active plan when one is chosen. */
-export async function startWorkout(planDayId?: string) {
+export async function startWorkout(input?: string | typeof startWorkoutSchema._output) {
+	const opts = typeof input === 'string' ? { planDayId: input } : (input ?? {});
+	if (opts.id) {
+		const byId = getSessionById(opts.id);
+		if (byId) return byId;
+	}
 	const existing = await getActiveWorkout();
 	if (existing?.kind === 'home') {
 		throw new UserError('Finish or cancel your home workout before starting a gym workout.');
 	}
-	if (existing) return existing;
+	if (existing) {
+		if (opts.id) {
+			throw new UserError('Another workout is already in progress. Finish or cancel it first.');
+		}
+		return existing;
+	}
 
 	const resolution = await resolveToday();
 	if (!resolution.plan) throw new UserError('Create an active plan before starting a workout.');
-	if (!planDayId && resolution.restDay) {
+	if (!opts.planDayId && resolution.restDay) {
 		throw new UserError(
 			'Today is a rest day in your schedule. Choose a day on Train to train anyway.'
 		);
 	}
-	const chosenDay = planDayId
-		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === planDayId)
+	const chosenDay = opts.planDayId
+		? (await getPlanDays(resolution.plan.id)).find((day) => day.id === opts.planDayId)
 		: resolution.nextDay;
 	if (!chosenDay) throw new UserError('That day is not part of your current plan.');
 
-	const session = newSession({
-		kind: 'gym',
-		trainingPlanId: resolution.plan.id,
-		trainingPlanDayId: chosenDay.id
-	});
+	const session = newSession(
+		{
+			kind: 'gym',
+			trainingPlanId: resolution.plan.id,
+			trainingPlanDayId: chosenDay.id
+		},
+		{ id: opts.id, startedAt: opts.startedAt }
+	);
 	const planExercises = await db
 		.select()
 		.from(plannedExercises)
@@ -849,7 +878,7 @@ export async function startWorkout(planDayId?: string) {
 			tx.insert(workoutSessionExercises)
 				.values(
 					planExercises.map((exercise) => ({
-						id: crypto.randomUUID(),
+						id: opts.exerciseIds?.[exercise.id] ?? crypto.randomUUID(),
 						sessionId: session.id,
 						plannedExerciseId: exercise.id,
 						exerciseId: exercise.exerciseId,
@@ -876,13 +905,24 @@ export async function startWorkout(planDayId?: string) {
  * Starts a home workout for an off-gym day. It needs no plan and does not count as a plan
  * day: exercises are added as they are done, and the gym rotation carries on unchanged.
  */
-export async function startHomeWorkout() {
-	const existing = await getActiveWorkout();
-	if (existing?.kind === 'home') return existing;
-	if (existing) {
-		throw new UserError('Finish or cancel your gym workout before starting a home workout.');
+export async function startHomeWorkout(input?: typeof startHomeWorkoutSchema._output) {
+	if (input?.id) {
+		const byId = getSessionById(input.id);
+		if (byId) return byId;
 	}
-	const session = newSession({ kind: 'home', trainingPlanId: null, trainingPlanDayId: null });
+	const existing = await getActiveWorkout();
+	if (existing) {
+		if (!input?.id && existing.kind === 'home') return existing;
+		throw new UserError(
+			existing.kind === 'home'
+				? 'Another workout is already in progress. Finish or cancel it first.'
+				: 'Finish or cancel your gym workout before starting a home workout.'
+		);
+	}
+	const session = newSession(
+		{ kind: 'home', trainingPlanId: null, trainingPlanDayId: null },
+		{ id: input?.id, startedAt: input?.startedAt }
+	);
 	db.insert(workoutSessions).values(session).run();
 	return session;
 }
@@ -1039,8 +1079,10 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		await db.select().from(workoutSets).where(eq(workoutSets.id, input.id)).limit(1)
 	)[0];
 	if (existing) return existing;
-	const session = await getActiveWorkout();
-	if (!session) throw new UserError('Start a workout before logging sets.');
+	const session = await resolveTargetSession(
+		input.sessionId,
+		'Start a workout before logging sets.'
+	);
 	const row = (
 		await db
 			.select({
@@ -1088,7 +1130,7 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		.where(eq(workoutSets.sessionExerciseId, row.id))
 		.orderBy(desc(workoutSets.position))
 		.limit(1);
-	const timestamp = Date.now();
+	const timestamp = input.completedAt ?? Date.now();
 	const position = (current[0]?.position ?? -1) + 1;
 	const plannedSet = row.plannedExerciseId
 		? (
@@ -1145,8 +1187,10 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 }
 
 export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._output) {
-	const session = await getActiveWorkout();
-	if (!session) throw new UserError('Start a workout before changing sets.');
+	const session = await resolveTargetSession(
+		input.sessionId,
+		'Start a workout before changing sets.'
+	);
 	const existing = (
 		await db
 			.select({
@@ -1200,9 +1244,15 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 	return { ...input, updatedAt };
 }
 
-export async function deleteLatestWorkoutSet(id: string) {
-	const session = await getActiveWorkout();
-	if (!session) throw new UserError('Start a workout before changing sets.');
+export async function deleteLatestWorkoutSet(
+	id: string,
+	options?: { sessionId?: string; allowMissing?: boolean }
+) {
+	const session = options?.sessionId ? getSessionById(options.sessionId) : await getActiveWorkout();
+	if (!session) {
+		if (options?.allowMissing) return null;
+		throw new UserError('Start a workout before changing sets.');
+	}
 	const existing = (
 		await db
 			.select({
@@ -1229,7 +1279,10 @@ export async function deleteLatestWorkoutSet(id: string) {
 			.where(and(eq(workoutSets.id, id), eq(workoutSessionExercises.sessionId, session.id)))
 			.limit(1)
 	)[0];
-	if (!existing) throw new UserError('Set not found in this workout.');
+	if (!existing) {
+		if (options?.allowMissing) return null;
+		throw new UserError('Set not found in this workout.');
+	}
 	const latest = (
 		await db
 			.select({ id: workoutSets.id })
@@ -1267,8 +1320,10 @@ export async function deleteLatestWorkoutSet(id: string) {
 export async function setWorkoutExerciseSkipped(
 	input: typeof setWorkoutExerciseSkippedSchema._output
 ) {
-	const session = await getActiveWorkout();
-	if (!session) throw new UserError('Start a workout before changing exercises.');
+	const session = await resolveTargetSession(
+		input.sessionId,
+		'Start a workout before changing exercises.'
+	);
 	const exercise = (
 		await db
 			.select({ id: workoutSessionExercises.id })
@@ -1287,42 +1342,297 @@ export async function setWorkoutExerciseSkipped(
 		.set({
 			isSkipped: input.skipped ? 1 : 0,
 			skipReason: input.skipped ? input.reason : null,
-			endedAt: input.skipped ? Date.now() : null
+			endedAt: input.skipped ? (input.at ?? Date.now()) : null
 		})
 		.where(eq(workoutSessionExercises.id, exercise.id));
 	return { id: exercise.id, skipped: input.skipped };
 }
 
 export async function updateActiveWorkoutSession(input: typeof updateWorkoutSessionSchema._output) {
-	const session = await getActiveWorkout();
-	if (!session) throw new UserError('There is no active workout to update.');
+	const session = await resolveTargetSession(
+		input.sessionId,
+		'There is no active workout to update.'
+	);
 	const updatedAt = Date.now();
+	const changes = {
+		energyBefore: input.energyBefore,
+		sleepHours: input.sleepHours,
+		soreness: input.soreness,
+		motivation: input.motivation,
+		notes: input.notes
+	};
 	await db
 		.update(workoutSessions)
-		.set({ ...input, updatedAt })
+		.set({ ...changes, updatedAt })
 		.where(eq(workoutSessions.id, session.id));
-	return { id: session.id, ...input, updatedAt };
+	return { id: session.id, ...changes, updatedAt };
 }
 
 export async function finishActiveWorkout(input: typeof finishWorkoutSchema._output) {
-	const session = await getActiveWorkout();
+	const session = input.sessionId ? getSessionById(input.sessionId) : await getActiveWorkout();
 	if (!session) throw new UserError('There is no active workout to finish.');
+	if (input.sessionId && session.status === 'completed') {
+		return { id: session.id, endedAt: session.endedAt ?? input.endedAt ?? Date.now() };
+	}
 	// A home workout is only what was done, so an empty one would just be noise in history.
 	if (session.kind === 'home' && loggedSetsInSession(session.id) === 0) {
 		throw new UserError('Log at least one set before finishing, or cancel the home workout.');
 	}
-	const timestamp = Date.now();
+	const endedAt = input.endedAt ?? Date.now();
+	const updatedAt = Date.now();
 	await db
 		.update(workoutSessions)
 		.set({
-			...input,
+			energyAfter: input.energyAfter,
+			difficulty: input.difficulty,
+			painLevel: input.painLevel,
+			bodyWeightG: input.bodyWeightG,
+			satisfaction: input.satisfaction,
+			reflection: input.reflection,
 			status: 'completed',
-			endedAt: timestamp,
-			leftAt: timestamp,
-			updatedAt: timestamp
+			endedAt,
+			leftAt: endedAt,
+			updatedAt
 		})
 		.where(eq(workoutSessions.id, session.id));
-	return { id: session.id, endedAt: timestamp };
+	return { id: session.id, endedAt };
+}
+
+/**
+ * Cached bundle of plan templates, exercise library, previous sets, personal bests, bars,
+ * plates, and settings so the user can start and run any gym or home workout offline.
+ */
+export async function getWorkoutStarterPack() {
+	const [resolution, settings, barsList, platesList] = await Promise.all([
+		resolveToday(),
+		getAppSettings(),
+		listBars(),
+		listPlateInventory()
+	]);
+	const substitutionOptions = listExerciseSummaries();
+	const homeSuggestionIds = homeExerciseSuggestions('');
+	const lastHomeWorkout = getLastHomeWorkout();
+
+	const setSelection = {
+		id: workoutSets.id,
+		position: workoutSets.position,
+		type: workoutSets.type,
+		reps: workoutSets.reps,
+		durationSeconds: workoutSets.durationSeconds,
+		boutsJson: workoutSets.boutsJson,
+		displayWeightG: workoutSets.displayWeightG,
+		rir: workoutSets.rir,
+		rpeX10: workoutSets.rpeX10,
+		notes: workoutSets.notes,
+		barId: workoutSets.barId,
+		plateConfigurationJson: workoutSets.plateConfigurationJson,
+		...sideSelection
+	};
+
+	const completedExercises = db
+		.select({
+			exerciseId: workoutSessionExercises.exerciseId,
+			loadType: exercises.loadType
+		})
+		.from(workoutSessionExercises)
+		.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+		.innerJoin(exercises, eq(workoutSessionExercises.exerciseId, exercises.id))
+		.where(eq(workoutSessions.status, 'completed'))
+		.all();
+	const loadTypeByExerciseId = new Map<string, string>();
+	for (const row of completedExercises) {
+		if (!loadTypeByExerciseId.has(row.exerciseId)) {
+			loadTypeByExerciseId.set(row.exerciseId, row.loadType);
+		}
+	}
+
+	type StarterSet = {
+		id: string;
+		position: number;
+		type: string;
+		reps: number | null;
+		durationSeconds: number | null;
+		bouts: number[] | null;
+		displayWeightG: number | null;
+		rir: number | null;
+		rpeX10: number | null;
+		notes: string | null;
+		barId: string | null;
+		plateConfigurationJson: string | null;
+		sides: SetSides | null;
+	};
+
+	const exerciseHistory: Record<string, { bests: Bests; previousSets: StarterSet[] }> = {};
+
+	for (const [exerciseId, loadType] of loadTypeByExerciseId.entries()) {
+		const previousExercise = db
+			.select({ id: workoutSessionExercises.id })
+			.from(workoutSessionExercises)
+			.innerJoin(workoutSessions, eq(workoutSessionExercises.sessionId, workoutSessions.id))
+			.where(
+				and(
+					eq(workoutSessionExercises.exerciseId, exerciseId),
+					eq(workoutSessions.status, 'completed')
+				)
+			)
+			.orderBy(desc(workoutSessions.endedAt))
+			.limit(1)
+			.get();
+		const previousSets = previousExercise
+			? db
+					.select({ ...setSelection })
+					.from(workoutSets)
+					.where(eq(workoutSets.sessionExerciseId, previousExercise.id))
+					.orderBy(asc(workoutSets.position))
+					.all()
+					.map((set) => withSides(withBouts(set)))
+			: [];
+		exerciseHistory[exerciseId] = {
+			bests: exerciseBests(exerciseId, isAssisted(loadType)),
+			previousSets
+		};
+	}
+
+	let days: {
+		id: string;
+		name: string;
+		title: string | null;
+		position: number;
+		weekday: number | null;
+		exercises: {
+			plannedExerciseId: string;
+			exerciseId: string;
+			position: number;
+			name: string;
+			loadType: string;
+			measure: string;
+			unilateral: boolean;
+			plannedUnilateral: boolean;
+			restSeconds: number;
+			supersetGroup: string | null;
+			targetRir: number | null;
+			coachCue: string | null;
+			target: {
+				setCount: number;
+				minReps: number | null;
+				maxReps: number | null;
+				durationSeconds: number | null;
+				targetRir: number | null;
+				cue: string | null;
+			} | null;
+			bests: Bests;
+			previousSets: (typeof exerciseHistory)[string]['previousSets'];
+		}[];
+	}[] = [];
+
+	if (resolution.plan) {
+		const planDays = db
+			.select({
+				id: trainingPlanDays.id,
+				name: trainingPlanDays.name,
+				title: trainingPlanDays.title,
+				position: trainingPlanDays.position
+			})
+			.from(trainingPlanDays)
+			.where(eq(trainingPlanDays.planId, resolution.plan.id))
+			.orderBy(asc(trainingPlanDays.position))
+			.all();
+		const weekdays = new Map(
+			resolution.plan.scheduleMode === 'weekly'
+				? db
+						.select({ dayId: planScheduleSlots.planDayId, weekday: planScheduleSlots.weekday })
+						.from(planScheduleSlots)
+						.where(eq(planScheduleSlots.planId, resolution.plan.id))
+						.all()
+						.map((slot) => [slot.dayId, slot.weekday])
+				: []
+		);
+		days = planDays.map((day) => {
+			const rows = db
+				.select({
+					plannedExerciseId: plannedExercises.id,
+					exerciseId: plannedExercises.exerciseId,
+					position: plannedExercises.position,
+					name: exercises.name,
+					loadType: exercises.loadType,
+					measure: exercises.measure,
+					unilateral: exercises.unilateral,
+					plannedUnilateral: plannedExercises.isUnilateral,
+					restSeconds: plannedExercises.restSeconds,
+					defaultRestSeconds: exercises.defaultRestSeconds,
+					supersetGroup: plannedExercises.supersetGroup,
+					targetRir: plannedExercises.targetRir,
+					coachCue: plannedExercises.notes
+				})
+				.from(plannedExercises)
+				.innerJoin(exercises, eq(plannedExercises.exerciseId, exercises.id))
+				.where(eq(plannedExercises.planDayId, day.id))
+				.orderBy(asc(plannedExercises.position))
+				.all();
+			return {
+				...day,
+				weekday: weekdays.get(day.id) ?? null,
+				exercises: rows.map((row) => {
+					const plannedTargets = db
+						.select({
+							minReps: plannedSets.minReps,
+							maxReps: plannedSets.maxReps,
+							durationSeconds: plannedSets.targetDurationSeconds
+						})
+						.from(plannedSets)
+						.where(eq(plannedSets.plannedExerciseId, row.plannedExerciseId))
+						.orderBy(asc(plannedSets.position))
+						.all();
+					const history = exerciseHistory[row.exerciseId] ?? {
+						bests: emptyBests(),
+						previousSets: []
+					};
+					return {
+						plannedExerciseId: row.plannedExerciseId,
+						exerciseId: row.exerciseId,
+						position: row.position,
+						name: row.name,
+						loadType: row.loadType,
+						measure: row.measure,
+						unilateral: row.unilateral === 1 || row.plannedUnilateral === 1,
+						plannedUnilateral: row.plannedUnilateral === 1,
+						restSeconds: row.restSeconds ?? row.defaultRestSeconds,
+						supersetGroup: row.supersetGroup,
+						targetRir: row.targetRir,
+						coachCue: row.coachCue,
+						target: plannedTargets.length
+							? {
+									setCount: plannedTargets.length,
+									minReps: plannedTargets[0].minReps,
+									maxReps: plannedTargets[0].maxReps,
+									durationSeconds: plannedTargets[0].durationSeconds,
+									targetRir: row.targetRir,
+									cue: row.coachCue
+								}
+							: null,
+						bests: history.bests,
+						previousSets: history.previousSets
+					};
+				})
+			};
+		});
+	}
+
+	return {
+		plan: resolution.plan,
+		nextDayId: resolution.nextDay?.id ?? null,
+		restDay: resolution.restDay,
+		lastSession: resolution.lastSession,
+		lastHomeWorkout,
+		days,
+		substitutionOptions,
+		exerciseHistory,
+		homeSuggestionIds,
+		settings,
+		bars: barsList,
+		plates: platesList,
+		cachedAt: Date.now()
+	};
 }
 
 function loggedSetsInSession(sessionId: string) {

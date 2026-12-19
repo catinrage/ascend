@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import BottomNav from '$lib/components/BottomNav.svelte';
 	import MiniRestTimer from '$lib/components/MiniRestTimer.svelte';
 	import NetworkStatus from '$lib/components/NetworkStatus.svelte';
+	import { mountOfflineWorkoutSync } from '$lib/client/offline/workoutSync.svelte';
 
 	let { children } = $props();
+
+	onMount(() => mountOfflineWorkoutSync());
 
 	// Each top-level block of a page's <main> rises in, one after another, when the page mounts.
 	// Data refreshes keep the same elements, so they do not replay the entrance.

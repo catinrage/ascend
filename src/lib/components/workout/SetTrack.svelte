@@ -8,7 +8,7 @@
 		durationSeconds: number | null;
 		displayWeightG: number | null;
 		bouts?: number[] | null;
-		/** Saved on this device, not yet synced: it cannot be edited yet. */
+		/** Saved on this device, not yet synced. */
 		pending?: boolean;
 	};
 
@@ -44,7 +44,6 @@
 			<li class="min-w-[4.75rem] flex-1 snap-start">
 				<button
 					type="button"
-					disabled={set.pending}
 					aria-label={`Set ${index + 1}: ${parts.load ?? ''} ${parts.amount}. Edit`}
 					aria-pressed={selected === index}
 					onclick={() => onSelect(index)}

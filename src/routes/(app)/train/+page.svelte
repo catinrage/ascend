@@ -4,25 +4,50 @@
 	import CalendarCheckIcon from '@lucide/svelte/icons/calendar-check';
 	import CalendarPlusIcon from '@lucide/svelte/icons/calendar-plus';
 	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
+	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import ListGroup from '$lib/components/list/ListGroup.svelte';
 	import ListRow from '$lib/components/list/ListRow.svelte';
+	import * as Alert from '$lib/components/ui/alert';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import HomeWorkoutCard from '$lib/components/workout/HomeWorkoutCard.svelte';
+	import { buildOfflineTrainOverview } from '$lib/domain/offline-workout';
 	import { WEEKDAY_NAMES, whenLabel } from '$lib/domain/schedule';
+	import { offlineWorkout } from '$lib/client/offline/workoutSync.svelte';
 	import { getTrainOverview } from '$lib/features/training/training.remote';
-	import { startActiveWorkout } from '$lib/features/workouts/workouts.remote';
 
-	const data = $derived(await getTrainOverview());
+	const serverResult = $derived(
+		await getTrainOverview().then(
+			(value) => ({ reachable: true as const, value }),
+			() => ({ reachable: false as const, value: null })
+		)
+	);
+	const activeWorkout = $derived(
+		offlineWorkout.resolveActiveSummary(
+			serverResult.value?.activeWorkout ?? null,
+			serverResult.reachable
+		)
+	);
+	const data = $derived(
+		serverResult.value
+			? { ...serverResult.value, activeWorkout }
+			: buildOfflineTrainOverview(offlineWorkout.starterPack, activeWorkout)
+	);
 	const weekly = $derived(data.overview?.plan.scheduleMode === 'weekly');
 	// On a rest day the next scheduled session is marked instead of today's.
 	const markedDayId = $derived(data.nextDayId ?? data.restDay?.id ?? null);
+
+	$effect(() => {
+		if (serverResult.reachable) {
+			void offlineWorkout.refreshStarterPack();
+		}
+	});
 
 	function dayDescription(day: { exerciseCount: number; weekday: number | null }) {
 		const exercises =
@@ -40,7 +65,7 @@
 		startingDayId = planDayId;
 		message = '';
 		try {
-			await startActiveWorkout({ planDayId });
+			await offlineWorkout.startGymWorkout(planDayId);
 			await goto('/train/active');
 		} catch (error) {
 			message = errorMessage(error, 'Could not start the workout.');
@@ -75,6 +100,16 @@
 				{/if}
 			</p>
 		</header>
+
+		{#if offlineWorkout.pendingFinishCount > 0}
+			<Alert.Root>
+				<CloudOffIcon />
+				<Alert.Description>
+					Workout finished and saved on this device. It will appear in History automatically once
+					connection returns.
+				</Alert.Description>
+			</Alert.Root>
+		{/if}
 
 		{#if data.activeWorkout}
 			<Card.Root class="border-primary/40">

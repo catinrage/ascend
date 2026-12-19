@@ -2,7 +2,7 @@
 	import { errorMessage } from '$lib/errors';
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -12,6 +12,7 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import UndoIcon from '@lucide/svelte/icons/undo-2';
+	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -29,26 +30,17 @@
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
 	import { nextExercise, otherOpenExercises, supersetStep } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
-	import type { SetSides } from '$lib/domain/sides';
 	import { addToBests, newRecords } from '$lib/domain/records';
 	import { createScreenWakeLock, primeAlertSound, timerAlert } from '$lib/client/alerts';
 	import { pushEnabled } from '$lib/client/push';
 	import { cancelRestAlert, scheduleRestAlert } from '$lib/features/push/push.remote';
-	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import { setLabel, setParts, targetLabel } from '$lib/domain/set-label';
 	import { page } from '$app/state';
 	import { getBars, getPlateInventory } from '$lib/features/library/library.remote';
 	import { getSettings } from '$lib/features/settings/settings.remote';
 	import { HOME_WORKOUT_NAME } from '$lib/domain/session-name';
-	import {
-		clearActiveWorkoutSnapshot,
-		getActiveWorkoutSnapshot,
-		listQueuedWorkoutSets,
-		queueWorkoutSet,
-		removeQueuedWorkoutSet,
-		saveActiveWorkoutSnapshot,
-		type QueuedWorkoutSet
-	} from '$lib/client/offline/workoutQueue';
+	import type { ActiveWorkout, DeletedWorkoutSet, SkipReason } from '$lib/domain/offline-workout';
+	import { offlineWorkout } from '$lib/client/offline/workoutSync.svelte';
 	import {
 		extendTimer,
 		formatClock,
@@ -56,22 +48,7 @@
 		startTimer,
 		type TimerState
 	} from '$lib/domain/timer';
-	import {
-		finishWorkout,
-		cancelWorkout,
-		editWorkoutSet,
-		getActiveWorkoutDetailData,
-		logSet,
-		removeLatestWorkoutSet,
-		replaceWorkoutExercise,
-		addExerciseToWorkout,
-		removeExerciseFromWorkout,
-		saveWorkoutSessionDetails,
-		setWarmup,
-		startActiveWorkout,
-		startHomeWorkoutSession,
-		toggleExerciseSkipped
-	} from '$lib/features/workouts/workouts.remote';
+	import { getActiveWorkoutDetailData } from '$lib/features/workouts/workouts.remote';
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
 	const [serverResult, settings, bars, plates] = $derived(
@@ -85,10 +62,19 @@
 			getPlateInventory().catch(() => [])
 		])
 	);
-	const serverWorkout = $derived(serverResult.value);
-	type ActiveWorkout = NonNullable<typeof serverWorkout>;
-	let offlineWorkout = $state<ActiveWorkout | null>(null);
-	const workout = $derived(serverWorkout ?? offlineWorkout);
+	const serverWorkout = $derived(serverResult.value as ActiveWorkout | null);
+	const workout = $derived<ActiveWorkout | null>(
+		!offlineWorkout.hydrated
+			? serverWorkout
+			: !serverResult.reachable || offlineWorkout.syncing || offlineWorkout.queuedActions.length > 0
+				? offlineWorkout.activeWorkout
+				: serverWorkout
+	);
+	const effectiveSettings = $derived(settings ?? offlineWorkout.starterPack?.settings ?? null);
+	const effectiveBars = $derived(bars.length ? bars : (offlineWorkout.starterPack?.bars ?? []));
+	const effectivePlates = $derived(
+		plates.length ? plates : (offlineWorkout.starterPack?.plates ?? [])
+	);
 	const restTimerStorageKey = 'ascend:rest-timer';
 	const REST_END_BUZZ_WINDOW_MS = 3000;
 	const wakeLock = createScreenWakeLock();
@@ -99,9 +85,6 @@
 	let message = $state('');
 	let restTimer = $state<TimerState | null>(null);
 	let now = $state(Date.now());
-	let pendingSets = $state<QueuedWorkoutSet[]>([]);
-	let syncing = $state(false);
-	let syncMessage = $state('');
 	let undoing = $state(false);
 	let readinessOpen = $state(false);
 	// Bests beaten by the set just logged, shown until the next set.
@@ -122,17 +105,12 @@
 	const selected = $derived(
 		workout?.exercises.find((exercise) => exercise.id === selectedId) ?? null
 	);
-	const pendingCounts = $derived(
-		Object.fromEntries(
-			(workout?.exercises ?? []).map((exercise) => [
-				exercise.id,
-				currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id).length
-			])
-		)
-	);
-	const selectedDoneCount = $derived(
-		selected ? selected.sets.length + (pendingCounts[selected.id] ?? 0) : 0
-	);
+	// Local snapshots already hold all logged sets (both synced and pending), so flow helpers
+	// must not double-count queued sets.
+	const pendingCounts: Record<string, number> = {};
+	const activePendingCount = $derived(workout ? offlineWorkout.pendingCountFor(workout.id) : 0);
+	const activePendingSetIds = $derived(workout ? offlineWorkout.pendingSetIdsFor(workout.id) : []);
+	const selectedDoneCount = $derived(selected ? selected.sets.length : 0);
 	const plannedExercises = $derived(
 		(workout?.exercises ?? []).filter(
 			(exercise) => exercise.planned !== false && !exercise.continuedBy
@@ -178,9 +156,7 @@
 	// The set just logged and what follows it, shown while resting.
 	const restContext = $derived.by(() => {
 		if (!selected) return null;
-		const latest =
-			currentPendingSets.filter((set) => set.sessionExerciseId === selected.id).at(-1) ??
-			selected.sets.at(-1);
+		const latest = selected.sets.at(-1);
 		if (!latest) return null;
 		const setCount = selected.target?.setCount ?? null;
 		const number = selectedDoneCount;
@@ -213,9 +189,7 @@
 					}
 				: // The next set starts from the one just done.
 					{ title: `Set ${number + 1}${setCount ? ` of ${setCount}` : ''}`, detail: amount };
-		// Only a set already on the server can be taken back from here.
-		const undoId = 'position' in latest ? latest.id : null;
-		return { logged, upNext, undoId };
+		return { logged, upNext, undoId: latest.id };
 	});
 	const finishSummary = $derived.by(() => {
 		if (!workout) return '';
@@ -224,46 +198,36 @@
 		const minutes = Math.max(1, Math.round(sessionElapsed / 60_000));
 		return `${trained} ${trained === 1 ? 'exercise' : 'exercises'} · ${sets} ${sets === 1 ? 'set' : 'sets'} · ${minutes} min`;
 	});
-	let lastDeletedSet = $state<{
-		id: string;
-		sessionExerciseId: string;
-		reps: number | null;
-		durationSeconds: number | null;
-		bouts: number[] | null;
-		displayWeightG: number;
-		type: 'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
-		rir: number | null;
-		rpeX10: number | null;
-		notes: string | null;
-		barId: string | null;
-		platesPerSideG: number[] | null;
-		sides: SetSides | null;
-	} | null>(null);
+	let lastDeletedSet = $state<DeletedWorkoutSet | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const resting = $derived(restTimer !== null && restRemaining > 0);
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
-	const currentPendingSets = $derived(
-		workout ? pendingSets.filter((set) => set.sessionId === workout.id) : []
-	);
 	const loggedSetCount = $derived(
-		(workout?.exercises ?? []).reduce((total, exercise) => total + exercise.sets.length, 0) +
-			currentPendingSets.length
+		(workout?.exercises ?? []).reduce((total, exercise) => total + exercise.sets.length, 0)
+	);
+	const syncMessage = $derived(
+		offlineWorkout.lastSyncError ||
+			offlineWorkout.justSyncedNotice ||
+			(activePendingCount > 0 && !offlineWorkout.online
+				? 'Changes are saved locally and will sync when connection returns.'
+				: '')
 	);
 
 	$effect(() => {
-		if (!serverResult.reachable) return;
-		if (serverWorkout) void saveActiveWorkoutSnapshot(serverWorkout);
-		else {
-			offlineWorkout = null;
-			void clearActiveWorkoutSnapshot();
-		}
+		const reachable = serverResult.reachable;
+		const detail = serverWorkout;
+		const isHydrated = offlineWorkout.hydrated;
+		const isSyncing = offlineWorkout.syncing;
+		const pendingCount = offlineWorkout.queuedActions.length;
+		if (!reachable || !isHydrated || isSyncing || pendingCount > 0) return;
+		untrack(() => offlineWorkout.reconcileWithServer(detail));
 	});
 
 	// When a rest runs out: chime and buzz (if it just happened, not on reopening later) and
 	// clear it. The server's push covers a locked phone.
 	$effect(() => {
 		if (!restTimer || restRemaining > 0) return;
-		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) timerAlert(settings);
+		if (now - restTimer.endsAt < REST_END_BUZZ_WINDOW_MS) timerAlert(effectiveSettings);
 		restTimer = null;
 		localStorage.removeItem(restTimerStorageKey);
 		openNextRound();
@@ -271,7 +235,7 @@
 
 	// The screen stays on through the workout, as the setting asks.
 	$effect(() => {
-		void wakeLock.sync(Boolean(workout) && settings?.wakeLockDuringWorkout !== 0);
+		void wakeLock.sync(Boolean(workout) && effectiveSettings?.wakeLockDuringWorkout !== 0);
 	});
 
 	onMount(() => {
@@ -287,72 +251,30 @@
 			}
 		}
 		const interval = window.setInterval(() => (now = Date.now()), 250);
-		const handleOnline = () => void syncQueuedSets();
-		window.addEventListener('online', handleOnline);
 		// The browser drops the wake lock whenever the page is hidden.
 		const handleVisibility = () =>
-			void wakeLock.sync(Boolean(workout) && settings?.wakeLockDuringWorkout !== 0);
+			void wakeLock.sync(Boolean(workout) && effectiveSettings?.wakeLockDuringWorkout !== 0);
 		document.addEventListener('visibilitychange', handleVisibility);
 		void pushEnabled().then((enabled) => (lockScreenAlerts = enabled));
-		void getActiveWorkoutSnapshot<ActiveWorkout>().then((snapshot) => {
-			if (!serverResult.reachable && snapshot) offlineWorkout = snapshot;
-		});
-		void refreshPendingSets().then(() => syncQueuedSets());
+		void offlineWorkout.ensureHydrated();
+		if (serverResult.reachable) {
+			void offlineWorkout.refreshStarterPack();
+		}
 		return () => {
 			window.clearInterval(interval);
-			window.removeEventListener('online', handleOnline);
 			document.removeEventListener('visibilitychange', handleVisibility);
 			void wakeLock.sync(false);
 		};
 	});
 
-	async function refreshPendingSets() {
-		pendingSets = await listQueuedWorkoutSets();
-	}
-
-	async function syncQueuedSets() {
-		if (syncing || !navigator.onLine) return;
-		syncing = true;
-		let synced = 0;
-		try {
-			for (const queued of await listQueuedWorkoutSets()) {
-				await logSet({
-					id: queued.id,
-					sessionExerciseId: queued.sessionExerciseId,
-					reps: queued.reps,
-					durationSeconds: queued.durationSeconds ?? null,
-					bouts: queued.bouts ?? null,
-					displayWeightG: queued.displayWeightG,
-					type: queued.type,
-					rir: queued.rir,
-					rpeX10: queued.rpeX10,
-					notes: queued.notes,
-					barId: queued.barId,
-					platesPerSideG: queued.platesPerSideG,
-					sides: queued.sides ?? null
-				});
-				await removeQueuedWorkoutSet(queued.id);
-				synced += 1;
-			}
-			await refreshPendingSets();
-			if (synced > 0) {
-				syncMessage = `${synced} locally saved ${synced === 1 ? 'set' : 'sets'} synced.`;
-				await invalidateAll();
-			}
-		} catch {
-			await refreshPendingSets();
-			syncMessage = 'Sets are saved locally and will retry automatically.';
-		} finally {
-			syncing = false;
-		}
-	}
-
 	async function start() {
 		busy = true;
 		message = '';
 		try {
-			await startActiveWorkout({});
-			await invalidateAll();
+			await offlineWorkout.startGymWorkout();
+			if (navigator.onLine && offlineWorkout.queuedActions.length === 0) {
+				await invalidateAll();
+			}
 		} catch (error) {
 			message = errorMessage(
 				error,
@@ -367,8 +289,10 @@
 		busy = true;
 		message = '';
 		try {
-			await startHomeWorkoutSession({});
-			await invalidateAll();
+			await offlineWorkout.startHomeWorkout();
+			if (navigator.onLine && offlineWorkout.queuedActions.length === 0) {
+				await invalidateAll();
+			}
 		} catch (error) {
 			message = errorMessage(error, 'Could not start a home workout.');
 		} finally {
@@ -377,19 +301,18 @@
 	}
 
 	async function finish(details: FinishDetails) {
+		if (!workout) return;
 		busy = true;
 		finishError = '';
 		try {
-			await syncQueuedSets();
-			if (currentPendingSets.length > 0) {
-				finishError = 'Reconnect so locally saved sets can sync before finishing this workout.';
-				return;
-			}
-			const completed = await finishWorkout(details);
+			const result = await offlineWorkout.finish(workout, details);
 			clearRest();
-			await clearActiveWorkoutSnapshot();
 			finishOpen = false;
-			await goto(`/train/history/${completed.id}`);
+			if (result.mode === 'synced') {
+				await goto(`/train/history/${result.id}`);
+			} else {
+				await goto('/train');
+			}
 		} catch (error) {
 			finishError = errorMessage(error, 'Could not finish workout.');
 		} finally {
@@ -397,18 +320,18 @@
 		}
 	}
 
-	/** Deletes a workout started by accident, including sets still waiting to sync. */
+	/** Deletes a workout started by accident, including actions still waiting to sync. */
 	async function cancel() {
 		if (!workout) return;
 		busy = true;
 		cancelError = '';
 		try {
-			await cancelWorkout({});
-			for (const set of currentPendingSets) await removeQueuedWorkoutSet(set.id);
-			await clearActiveWorkoutSnapshot();
+			await offlineWorkout.cancel(workout);
 			clearRest();
 			cancelOpen = false;
-			await invalidateAll();
+			if (navigator.onLine && offlineWorkout.queuedActions.length === 0) {
+				await invalidateAll();
+			}
 			await goto('/train');
 		} catch (error) {
 			cancelError = errorMessage(error, 'Could not cancel the workout.');
@@ -422,7 +345,6 @@
 		message = '';
 		try {
 			await action();
-			await invalidateAll();
 			return true;
 		} catch (error) {
 			message = errorMessage(error, fallback);
@@ -433,15 +355,22 @@
 	}
 
 	function warmup(action: 'start' | 'finish' | 'skip') {
-		return runWorkoutAction(() => setWarmup({ action }), 'Could not update the warm-up.');
+		if (!workout) return Promise.resolve(false);
+		const current = workout;
+		return runWorkoutAction(
+			() => offlineWorkout.warmup(current, action),
+			'Could not update the warm-up.'
+		);
 	}
 
 	async function addExercise(exerciseId: string) {
+		if (!workout) return;
+		const current = workout;
 		let addedId = '';
 		const ok = await runWorkoutAction(async () => {
-			addedId = (await addExerciseToWorkout({ exerciseId })).id;
+			addedId = await offlineWorkout.addExercise(current, exerciseId);
 		}, 'Could not add the exercise.');
-		if (ok) await openExercise(addedId);
+		if (ok && addedId) await openExercise(addedId);
 	}
 
 	function openExercise(id: string | null) {
@@ -449,8 +378,8 @@
 	}
 
 	async function removeExercise(sessionExerciseId: string) {
-		await removeExerciseFromWorkout({ sessionExerciseId });
-		await invalidateAll();
+		if (!workout) return;
+		await offlineWorkout.removeExercise(workout, sessionExerciseId);
 		await openExercise(null);
 	}
 
@@ -458,35 +387,19 @@
 		if (!workout) throw new Error('No active workout was found.');
 		lastDeletedSet = null;
 		// Still inside the tap, so the chime may play when this rest ends.
-		void primeAlertSound(settings);
+		void primeAlertSound(effectiveSettings);
 		latestRecords = recordsFor(input);
-		const queued = {
-			id: crypto.randomUUID(),
-			sessionId: workout.id,
-			...input,
-			queuedAt: Date.now()
-		};
-		await queueWorkoutSet(queued);
-		pendingSets = [...pendingSets, queued];
+		const saved = await offlineWorkout.logSet(workout, input, effectiveBars);
 		// The set is safe on this device, so rest starts now even if the upload is slow. In a
 		// superset the partner comes straight after, and the rest waits for the round's end.
-		const exercise = workout.exercises.find((item) => item.id === input.sessionExerciseId);
-		const step = supersetStep(workout.exercises, input.sessionExerciseId, pendingCounts);
-		if (step && (!step.rest || settings?.autoStartRestTimer === 0)) {
+		const exercise = saved.workout.exercises.find((item) => item.id === input.sessionExerciseId);
+		const step = supersetStep(saved.workout.exercises, input.sessionExerciseId, pendingCounts);
+		if (step && (!step.rest || effectiveSettings?.autoStartRestTimer === 0)) {
 			afterRest = null;
 			void openExercise(step.next.id);
 		} else {
 			afterRest = step?.next.id ?? null;
 			startRest(exercise?.restSeconds ?? DEFAULT_REST_SECONDS);
-		}
-		try {
-			await logSet({ id: queued.id, ...input });
-			await removeQueuedWorkoutSet(queued.id);
-			await refreshPendingSets();
-			syncMessage = '';
-			await invalidateAll();
-		} catch {
-			syncMessage = 'Set saved locally. It will sync when connection returns.';
 		}
 	}
 
@@ -497,11 +410,7 @@
 		if (!exercise?.bests) return null;
 		const options = { assisted: isAssisted(exercise.loadType) };
 		const bests = structuredClone(exercise.bests);
-		const today = [
-			...exercise.sets,
-			...currentPendingSets.filter((set) => set.sessionExerciseId === exercise.id)
-		];
-		for (const set of today) {
+		for (const set of exercise.sets) {
 			addToBests(bests, { ...set, durationSeconds: set.durationSeconds ?? null }, options);
 		}
 		const labels = newRecords(bests, input, options).map((record) => record.label);
@@ -510,7 +419,7 @@
 	}
 
 	function startRest(seconds: number) {
-		if (settings?.autoStartRestTimer === 0) return;
+		if (effectiveSettings?.autoStartRestTimer === 0) return;
 		now = Date.now();
 		saveRestTimer(startTimer(seconds * 1000, now));
 	}
@@ -577,11 +486,10 @@
 	async function toggleSkip(
 		sessionExerciseId: string,
 		skipped: boolean,
-		reason:
-			'pain' | 'equipment_unavailable' | 'time' | 'coach_instruction' | 'fatigue' | 'other' | null
+		reason: SkipReason | null
 	) {
-		await toggleExerciseSkipped({ sessionExerciseId, skipped, reason });
-		await invalidateAll();
+		if (!workout) return;
+		await offlineWorkout.toggleSkip(workout, sessionExerciseId, skipped, reason);
 	}
 
 	async function substituteExercise(
@@ -589,29 +497,33 @@
 		exerciseId: string,
 		reason: string | null
 	) {
-		const replacement = await replaceWorkoutExercise({ sessionExerciseId, exerciseId, reason });
-		await invalidateAll();
+		if (!workout) return;
+		const replacement = await offlineWorkout.substituteExercise(
+			workout,
+			sessionExerciseId,
+			exerciseId,
+			reason
+		);
 		// Switching mid-way creates a new entry for the remaining sets; continue there.
 		if (replacement.id !== sessionExerciseId) await openExercise(replacement.id);
 	}
 
 	async function updateSet(input: SetValues & { id: string }) {
-		await editWorkoutSet(input);
-		await invalidateAll();
+		if (!workout) return;
+		await offlineWorkout.updateSet(workout, input, effectiveBars);
 	}
 
 	async function removeSet(id: string) {
-		lastDeletedSet = await removeLatestWorkoutSet({ id });
-		await invalidateAll();
+		if (!workout) return;
+		lastDeletedSet = await offlineWorkout.deleteSet(workout, id);
 	}
 
 	async function undoRemoveSet() {
-		if (!lastDeletedSet) return;
+		if (!workout || !lastDeletedSet) return;
 		undoing = true;
 		try {
-			await logSet(lastDeletedSet);
+			await offlineWorkout.restoreDeletedSet(workout, lastDeletedSet, effectiveBars);
 			lastDeletedSet = null;
-			await invalidateAll();
 		} finally {
 			undoing = false;
 		}
@@ -624,8 +536,8 @@
 		motivation: number | null;
 		notes: string | null;
 	}) {
-		await saveWorkoutSessionDetails(input);
-		await invalidateAll();
+		if (!workout) return;
+		await offlineWorkout.saveSessionDetails(workout, input);
 	}
 </script>
 
@@ -677,8 +589,7 @@
 						><ArrowLeftIcon data-icon="inline-start" />All exercises</Button
 					>
 					<span class="text-muted-foreground flex items-center gap-2 text-xs tabular-nums">
-						{#if currentPendingSets.length}<Badge variant="secondary"
-								>{currentPendingSets.length} queued</Badge
+						{#if activePendingCount}<Badge variant="secondary">{activePendingCount} queued</Badge
 							>{/if}
 						{home ? HOME_WORKOUT_NAME : (workout.dayName ?? 'Workout')} · {formatClock(
 							sessionElapsed
@@ -688,9 +599,12 @@
 			{:else}
 				<header class="flex flex-col gap-1">
 					<div class="flex items-center justify-between gap-3">
-						<Badge>{serverResult.reachable ? 'ACTIVE SESSION' : 'OFFLINE MIRROR'}</Badge>
-						{#if currentPendingSets.length}<Badge variant="secondary"
-								>{currentPendingSets.length} queued</Badge
+						<Badge>
+							{activePendingCount > 0 || !serverResult.reachable
+								? 'OFFLINE SESSION'
+								: 'ACTIVE SESSION'}
+						</Badge>
+						{#if activePendingCount}<Badge variant="secondary">{activePendingCount} queued</Badge
 							>{/if}
 					</div>
 					<h1 class="text-3xl font-semibold tracking-tight">
@@ -760,12 +674,10 @@
 							<WorkoutExerciseCard
 								exercise={selected}
 								{home}
-								{bars}
-								{plates}
+								bars={effectiveBars}
+								plates={effectivePlates}
 								substitutionOptions={workout.substitutionOptions}
-								pendingSets={currentPendingSets.filter(
-									(set) => set.sessionExerciseId === selected.id
-								)}
+								pendingSetIds={activePendingSetIds}
 								position={selectedPosition}
 								{nextLabel}
 								{alternatives}
@@ -804,7 +716,7 @@
 						{home}
 						suggestionIds={workout.homeSuggestionIds ?? []}
 						library={workout.substitutionOptions}
-						disabled={busy || !serverResult.reachable}
+						disabled={busy}
 						onAdd={addExercise}
 					/>
 					<Button class="w-full" disabled={busy} onclick={() => (finishOpen = true)}
@@ -813,7 +725,7 @@
 					<Button
 						variant="ghost"
 						class="text-destructive w-full"
-						disabled={busy || !serverResult.reachable}
+						disabled={busy}
 						onclick={() => (cancelOpen = true)}>Cancel workout</Button
 					>
 				{/if}

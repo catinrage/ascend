@@ -1,5 +1,4 @@
 import { command, query } from '$app/server';
-import { z } from 'zod';
 import {
 	finishActiveWorkout,
 	deleteLatestWorkoutSet,
@@ -12,6 +11,7 @@ import {
 	getPersonalRecords,
 	getWorkoutHistory,
 	getWorkoutSessionDetail,
+	getWorkoutStarterPack,
 	getToday,
 	logWorkoutSet,
 	setWorkoutExerciseSkipped,
@@ -28,10 +28,13 @@ import {
 	updateWarmup
 } from '$lib/server/workouts/flow';
 import {
+	cancelWorkoutSchema,
 	logWorkoutSetSchema,
 	deleteWorkoutSetSchema,
 	finishWorkoutSchema,
 	setWorkoutExerciseSkippedSchema,
+	startHomeWorkoutSchema,
+	startWorkoutSchema,
 	substituteWorkoutExerciseSchema,
 	addWorkoutExerciseSchema,
 	removeWorkoutExerciseSchema,
@@ -65,11 +68,11 @@ export const getWorkoutSessionDetailData = query(uuidSchema, async (sessionId) =
 );
 
 export const getActiveWorkoutDetailData = query(async () => getActiveWorkoutDetail());
-export const startActiveWorkout = command(
-	z.object({ planDayId: z.uuid().optional() }),
-	async ({ planDayId }) => startWorkout(planDayId)
+export const getWorkoutStarterPackData = query(async () => getWorkoutStarterPack());
+export const startActiveWorkout = command(startWorkoutSchema, async (input) => startWorkout(input));
+export const startHomeWorkoutSession = command(startHomeWorkoutSchema, async (input) =>
+	startHomeWorkout(input)
 );
-export const startHomeWorkoutSession = command(z.object({}), async () => startHomeWorkout());
 export const finishWorkout = command(finishWorkoutSchema, async (input) =>
 	finishActiveWorkout(input)
 );
@@ -77,8 +80,11 @@ export const logSet = command(logWorkoutSetSchema, async (input) => logWorkoutSe
 export const editWorkoutSet = command(updateWorkoutSetSchema, async (input) =>
 	updateWorkoutSet(input)
 );
-export const removeLatestWorkoutSet = command(deleteWorkoutSetSchema, async ({ id }) =>
-	deleteLatestWorkoutSet(id)
+export const removeLatestWorkoutSet = command(deleteWorkoutSetSchema, async (input) =>
+	deleteLatestWorkoutSet(input.id, {
+		sessionId: input.sessionId,
+		allowMissing: input.allowMissing
+	})
 );
 export const toggleExerciseSkipped = command(setWorkoutExerciseSkippedSchema, async (input) =>
 	setWorkoutExerciseSkipped(input)
@@ -97,4 +103,6 @@ export const addExerciseToWorkout = command(addWorkoutExerciseSchema, async (inp
 export const removeExerciseFromWorkout = command(removeWorkoutExerciseSchema, async (input) =>
 	removeWorkoutExercise(input)
 );
-export const cancelWorkout = command(z.object({}), async () => cancelActiveWorkout());
+export const cancelWorkout = command(cancelWorkoutSchema, async (input) =>
+	cancelActiveWorkout(input)
+);

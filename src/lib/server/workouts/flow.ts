@@ -23,6 +23,16 @@ async function requireActiveWorkout(action: string) {
 	return session;
 }
 
+function getSessionById(id: string) {
+	return db.select().from(workoutSessions).where(eq(workoutSessions.id, id)).get() ?? null;
+}
+
+async function requireTargetSession(sessionId: string | undefined, action: string) {
+	const session = sessionId ? getSessionById(sessionId) : await getActiveWorkout();
+	if (!session) throw new UserError(`Start a workout before ${action}.`);
+	return session;
+}
+
 function requireSessionExercise(sessionId: string, id: string) {
 	const row = db
 		.select()
@@ -57,17 +67,33 @@ function loggedSetCount(sessionExerciseId: string) {
 
 /** Starts, finishes or skips the warm-up that opens every workout. */
 export async function updateWarmup(input: typeof warmupActionSchema._output) {
-	const session = await requireActiveWorkout('warming up');
-	if (session.warmupEndedAt !== null) throw new UserError('The warm-up is already done.');
-	const now = Date.now();
+	const session = await requireTargetSession(input.sessionId, 'warming up');
+	if (input.action === 'start' && session.warmupStartedAt !== null) {
+		return { id: session.id, warmupStartedAt: session.warmupStartedAt };
+	}
+	if (session.warmupEndedAt !== null) {
+		if (
+			(input.action === 'finish' && session.warmupStartedAt !== null) ||
+			(input.action === 'skip' && session.warmupStartedAt === null) ||
+			input.at !== undefined
+		) {
+			return {
+				id: session.id,
+				warmupStartedAt: session.warmupStartedAt,
+				warmupEndedAt: session.warmupEndedAt
+			};
+		}
+		throw new UserError('The warm-up is already done.');
+	}
+	const at = input.at ?? Date.now();
 	const changes =
 		input.action === 'start'
-			? { warmupStartedAt: session.warmupStartedAt ?? now }
+			? { warmupStartedAt: session.warmupStartedAt ?? at }
 			: input.action === 'finish'
-				? { warmupEndedAt: now }
-				: { warmupStartedAt: null, warmupEndedAt: now };
+				? { warmupEndedAt: at }
+				: { warmupStartedAt: null, warmupEndedAt: at };
 	db.update(workoutSessions)
-		.set({ ...changes, updatedAt: now })
+		.set({ ...changes, updatedAt: Date.now() })
 		.where(eq(workoutSessions.id, session.id))
 		.run();
 	return { id: session.id, ...changes };
@@ -78,7 +104,15 @@ export async function updateWarmup(input: typeof warmupActionSchema._output) {
  * home workout is built entirely this way.
  */
 export async function addWorkoutExercise(input: typeof addWorkoutExerciseSchema._output) {
-	const session = await requireActiveWorkout('adding exercises');
+	if (input.id) {
+		const existing = db
+			.select()
+			.from(workoutSessionExercises)
+			.where(eq(workoutSessionExercises.id, input.id))
+			.get();
+		if (existing) return existing;
+	}
+	const session = await requireTargetSession(input.sessionId, 'adding exercises');
 	const exercise = requireActiveExercise(input.exerciseId);
 	const last = db
 		.select({ position: sql<number>`max(${workoutSessionExercises.position})` })
@@ -86,7 +120,7 @@ export async function addWorkoutExercise(input: typeof addWorkoutExerciseSchema.
 		.where(eq(workoutSessionExercises.sessionId, session.id))
 		.get();
 	const row = {
-		id: crypto.randomUUID(),
+		id: input.id ?? crypto.randomUUID(),
 		sessionId: session.id,
 		plannedExerciseId: null,
 		exerciseId: exercise.id,
@@ -108,8 +142,21 @@ export async function addWorkoutExercise(input: typeof addWorkoutExerciseSchema.
 
 /** Removes an exercise added on the day by mistake. Planned exercises are skipped instead. */
 export async function removeWorkoutExercise(input: typeof removeWorkoutExerciseSchema._output) {
-	const session = await requireActiveWorkout('changing exercises');
-	const row = requireSessionExercise(session.id, input.sessionExerciseId);
+	const session = input.sessionId
+		? getSessionById(input.sessionId)
+		: await requireActiveWorkout('changing exercises');
+	if (!session) return { id: input.sessionExerciseId };
+	const row = db
+		.select()
+		.from(workoutSessionExercises)
+		.where(
+			and(
+				eq(workoutSessionExercises.id, input.sessionExerciseId),
+				eq(workoutSessionExercises.sessionId, session.id)
+			)
+		)
+		.get();
+	if (!row) return { id: input.sessionExerciseId };
 	if (row.plannedExerciseId !== null || row.continuedFromId !== null) {
 		throw new UserError('This exercise is part of the plan. Skip it instead of removing it.');
 	}
@@ -128,7 +175,18 @@ export async function removeWorkoutExercise(input: typeof removeWorkoutExerciseS
 export async function substituteWorkoutExercise(
 	input: typeof substituteWorkoutExerciseSchema._output
 ) {
-	const session = await requireActiveWorkout('replacing exercises');
+	if (input.replacementId) {
+		const existingReplacement = db
+			.select({
+				id: workoutSessionExercises.id,
+				exerciseId: workoutSessionExercises.exerciseId
+			})
+			.from(workoutSessionExercises)
+			.where(eq(workoutSessionExercises.id, input.replacementId))
+			.get();
+		if (existingReplacement) return existingReplacement;
+	}
+	const session = await requireTargetSession(input.sessionId, 'replacing exercises');
 	const current = requireSessionExercise(session.id, input.sessionExerciseId);
 	const replacement = requireActiveExercise(input.exerciseId);
 	const continuation = db
@@ -159,9 +217,9 @@ export async function substituteWorkoutExercise(
 	if (replacement.id === current.exerciseId) {
 		throw new UserError('That is the exercise you are already doing.');
 	}
-	const now = Date.now();
+	const now = input.at ?? Date.now();
 	const next = {
-		id: crypto.randomUUID(),
+		id: input.replacementId ?? crypto.randomUUID(),
 		sessionId: session.id,
 		plannedExerciseId: current.plannedExerciseId,
 		exerciseId: replacement.id,
@@ -200,7 +258,11 @@ export async function substituteWorkoutExercise(
  * Throws away the running workout, for one started by accident: the session, its exercises
  * and any logged sets are deleted, so it leaves no history and the plan rotation is unchanged.
  */
-export async function cancelActiveWorkout() {
+export async function cancelActiveWorkout(input?: { sessionId?: string }) {
+	if (input?.sessionId) {
+		db.delete(workoutSessions).where(eq(workoutSessions.id, input.sessionId)).run();
+		return { id: input.sessionId };
+	}
 	const session = await getActiveWorkout();
 	if (!session) throw new UserError('There is no workout in progress to cancel.');
 	// Exercises and sets are removed with the session (ON DELETE CASCADE).

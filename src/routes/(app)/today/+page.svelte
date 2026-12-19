@@ -14,21 +14,43 @@
 	import { Progress } from '$lib/components/ui/progress';
 	import { Separator } from '$lib/components/ui/separator';
 	import HomeWorkoutCard from '$lib/components/workout/HomeWorkoutCard.svelte';
+	import { buildOfflineTodayView } from '$lib/domain/offline-workout';
 	import { whenLabel } from '$lib/domain/schedule';
 	import InsightsCard from '$lib/components/progress/InsightsCard.svelte';
 	import LevelCard from '$lib/components/achievements/LevelCard.svelte';
+	import { offlineWorkout } from '$lib/client/offline/workoutSync.svelte';
 	import { getAchievementsData } from '$lib/features/achievements/achievements.remote';
 	import { browserTimeZone } from '$lib/features/achievements/time-zone';
 	import { getTodayData, getTrainingInsightsData } from '$lib/features/workouts/workouts.remote';
 
 	// One await for all of the page's queries: they load in parallel and resolve together.
-	const [today, insights, achievements] = $derived(
+	const [todayResult, insights, achievements] = $derived(
 		await Promise.all([
-			getTodayData(),
+			getTodayData().then(
+				(value) => ({ reachable: true as const, value }),
+				() => ({ reachable: false as const, value: null })
+			),
 			getTrainingInsightsData().catch(() => []),
 			getAchievementsData(browserTimeZone()).catch(() => null)
 		])
 	);
+	const activeWorkout = $derived(
+		offlineWorkout.resolveActiveSummary(
+			todayResult.value?.activeWorkout ?? null,
+			todayResult.reachable
+		)
+	);
+	const today = $derived(
+		todayResult.value
+			? { ...todayResult.value, activeWorkout }
+			: buildOfflineTodayView(offlineWorkout.starterPack, activeWorkout)
+	);
+
+	$effect(() => {
+		if (todayResult.reachable) {
+			void offlineWorkout.refreshStarterPack();
+		}
+	});
 
 	const greeting = $derived.by(() => {
 		const hour = new Date().getHours();
