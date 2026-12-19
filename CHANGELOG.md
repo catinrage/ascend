@@ -2,6 +2,14 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.3.0](https://github.com/catinrage/ascend/compare/v0.2.0...v0.3.0) (2026-12-19)
+
+### Features
+
+- **workout:** show past 3 sessions and progressive overload cues during workouts ([f97b049](https://github.com/catinrage/ascend/commit/f97b04942775442e888431b3cbc708f9fe9994bb))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.2.0...v0.3.0
+
 ## [0.2.0](https://github.com/catinrage/ascend/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 ### Features
