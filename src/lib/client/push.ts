@@ -8,7 +8,10 @@ import {
 	unsubscribeFromPush
 } from '$lib/features/push/push.remote';
 
+const isLocalDb = typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__;
+
 export function pushSupported(): boolean {
+	if (isLocalDb) return true;
 	return (
 		typeof window !== 'undefined' &&
 		'serviceWorker' in navigator &&
@@ -23,6 +26,10 @@ async function registration() {
 
 /** Whether this device gets lock-screen rest alerts. */
 export async function pushEnabled(): Promise<boolean> {
+	if (isLocalDb) {
+		const { mobileNotificationsEnabled } = await import('$lib/mobile/notifications');
+		return mobileNotificationsEnabled();
+	}
 	if (!pushSupported() || Notification.permission !== 'granted') return false;
 	return Boolean(await (await registration()).pushManager.getSubscription());
 }
@@ -36,6 +43,10 @@ function keyBytes(base64Url: string) {
 
 /** Asks for permission and subscribes this device. Resolves false when it was refused. */
 export async function enablePush(): Promise<boolean> {
+	if (isLocalDb) {
+		const { enableMobileNotifications } = await import('$lib/mobile/notifications');
+		return enableMobileNotifications();
+	}
 	if (!pushSupported()) return false;
 	if ((await Notification.requestPermission()) !== 'granted') return false;
 	const pushManager = (await registration()).pushManager;
@@ -54,6 +65,11 @@ export async function enablePush(): Promise<boolean> {
 }
 
 export async function disablePush() {
+	if (isLocalDb) {
+		const { disableMobileNotifications } = await import('$lib/mobile/notifications');
+		await disableMobileNotifications();
+		return;
+	}
 	if (!pushSupported()) return;
 	const subscription = await (await registration()).pushManager.getSubscription();
 	if (!subscription) return;

@@ -28,7 +28,20 @@
 	const settings = $derived(await getAiSettings());
 	const configured = $derived(settings.hasKey && Boolean(settings.model));
 
-	const chat = new Chat({ transport: new DefaultChatTransport({ api: '/api/assistant' }) });
+	const isLocalDb = typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__;
+	const chat = new Chat({
+		transport: new DefaultChatTransport({
+			api: '/api/assistant',
+			...(isLocalDb
+				? {
+						fetch: async (input, init) => {
+							const { mobileAssistantFetch } = await import('$lib/mobile/ai');
+							return mobileAssistantFetch(input, init);
+						}
+					}
+				: {})
+		})
+	});
 	let draft = $state('');
 	let conversation = $state<HTMLElement>();
 	const busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
@@ -120,7 +133,9 @@
 					<Empty.Media variant="icon"><SparklesIcon /></Empty.Media>
 					<Empty.Title>Set up the assistant</Empty.Title>
 					<Empty.Description>
-						Add your OpenRouter API key and choose a model in Settings. A SOCKS5 proxy is optional.
+						{isLocalDb
+							? 'Add your OpenRouter API key and choose a model in Settings. Requests use your phone’s connection or VPN directly.'
+							: 'Add your OpenRouter API key and choose a model in Settings. A SOCKS5 proxy is optional.'}
 					</Empty.Description>
 				</Empty.Header>
 				<Empty.Content>

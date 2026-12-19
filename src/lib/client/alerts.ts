@@ -1,5 +1,7 @@
 // Sound and vibration when a timer ends, and keeping the screen awake while one runs.
 // All of these are progressive enhancements the browser may refuse.
+import { Capacitor } from '@capacitor/core';
+import { Haptics } from '@capacitor/haptics';
 
 type AlertSettings = { timerSound: number; timerVibration: number } | null | undefined;
 
@@ -37,7 +39,12 @@ function chime() {
 
 /** Chimes and buzzes as the settings allow, e.g. when a rest runs out. */
 export function timerAlert(settings: AlertSettings, pattern: number[] = [200, 100, 200]) {
-	if (settings?.timerVibration !== 0) navigator.vibrate?.(pattern);
+	if (settings?.timerVibration !== 0) {
+		navigator.vibrate?.(pattern);
+		if (Capacitor.isNativePlatform()) {
+			void Haptics.vibrate({ duration: 300 }).catch(() => undefined);
+		}
+	}
 	if (settings?.timerSound === 0) return;
 	try {
 		chime();

@@ -1,6 +1,8 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
 declare global {
+	const __ASCEND_LOCAL_DB__: boolean;
+
 	namespace App {
 		interface Error {
 			message: string;

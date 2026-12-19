@@ -34,3 +34,6 @@ agent
 .claude
 
 local.db*
+/build-mobile
+/static/sql-wasm.wasm
+/*.apk

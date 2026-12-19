@@ -3,8 +3,10 @@ import { initDatabase } from '$lib/server/db/migrate';
 import { startAutomaticBackups } from '$lib/server/backup/automatic';
 import { UserError, toAppError, validationAppError } from '$lib/server/errors';
 
-await initDatabase();
-startAutomaticBackups();
+if (process.env.CAPACITOR !== '1') {
+	await initDatabase();
+	startAutomaticBackups();
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	return resolve(event);

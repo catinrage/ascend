@@ -322,7 +322,7 @@
 							<figure class="group bg-muted relative overflow-hidden rounded-xl border">
 								<img
 									class="aspect-[3/4] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-									src={`/progress-photos/${photo.id}`}
+									src={photo.src ?? `/progress-photos/${photo.id}`}
 									alt={`${photo.type} progress view from ${new Date(photo.capturedAt).toLocaleDateString()}`}
 									loading="lazy"
 								/>

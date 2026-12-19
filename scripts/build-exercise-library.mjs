@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 const SOURCE_COMMIT = 'a859101d633a01c4a1a920d6a8ce41dabba0705f';
 const SOURCE_URL = `https://raw.githubusercontent.com/yuhonas/free-exercise-db/${SOURCE_COMMIT}/dist/exercises.json`;
-const OUTPUT = 'src/lib/server/library/catalog/exercise-library.json';
+const OUTPUT = 'src/lib/core/library/catalog/exercise-library.json';
 // Fixed namespace so every build produces the same exercise ids.
 const NAMESPACE = 'b6a1f7de-2c1e-4a53-9a7f-5f1f3f0e7a21';
 

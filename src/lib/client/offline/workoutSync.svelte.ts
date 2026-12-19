@@ -83,7 +83,10 @@ let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 let mountedCount = 0;
 let cleanupListeners: (() => void) | null = null;
 
+const isLocalDb = typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__;
+
 function isBrowserOnline() {
+	if (isLocalDb) return true;
 	return typeof navigator === 'undefined' ? true : navigator.onLine;
 }
 
@@ -254,6 +257,7 @@ export async function ensureOfflineWorkoutHydrated(): Promise<void> {
 }
 
 export async function refreshWorkoutStarterPack(force = false): Promise<WorkoutStarterPack | null> {
+	if (isLocalDb) return null;
 	await ensureOfflineWorkoutHydrated();
 	if (!isBrowserOnline()) return starterPack;
 	if (!force && starterPack && Date.now() - lastStarterPackFetchAt < STARTER_PACK_REFRESH_MS) {

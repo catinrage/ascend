@@ -39,6 +39,7 @@
 	import {
 		backUpNow,
 		eraseAllData,
+		getAutomaticBackupContent,
 		getAutomaticBackups,
 		getBackup,
 		getCsvExport,
@@ -46,6 +47,8 @@
 		restoreBackup
 	} from '$lib/features/backup/backup.remote';
 	import { cn } from '$lib/utils';
+
+	const isLocalDb = typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__;
 
 	type CsvDataset = 'workouts' | 'sets' | 'body-weight' | 'measurements' | 'nutrition' | 'goals';
 	type PendingRestore = { fileName: string; exportedAt: string; payload: unknown };
@@ -151,7 +154,8 @@
 		listQueuedWorkoutActions()
 			.then((actions) => (pendingOfflineSets = actions.length))
 			.catch(() => (pendingOfflineSets = null));
-		if (!('serviceWorker' in navigator)) serviceWorkerStatus = 'Not supported';
+		if (isLocalDb) serviceWorkerStatus = 'On-device SQLite · works offline';
+		else if (!('serviceWorker' in navigator)) serviceWorkerStatus = 'Not supported';
 		else
 			navigator.serviceWorker
 				.getRegistration()
@@ -201,7 +205,12 @@
 		return Number.isInteger(minutes) ? `${minutes} min` : `${Math.floor(minutes)}:${seconds % 60}`;
 	}
 
-	function download(content: string, type: string, filename: string) {
+	async function download(content: string, type: string, filename: string) {
+		if (isLocalDb) {
+			const { exportOrShareFile } = await import('$lib/mobile/storage');
+			await exportOrShareFile({ filename, mimeType: type, content });
+			return;
+		}
 		const url = URL.createObjectURL(new Blob([content], { type }));
 		const anchor = document.createElement('a');
 		anchor.href = url;
@@ -210,17 +219,34 @@
 		URL.revokeObjectURL(url);
 	}
 
+	async function exportAutomaticBackup(name: string) {
+		busyAction = 'auto';
+		dataMessage = '';
+		try {
+			const content = await getAutomaticBackupContent(name);
+			if (!content) throw new Error('Backup file is missing.');
+			await download(content, 'application/json', name);
+			dataMessage = isLocalDb ? 'Backup ready to share or save.' : 'Backup downloaded.';
+		} catch (error) {
+			dataMessage = errorMessage(error, 'Could not open that backup.');
+		} finally {
+			busyAction = null;
+		}
+	}
+
 	async function exportBackup() {
 		busyAction = 'backup';
 		dataMessage = '';
 		try {
 			const backup = await getBackup();
-			download(
+			await download(
 				JSON.stringify(backup, null, 2),
 				'application/json',
 				`ascend-backup-${new Date().toISOString().slice(0, 10)}.json`
 			);
-			dataMessage = 'Backup downloaded. Keep it somewhere safe.';
+			dataMessage = isLocalDb
+				? 'Backup ready to share or save. Keep it somewhere safe.'
+				: 'Backup downloaded. Keep it somewhere safe.';
 		} catch (error) {
 			dataMessage = errorMessage(error, 'Backup export failed.');
 		} finally {
@@ -233,7 +259,7 @@
 		dataMessage = '';
 		try {
 			const exported = await getCsvExport(csvDataset);
-			download(exported.content, 'text/csv;charset=utf-8', exported.filename);
+			await download(exported.content, 'text/csv;charset=utf-8', exported.filename);
 			dataMessage = `${exported.rowCount} rows exported to ${exported.filename}.`;
 		} catch (error) {
 			dataMessage = errorMessage(error, 'CSV export failed.');
@@ -292,7 +318,7 @@
 			await eraseAllData({ confirmation: 'DELETE' });
 			await clearLocalAscendData();
 			// A full reload drops every cached query so the app starts exactly like a new install.
-			location.assign('/today');
+			location.assign('/');
 		} catch (error) {
 			eraseError = errorMessage(error, 'Could not erase data. Nothing was changed.');
 			erasing = false;
@@ -305,7 +331,7 @@
 		try {
 			await backUpNow({});
 			await invalidateAll();
-			dataMessage = 'Backup saved on the server.';
+			dataMessage = isLocalDb ? 'Backup saved on this device.' : 'Backup saved on the server.';
 		} catch (error) {
 			dataMessage = errorMessage(error, 'Could not save a backup.');
 		} finally {
@@ -481,8 +507,8 @@
 				icon={HistoryIcon}
 				label="Automatic backups"
 				description={latestBackup
-					? `Saved daily on the server. Last ${new Date(latestBackup.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${automaticBackups.length} kept.`
-					: 'Saved daily on the server, with the last two weeks kept. None yet.'}
+					? `Saved daily ${isLocalDb ? 'on this device' : 'on the server'}. Last ${new Date(latestBackup.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${automaticBackups.length} kept.`
+					: `Saved daily ${isLocalDb ? 'on this device' : 'on the server'}, with the last two weeks kept. None yet.`}
 			>
 				{#snippet control()}
 					<Button
@@ -499,14 +525,26 @@
 						<ul class="flex flex-col gap-1">
 							{#each automaticBackups.slice(0, 3) as backup (backup.name)}
 								<li>
-									<a
-										href={`/backups/${backup.name}`}
-										download
-										class="text-muted-foreground hover:text-foreground flex items-center justify-between gap-3 rounded-lg px-1 py-1 text-xs"
-										><span class="flex items-center gap-1.5"
-											><DownloadIcon class="size-3.5" />{backup.name.slice(14, 24)}</span
-										><span class="tabular-nums">{formatSize(backup.sizeBytes)}</span></a
-									>
+									{#if isLocalDb}
+										<button
+											type="button"
+											class="text-muted-foreground hover:text-foreground flex w-full items-center justify-between gap-3 rounded-lg px-1 py-1 text-left text-xs"
+											disabled={busyAction !== null}
+											onclick={() => void exportAutomaticBackup(backup.name)}
+											><span class="flex items-center gap-1.5"
+												><DownloadIcon class="size-3.5" />{backup.name.slice(14, 24)}</span
+											><span class="tabular-nums">{formatSize(backup.sizeBytes)}</span></button
+										>
+									{:else}
+										<a
+											href={`/backups/${backup.name}`}
+											download
+											class="text-muted-foreground hover:text-foreground flex items-center justify-between gap-3 rounded-lg px-1 py-1 text-xs"
+											><span class="flex items-center gap-1.5"
+												><DownloadIcon class="size-3.5" />{backup.name.slice(14, 24)}</span
+											><span class="tabular-nums">{formatSize(backup.sizeBytes)}</span></a
+										>
+									{/if}
 								</li>
 							{/each}
 						</ul>

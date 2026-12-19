@@ -24,6 +24,7 @@
 	} from '$lib/features/ai/ai.remote';
 	import { cn } from '$lib/utils';
 
+	const isLocalDb = typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__;
 	const saved = await getAiSettings();
 
 	let apiKey = $state('');
@@ -111,7 +112,9 @@
 
 <ListGroup
 	title="AI assistant"
-	description="Uses your own OpenRouter account. Requests go from this server only."
+	description={isLocalDb
+		? 'Uses your own OpenRouter account directly from this device (or through your phone’s VPN).'
+		: 'Uses your own OpenRouter account. Requests go from this server only.'}
 >
 	<div class="flex flex-col gap-4 px-4 py-4">
 		<Field.Field>
@@ -133,8 +136,9 @@
 						onclick={clearKey}>Remove saved key</button
 					>
 				{:else}
-					Create one at openrouter.ai/keys. It is stored on this server and never sent to your
-					browser.
+					Create one at openrouter.ai/keys. {isLocalDb
+						? 'It is stored only inside this device’s Ascend database.'
+						: 'It is stored on this server and never sent to your browser.'}
 				{/if}
 			</Field.FieldDescription>
 		</Field.Field>
@@ -152,74 +156,78 @@
 			<Field.FieldDescription>
 				{models.length
 					? `${models.length} models · loaded ${since(fetchedAt)}. Prices are per million tokens.`
-					: 'Load the list from OpenRouter (through the proxy when it is on).'}
+					: isLocalDb
+						? 'Load the list directly from OpenRouter (or via your phone’s VPN).'
+						: 'Load the list from OpenRouter (through the proxy when it is on).'}
 			</Field.FieldDescription>
 		</Field.Field>
 	</div>
 
-	<div class="flex flex-col gap-4 px-4 py-4">
-		<Field.Field orientation="horizontal">
-			<Field.FieldContent>
-				<Field.FieldLabel for="ai-proxy-enabled">Route through a SOCKS5 proxy</Field.FieldLabel>
-				<Field.FieldDescription>
-					Every request to OpenRouter, including the model list and tests.
-				</Field.FieldDescription>
-			</Field.FieldContent>
-			<Switch id="ai-proxy-enabled" bind:checked={proxyEnabled} />
-		</Field.Field>
-		{#if proxyEnabled}
-			<Field.FieldGroup class="grid grid-cols-[2fr_1fr] gap-3">
-				<Field.Field>
-					<Field.FieldLabel for="ai-proxy-host">Host</Field.FieldLabel>
-					<Input
-						id="ai-proxy-host"
-						bind:value={proxy.host}
-						autocomplete="off"
-						autocapitalize="off"
-						spellcheck={false}
-						placeholder="127.0.0.1"
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="ai-proxy-port">Port</Field.FieldLabel>
-					<Input
-						id="ai-proxy-port"
-						bind:value={proxy.port}
-						inputmode="numeric"
-						placeholder="1080"
-					/>
-				</Field.Field>
-			</Field.FieldGroup>
-			<Field.FieldGroup class="grid grid-cols-2 gap-3">
-				<Field.Field>
-					<Field.FieldLabel for="ai-proxy-user"
-						>Username <span class="text-muted-foreground">optional</span></Field.FieldLabel
-					>
-					<Input
-						id="ai-proxy-user"
-						bind:value={proxy.username}
-						autocomplete="off"
-						autocapitalize="off"
-					/>
-				</Field.Field>
-				<Field.Field>
-					<Field.FieldLabel for="ai-proxy-password"
-						>Password <span class="text-muted-foreground">optional</span></Field.FieldLabel
-					>
-					<Input
-						id="ai-proxy-password"
-						type="password"
-						bind:value={proxy.password}
-						autocomplete="off"
-					/>
-				</Field.Field>
-			</Field.FieldGroup>
-			<Field.Field>
-				<Field.FieldLabel for="ai-proxy-protocol">Protocol</Field.FieldLabel>
-				<AppSelect id="ai-proxy-protocol" bind:value={proxy.protocol} options={protocolOptions} />
+	{#if !isLocalDb}
+		<div class="flex flex-col gap-4 px-4 py-4">
+			<Field.Field orientation="horizontal">
+				<Field.FieldContent>
+					<Field.FieldLabel for="ai-proxy-enabled">Route through a SOCKS5 proxy</Field.FieldLabel>
+					<Field.FieldDescription>
+						Every request to OpenRouter, including the model list and tests.
+					</Field.FieldDescription>
+				</Field.FieldContent>
+				<Switch id="ai-proxy-enabled" bind:checked={proxyEnabled} />
 			</Field.Field>
-		{/if}
-	</div>
+			{#if proxyEnabled}
+				<Field.FieldGroup class="grid grid-cols-[2fr_1fr] gap-3">
+					<Field.Field>
+						<Field.FieldLabel for="ai-proxy-host">Host</Field.FieldLabel>
+						<Input
+							id="ai-proxy-host"
+							bind:value={proxy.host}
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck={false}
+							placeholder="127.0.0.1"
+						/>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for="ai-proxy-port">Port</Field.FieldLabel>
+						<Input
+							id="ai-proxy-port"
+							bind:value={proxy.port}
+							inputmode="numeric"
+							placeholder="1080"
+						/>
+					</Field.Field>
+				</Field.FieldGroup>
+				<Field.FieldGroup class="grid grid-cols-2 gap-3">
+					<Field.Field>
+						<Field.FieldLabel for="ai-proxy-user"
+							>Username <span class="text-muted-foreground">optional</span></Field.FieldLabel
+						>
+						<Input
+							id="ai-proxy-user"
+							bind:value={proxy.username}
+							autocomplete="off"
+							autocapitalize="off"
+						/>
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for="ai-proxy-password"
+							>Password <span class="text-muted-foreground">optional</span></Field.FieldLabel
+						>
+						<Input
+							id="ai-proxy-password"
+							type="password"
+							bind:value={proxy.password}
+							autocomplete="off"
+						/>
+					</Field.Field>
+				</Field.FieldGroup>
+				<Field.Field>
+					<Field.FieldLabel for="ai-proxy-protocol">Protocol</Field.FieldLabel>
+					<AppSelect id="ai-proxy-protocol" bind:value={proxy.protocol} options={protocolOptions} />
+				</Field.Field>
+			{/if}
+		</div>
+	{/if}
 
 	<div class="flex flex-col gap-3 px-4 py-4">
 		<Button disabled={busy !== null} onclick={save}>
@@ -227,18 +235,26 @@
 					data-icon="inline-start"
 				/>{/if}Save AI settings
 		</Button>
-		<div class="grid grid-cols-2 gap-2">
-			<Button variant="outline" disabled={busy !== null || !proxyEnabled} onclick={testProxy}>
-				{#if busy === 'proxy'}<Spinner data-icon="inline-start" />{:else}<NetworkIcon
-						data-icon="inline-start"
-					/>{/if}Test proxy
-			</Button>
+		{#if isLocalDb}
 			<Button variant="outline" disabled={busy !== null} onclick={testModel}>
 				{#if busy === 'model'}<Spinner data-icon="inline-start" />{:else}<SparklesIcon
 						data-icon="inline-start"
 					/>{/if}Test AI
 			</Button>
-		</div>
+		{:else}
+			<div class="grid grid-cols-2 gap-2">
+				<Button variant="outline" disabled={busy !== null || !proxyEnabled} onclick={testProxy}>
+					{#if busy === 'proxy'}<Spinner data-icon="inline-start" />{:else}<NetworkIcon
+							data-icon="inline-start"
+						/>{/if}Test proxy
+				</Button>
+				<Button variant="outline" disabled={busy !== null} onclick={testModel}>
+					{#if busy === 'model'}<Spinner data-icon="inline-start" />{:else}<SparklesIcon
+							data-icon="inline-start"
+						/>{/if}Test AI
+				</Button>
+			</div>
+		{/if}
 		<p class="text-muted-foreground text-xs">
 			Tests use the values above, even before saving. Test AI sends one tiny, billable request.
 		</p>

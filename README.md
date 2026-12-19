@@ -2,6 +2,40 @@
 
 Ascend is a dark, mobile-first workout and body-tracking PWA for a single owner. It keeps training plans, active workouts, exercise history, body metrics, goals, nutrition, timers, and backups in one local SQLite database.
 
+## Run on your phone (Android APK — no server needed)
+
+Ascend can run completely standalone inside a native Android wrapper (Capacitor) with **no VPS or backend server**. Your SQLite database, progress photos, and daily rolling backups are stored natively on the phone, and rest timer notifications fire offline on the lock screen via Android local notifications.
+
+### Build or download `ascend.apk`
+
+- **GitHub Actions (recommended, no local Android SDK needed):** Push to `main` or manually run the **Build Android APK** workflow (`.github/workflows/android-apk.yml`), then download the `ascend-android-apk` artifact containing `ascend.apk`. Releases tagged `v*` attach `ascend.apk` automatically.
+- **Local Docker build (no Android Studio needed):**
+
+```bash
+pnpm mobile:apk:docker
+adb install -r ascend.apk
+```
+
+- **Android Studio:**
+
+```bash
+pnpm mobile:sync
+pnpm mobile:open
+```
+
+- **Serverless browser dev server (SQLite WASM + IndexedDB):**
+
+```bash
+pnpm mobile:dev
+```
+
+### Migrate off an existing VPS
+
+1. On your VPS web app, open **More → Settings → Data → Full backup → Export** to download your JSON backup (includes all training history and progress photos).
+2. Install `ascend.apk` on your phone, open **More → Settings → Data → Restore from backup**, and pick that JSON file.
+
+> Note: AI settings (OpenRouter API key) are intentionally excluded from backups. In the mobile app, OpenRouter requests go directly from your phone (or through your phone's active VPN) — SOCKS5 proxy settings are not used.
+
 ## Run with Docker
 
 Docker Compose is the recommended deployment method:

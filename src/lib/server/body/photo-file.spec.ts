@@ -6,7 +6,7 @@ describe('decodeProgressPhoto', () => {
 		const bytes = Buffer.from('89504e470d0a1a0a', 'hex');
 		const photo = decodeProgressPhoto(`data:image/png;base64,${bytes.toString('base64')}`);
 		expect(photo.extension).toBe('png');
-		expect(photo.buffer).toEqual(bytes);
+		expect(Array.from(photo.buffer)).toEqual(Array.from(bytes));
 	});
 
 	it('rejects bytes that do not match the declared image type', () => {

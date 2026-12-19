@@ -14,6 +14,10 @@ skills-lock.json
 # Deployment files without a Prettier parser
 Dockerfile
 .dockerignore
+android
+ios
+build-mobile
+static/sql-wasm.wasm
 
 # Generated exercise library (scripts/build-exercise-library.mjs)
-src/lib/server/library/catalog/exercise-library.json
+src/lib/core/library/catalog/exercise-library.json

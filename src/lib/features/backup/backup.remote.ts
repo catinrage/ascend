@@ -7,7 +7,11 @@ import {
 	resetAllData
 } from '$lib/server/backup/service';
 import { backupEnvelopeSchema } from '$lib/schemas/backup';
-import { listAutomaticBackups, makeAutomaticBackup } from '$lib/server/backup/automatic';
+import {
+	listAutomaticBackups,
+	makeAutomaticBackup,
+	readAutomaticBackup
+} from '$lib/server/backup/automatic';
 import { z } from 'zod';
 
 export const getBackup = query(async () => {
@@ -15,6 +19,9 @@ export const getBackup = query(async () => {
 });
 
 export const getAutomaticBackups = query(async () => listAutomaticBackups());
+export const getAutomaticBackupContent = query(z.string().min(1), async (name) =>
+	readAutomaticBackup(name)
+);
 
 export const backUpNow = command(z.object({}), async () => makeAutomaticBackup());
 

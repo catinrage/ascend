@@ -8,3 +8,7 @@ build
 *.db
 data
 coverage
+android
+ios
+build-mobile
+*.apk

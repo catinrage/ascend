@@ -35,7 +35,7 @@ export default ts.config(
 			]
 		}
 	},
-	{ ignores: ['src/lib/components/ui/**'] },
+	{ ignores: ['src/lib/components/ui/**', 'android/**', 'ios/**', 'build-mobile/**'] },
 	{
 		files: ['**/*.svelte', '**/*.svelte.ts', '**/*.svelte.js'],
 		ignores: ['eslint.config.js', 'svelte.config.js'],

@@ -7,7 +7,23 @@
 
 	let { children } = $props();
 
-	onMount(() => mountOfflineWorkoutSync());
+	onMount(() => {
+		const stopSync = mountOfflineWorkoutSync();
+		if (typeof __ASCEND_LOCAL_DB__ !== 'undefined' && __ASCEND_LOCAL_DB__) {
+			let stopMobile: (() => void) | undefined;
+			let disposed = false;
+			void import('$lib/mobile/lifecycle').then(({ mountMobileLifecycle }) => {
+				if (disposed) return;
+				stopMobile = mountMobileLifecycle();
+			});
+			return () => {
+				disposed = true;
+				stopMobile?.();
+				stopSync();
+			};
+		}
+		return stopSync;
+	});
 
 	// Each top-level block of a page's <main> rises in, one after another, when the page mounts.
 	// Data refreshes keep the same elements, so they do not replay the entrance.
