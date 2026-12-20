@@ -5,12 +5,14 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { goto } from '$app/navigation';
 import { backUpIfDue } from '$lib/core/backup/automatic';
 import { ensureMobileReady, flushMobileDatabase } from './sqlite';
+import { mcpServer, mountMcpServer } from './mcp.svelte';
 import { appUpdater, mountAppUpdater } from './updater.svelte';
 
 export function mountMobileLifecycle(): () => void {
 	const cleanups: (() => void)[] = [];
 
 	cleanups.push(mountAppUpdater());
+	cleanups.push(mountMcpServer());
 
 	void ensureMobileReady()
 		.then(() => backUpIfDue())
@@ -38,7 +40,10 @@ export function mountMobileLifecycle(): () => void {
 		handles.push(
 			App.addListener('appStateChange', ({ isActive }) => {
 				if (!isActive) void flushMobileDatabase();
-				else void appUpdater.handleAppResume();
+				else {
+					void appUpdater.handleAppResume();
+					void mcpServer.refreshStatus();
+				}
 			})
 		);
 		handles.push(
