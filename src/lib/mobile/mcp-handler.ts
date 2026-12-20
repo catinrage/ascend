@@ -300,6 +300,90 @@ export const MCP_TOOLS: McpToolDefinition[] = [
 	}
 ];
 
+export interface McpAgentPromptInput {
+	primaryUrl: string;
+	urls: string[];
+	port: number;
+	token: string;
+	running: boolean;
+	appVersion?: string;
+}
+
+export function buildMcpConfigObject(url: string, token: string) {
+	return {
+		mcpServers: {
+			ascend: {
+				type: 'http',
+				url,
+				headers: {
+					Authorization: `Bearer ${token}`
+				}
+			}
+		}
+	};
+}
+
+function deriveHealthUrl(primaryUrl: string, port: number): string {
+	try {
+		const parsed = new URL(primaryUrl);
+		return `${parsed.protocol}//${parsed.host}/health`;
+	} catch {
+		return `http://<phone-ip>:${port}/health`;
+	}
+}
+
+export function buildMcpAgentPrompt(input: McpAgentPromptInput): string {
+	const healthUrl = deriveHealthUrl(input.primaryUrl, input.port);
+	const urlWithToken = `${input.primaryUrl}?token=${encodeURIComponent(input.token)}`;
+	const configJson = JSON.stringify(buildMcpConfigObject(input.primaryUrl, input.token), null, 2);
+	const alternateUrls = input.urls.filter((url) => url !== input.primaryUrl);
+	const stateLine = input.running
+		? 'Running (ready on local Wi-Fi/LAN)'
+		: 'Not running yet — ask me to enable it in Ascend → More → Settings → Local MCP server if unreachable';
+
+	const lines = [
+		"Connect to my Ascend Android app's live on-device MCP server over our local Wi-Fi/LAN using the details below. Register or configure the MCP server if your environment supports MCP configuration, and verify the connection by calling `ascend_status` (or `GET /health` + `POST /mcp`).",
+		'',
+		'## Connection Details',
+		'- **Server name:** `ascend`',
+		`- **Status when copied:** ${stateLine}`,
+		'- **Transport:** Streamable HTTP (`POST` JSON-RPC 2.0; protocol versions `2025-03-26` and `2024-11-05`)',
+		`- **MCP Endpoint URL:** \`${input.primaryUrl}\``
+	];
+	if (alternateUrls.length > 0) {
+		lines.push(`- **Alternate LAN URLs:** ${alternateUrls.map((url) => `\`${url}\``).join(', ')}`);
+	}
+	lines.push(
+		`- **Health check URL (no auth):** \`${healthUrl}\``,
+		`- **Bearer token:** \`${input.token}\``,
+		`- **Header:** \`Authorization: Bearer ${input.token}\``,
+		`- **Query-token fallback URL (if headers are unsupported):** \`${urlWithToken}\``
+	);
+	if (input.appVersion) {
+		lines.push(`- **App version:** \`${input.appVersion}\``);
+	}
+	lines.push(
+		'',
+		'## MCP Config JSON',
+		'```json',
+		configJson,
+		'```',
+		'',
+		'## Quick CLI / Verification Commands',
+		'```bash',
+		`# Health check (should return {"ok":true,...})`,
+		`curl -fsS "${healthUrl}"`,
+		'',
+		'# Claude Code / compatible CLI registration',
+		`claude mcp add --transport http ascend "${input.primaryUrl}" --header "Authorization: Bearer ${input.token}"`,
+		'```',
+		'',
+		'## Available Tools',
+		...MCP_TOOLS.map((tool) => `- **${tool.name}**: ${tool.description}`)
+	);
+	return lines.join('\n');
+}
+
 function stripLeadingSqlComments(sql: string): string {
 	let text = sql.trimStart();
 	while (text.length > 0) {

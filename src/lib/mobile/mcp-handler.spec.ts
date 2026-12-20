@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { assertReadOnlySql, handleMcpHttpPost, MCP_TOOLS } from './mcp-handler';
+import {
+	assertReadOnlySql,
+	buildMcpAgentPrompt,
+	buildMcpConfigObject,
+	handleMcpHttpPost,
+	MCP_TOOLS
+} from './mcp-handler';
 import { ensureMobileReady, resetMobileDatabaseHandleForTests } from './sqlite';
 import { clearMobileStorageForTests } from './storage';
 
@@ -241,5 +247,33 @@ describe('mobile MCP handler', () => {
 		const dip = await callTool('ascend_list_exercises', { id: ASSISTED_DIP });
 		expect(dip.isError).toBe(false);
 		expect((dip.data as { loadType: string }).loadType).toBe('bodyweight_assisted');
+	});
+
+	it('builds a self-contained agent setup prompt with config JSON and tools', () => {
+		const url = 'http://192.168.1.42:8765/mcp';
+		const token = 'abcdef0123456789abcdef0123456789';
+		const config = buildMcpConfigObject(url, token);
+		expect(config.mcpServers.ascend).toEqual({
+			type: 'http',
+			url,
+			headers: { Authorization: `Bearer ${token}` }
+		});
+
+		const prompt = buildMcpAgentPrompt({
+			primaryUrl: url,
+			urls: [url, 'http://10.0.0.9:8765/mcp'],
+			port: 8765,
+			token,
+			running: true,
+			appVersion: '0.4.0'
+		});
+		expect(prompt).toContain(url);
+		expect(prompt).toContain('http://192.168.1.42:8765/health');
+		expect(prompt).toContain('http://10.0.0.9:8765/mcp');
+		expect(prompt).toContain(token);
+		expect(prompt).toContain('ascend_status');
+		expect(prompt).toContain('ascend_active_workout');
+		expect(prompt).toContain('ascend_query_sql');
+		expect(prompt).toContain('"mcpServers"');
 	});
 });

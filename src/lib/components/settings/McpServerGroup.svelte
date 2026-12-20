@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import ServerIcon from '@lucide/svelte/icons/server';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import ListGroup from '$lib/components/list/ListGroup.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
@@ -12,12 +14,16 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Spinner } from '$lib/components/ui/spinner';
 	import { Switch } from '$lib/components/ui/switch';
+	import { buildMcpAgentPrompt, buildMcpConfigObject } from '$lib/mobile/mcp-handler';
 	import { mcpServer } from '$lib/mobile/mcp.svelte';
 
 	let showToken = $state(false);
 	let portInput = $state(String(mcpServer.port));
-	let copied = $state<'json' | 'url' | null>(null);
+	let copied = $state<'agent' | 'json' | 'url' | null>(null);
+	let copyError = $state('');
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	onDestroy(() => clearTimeout(copiedTimer));
 
 	const maskedToken = $derived(
 		mcpServer.token.length > 8
@@ -26,35 +32,67 @@
 	);
 
 	const mcpJsonSnippet = $derived(
-		JSON.stringify(
-			{
-				mcpServers: {
-					ascend: {
-						url: mcpServer.primaryUrl,
-						headers: {
-							Authorization: `Bearer ${mcpServer.token}`
-						}
-					}
-				}
-			},
-			null,
-			2
-		)
+		JSON.stringify(buildMcpConfigObject(mcpServer.primaryUrl, mcpServer.token), null, 2)
 	);
 
 	const urlWithToken = $derived(
 		`${mcpServer.primaryUrl}?token=${encodeURIComponent(mcpServer.token)}`
 	);
 
-	async function copyText(kind: 'json' | 'url', value: string) {
+	async function writeClipboard(text: string): Promise<boolean> {
 		try {
-			await navigator.clipboard.writeText(value);
-			copied = kind;
-			clearTimeout(copiedTimer);
-			copiedTimer = setTimeout(() => (copied = null), 2000);
+			if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+				await navigator.clipboard.writeText(text);
+				return true;
+			}
 		} catch {
-			// Ignore clipboard permission errors on restricted WebViews.
+			// Fall back to a hidden textarea copy for restricted Android WebViews.
 		}
+		if (typeof document === 'undefined') return false;
+		const textarea = document.createElement('textarea');
+		textarea.value = text;
+		textarea.setAttribute('readonly', '');
+		textarea.style.position = 'fixed';
+		textarea.style.top = '-9999px';
+		textarea.style.left = '-9999px';
+		document.body.appendChild(textarea);
+		textarea.focus();
+		textarea.select();
+		try {
+			return document.execCommand('copy');
+		} catch {
+			return false;
+		} finally {
+			document.body.removeChild(textarea);
+		}
+	}
+
+	async function copyText(kind: 'agent' | 'json' | 'url', value: string, durationMs = 2000) {
+		copyError = '';
+		const ok = await writeClipboard(value);
+		if (!ok) {
+			copyError = 'Could not access clipboard. Show the token and copy manually.';
+			return;
+		}
+		copied = kind;
+		clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => (copied = null), durationMs);
+	}
+
+	async function copyForAgent() {
+		copyError = '';
+		if (!mcpServer.running && mcpServer.supported) {
+			const ok = await mcpServer.start();
+			if (!ok) return;
+		}
+		const prompt = buildMcpAgentPrompt({
+			primaryUrl: mcpServer.primaryUrl,
+			urls: mcpServer.urls,
+			port: mcpServer.port,
+			token: mcpServer.token,
+			running: mcpServer.running
+		});
+		await copyText('agent', prompt, 2500);
 	}
 
 	async function applyPort() {
@@ -178,29 +216,54 @@
 			</Field.FieldDescription>
 		</Field.Field>
 
-		<div class="grid grid-cols-2 gap-2">
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={mcpServer.urls.length === 0 && !mcpServer.running}
-				onclick={() => void copyText('json', mcpJsonSnippet)}
-			>
-				{#if copied === 'json'}<CheckIcon data-icon="inline-start" />{:else}<CopyIcon
-						data-icon="inline-start"
-					/>{/if}Copy MCP JSON
+		<div class="flex flex-col gap-2">
+			<Button class="w-full" disabled={mcpServer.busy} onclick={() => void copyForAgent()}>
+				{#if mcpServer.busy}
+					<Spinner data-icon="inline-start" />
+				{:else if copied === 'agent'}
+					<CheckIcon data-icon="inline-start" />
+				{:else}
+					<SparklesIcon data-icon="inline-start" />
+				{/if}
+				{#if copied === 'agent'}
+					Copied — paste into your AI agent
+				{:else if mcpServer.running || !mcpServer.supported}
+					Copy setup for AI agent
+				{:else}
+					Start &amp; copy setup for AI agent
+				{/if}
 			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				disabled={mcpServer.urls.length === 0 && !mcpServer.running}
-				onclick={() => void copyText('url', urlWithToken)}
-			>
-				{#if copied === 'url'}<CheckIcon data-icon="inline-start" />{:else}<CopyIcon
-						data-icon="inline-start"
-					/>{/if}Copy URL + token
-			</Button>
+			<p class="text-muted-foreground text-xs">
+				Copies instructions, LAN URL, token, MCP config, and available tools so you can paste
+				straight into your agent chat.
+			</p>
+			<div class="grid grid-cols-2 gap-2">
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={mcpServer.urls.length === 0 && !mcpServer.running}
+					onclick={() => void copyText('json', mcpJsonSnippet)}
+				>
+					{#if copied === 'json'}<CheckIcon data-icon="inline-start" />{:else}<CopyIcon
+							data-icon="inline-start"
+						/>{/if}Copy MCP JSON
+				</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={mcpServer.urls.length === 0 && !mcpServer.running}
+					onclick={() => void copyText('url', urlWithToken)}
+				>
+					{#if copied === 'url'}<CheckIcon data-icon="inline-start" />{:else}<CopyIcon
+							data-icon="inline-start"
+						/>{/if}Copy URL + token
+				</Button>
+			</div>
 		</div>
 
+		{#if copyError}
+			<p class="text-destructive text-xs" role="alert">{copyError}</p>
+		{/if}
 		{#if mcpServer.lastError}
 			<p class="text-destructive text-xs" role="alert">{mcpServer.lastError}</p>
 		{/if}
