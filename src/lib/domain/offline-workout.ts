@@ -1,6 +1,9 @@
 import { isAssisted } from '$lib/domain/assisted';
+import type { LOAD_TYPES } from '$lib/domain/exercise-labels';
 import { emptyBests, type Bests } from '$lib/domain/records';
 import { strongerSide, type SetSides } from '$lib/domain/sides';
+
+export type LoadType = (typeof LOAD_TYPES)[number][0];
 
 export type SetType =
 	'warmup' | 'working' | 'backoff' | 'drop' | 'failure' | 'amrap' | 'technique' | 'other';
@@ -14,6 +17,7 @@ export type ActiveWorkoutSet = {
 	id: string;
 	position: number;
 	type: string;
+	loadType?: string;
 	reps: number | null;
 	durationSeconds: number | null;
 	bouts: number[] | null;
@@ -216,6 +220,7 @@ export type SetInputValues = {
 	bouts: number[] | null;
 	displayWeightG: number;
 	type: SetType;
+	loadType?: LoadType;
 	rir: number | null;
 	rpeX10: number | null;
 	notes: string | null;
@@ -901,13 +906,15 @@ export function applyLogSet(
 		throw new Error('Exercise not found in this workout.');
 	}
 	assertMatchingAmount(exercise, input);
-	const normalized = normalizeLoggedSet(input, exercise.loadType);
+	const effectiveLoadType = input.loadType ?? exercise.loadType;
+	const normalized = normalizeLoggedSet(input, effectiveLoadType);
 	const barInfo = assertBarValid(normalized, bars);
 	const lastPosition = exercise.sets.reduce((maxPos, set) => Math.max(maxPos, set.position), -1);
 	const newSet: ActiveWorkoutSet = {
 		id: input.id,
 		position: lastPosition + 1,
 		type: normalized.type,
+		loadType: effectiveLoadType,
 		reps: normalized.reps,
 		durationSeconds: normalized.durationSeconds,
 		bouts: normalized.bouts,
@@ -923,6 +930,7 @@ export function applyLogSet(
 		id: input.id,
 		sessionExerciseId: exercise.id,
 		completedAt: at,
+		loadType: input.loadType,
 		reps: normalized.reps,
 		durationSeconds: normalized.durationSeconds,
 		bouts: normalized.bouts,
@@ -937,7 +945,9 @@ export function applyLogSet(
 	};
 	const exercises = recomputeContinuations(
 		workout.exercises.map((item) =>
-			item.id === exercise.id ? { ...item, sets: [...item.sets, newSet] } : item
+			item.id === exercise.id
+				? { ...item, loadType: effectiveLoadType, sets: [...item.sets, newSet] }
+				: item
 		)
 	);
 	return { workout: { ...workout, exercises, updatedAt: at }, set: newSet, queuedSet };
@@ -954,10 +964,13 @@ export function applyUpdateSet(
 		throw new Error('Set not found in this workout.');
 	}
 	assertMatchingAmount(exercise, input);
-	const normalized = normalizeLoggedSet(input, exercise.loadType);
+	const currentSet = exercise.sets.find((set) => set.id === input.id);
+	const effectiveLoadType = input.loadType ?? currentSet?.loadType ?? exercise.loadType;
+	const normalized = normalizeLoggedSet(input, effectiveLoadType);
 	const barInfo = assertBarValid(normalized, bars);
 	const queuedSet: QueuedUpdateSetPayload = {
 		id: input.id,
+		loadType: input.loadType,
 		reps: normalized.reps,
 		durationSeconds: normalized.durationSeconds,
 		bouts: normalized.bouts,
@@ -974,11 +987,13 @@ export function applyUpdateSet(
 		item.id === exercise.id
 			? {
 					...item,
+					loadType: input.loadType ? effectiveLoadType : item.loadType,
 					sets: item.sets.map((set) =>
 						set.id === input.id
 							? {
 									...set,
 									type: normalized.type,
+									loadType: effectiveLoadType,
 									reps: normalized.reps,
 									durationSeconds: normalized.durationSeconds,
 									bouts: normalized.bouts,
@@ -1024,6 +1039,7 @@ export function applyDeleteLatestSet(
 		bouts: latest.bouts ? [...latest.bouts] : null,
 		displayWeightG: latest.displayWeightG,
 		type: latest.type as SetType,
+		loadType: latest.loadType as LoadType | undefined,
 		rir: latest.rir,
 		rpeX10: latest.rpeX10,
 		notes: latest.notes,

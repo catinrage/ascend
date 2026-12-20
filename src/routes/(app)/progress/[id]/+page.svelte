@@ -8,6 +8,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import * as Empty from '$lib/components/ui/empty';
 	import * as ToggleGroup from '$lib/components/ui/toggle-group';
+	import { isAssisted } from '$lib/domain/assisted';
 	import { formatDuration } from '$lib/domain/duration';
 	import { analyzeExerciseProgress } from '$lib/domain/exercise-history';
 	import { equipmentLabel, loadTypeLabel } from '$lib/domain/exercise-labels';
@@ -374,7 +375,10 @@
 													<span
 														class={cn('tabular-nums', isWarmup ? 'font-medium' : 'font-semibold')}
 													>
-														{setLabel({ ...set, assisted: analyzed.assisted })}
+														{setLabel({
+															...set,
+															assisted: set.loadType ? isAssisted(set.loadType) : analyzed.assisted
+														})}
 													</span>
 													{#if typeTag}
 														<Badge variant="outline" class="h-4.5 px-1.5 text-[10px]">

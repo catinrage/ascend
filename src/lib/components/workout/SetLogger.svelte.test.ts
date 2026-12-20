@@ -75,6 +75,77 @@ describe('logging a set', () => {
 
 		expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ displayWeightG: 0, reps: 15 }));
 	});
+
+	test('switches a bodyweight exercise to assisted or added weight', async () => {
+		const onSubmit = vi.fn(async () => {});
+		render(SetLogger, {
+			...base,
+			id: 'dips',
+			loadType: 'bodyweight',
+			suggestion: { weightG: null, reps: 10, durationSeconds: null, sides: null },
+			onSubmit
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: '− Assisted' }));
+		expect(screen.getByRole('textbox', { name: 'Assistance' })).toBeInTheDocument();
+		expect(screen.getByText(/counterweight or band helping lift you/i)).toBeInTheDocument();
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Assistance' }), {
+			target: { value: '20' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
+
+		expect(onSubmit).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				loadType: 'bodyweight_assisted',
+				displayWeightG: 20_000,
+				reps: 10
+			})
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: '+ Weight' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Weight' }), {
+			target: { value: '12.5' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
+
+		expect(onSubmit).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				loadType: 'bodyweight_plus_weight',
+				displayWeightG: 12_500,
+				reps: 10
+			})
+		);
+	});
+
+	test('logs hyperextensions (other) empty or with added weight', async () => {
+		const onSubmit = vi.fn(async () => {});
+		render(SetLogger, {
+			...base,
+			id: 'hyperextensions',
+			loadType: 'other',
+			suggestion: { weightG: null, reps: 15, durationSeconds: null, sides: null },
+			onSubmit
+		});
+
+		expect(screen.queryByRole('textbox', { name: 'Weight' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
+		expect(onSubmit).toHaveBeenLastCalledWith(
+			expect.objectContaining({ displayWeightG: 0, reps: 15 })
+		);
+
+		await fireEvent.click(screen.getByRole('button', { name: '+ Weight' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Weight' }), {
+			target: { value: '10' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: /log set 2/i }));
+		expect(onSubmit).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				loadType: 'bodyweight_plus_weight',
+				displayWeightG: 10_000,
+				reps: 15
+			})
+		);
+	});
 });
 
 describe('correcting a set', () => {

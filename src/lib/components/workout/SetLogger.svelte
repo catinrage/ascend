@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { LoadType } from '$lib/domain/offline-workout';
 	import type { SetSides } from '$lib/domain/sides';
 
 	export type SetType =
@@ -10,6 +11,7 @@
 		bouts: number[] | null;
 		displayWeightG: number;
 		type: SetType;
+		loadType?: LoadType;
 		rir: number | null;
 		rpeX10: number | null;
 		notes: string | null;
@@ -24,6 +26,7 @@
 		id: string;
 		position: number;
 		type: string;
+		loadType?: string;
 		reps: number | null;
 		durationSeconds: number | null;
 		bouts?: number[] | null;
@@ -56,10 +59,25 @@
 	import { parseDecimal } from '$lib/domain/numbers';
 	import { calculatePlatesWithInventory } from '$lib/domain/plates';
 	import { isAssisted } from '$lib/domain/assisted';
+	import { LOAD_TYPES } from '$lib/domain/exercise-labels';
 	import { parseSetEntry, setEntryInputValue } from '$lib/domain/set-entry';
 	import { SIDE_LABEL, SIDE_ORDER, strongerSide, type SideName } from '$lib/domain/sides';
 	import { Switch } from '$lib/components/ui/switch';
 	import { weightStepG, type SetSuggestion } from '$lib/domain/set-flow';
+
+	type WeightMode = 'bodyweight' | 'weighted' | 'assisted';
+
+	const BODYWEIGHT_FLEXIBLE_TYPES = new Set([
+		'bodyweight',
+		'bodyweight_plus_weight',
+		'bodyweight_assisted',
+		'other'
+	]);
+	const WEIGHT_MODES: { value: WeightMode; label: string }[] = [
+		{ value: 'bodyweight', label: 'Bodyweight' },
+		{ value: 'weighted', label: '+ Weight' },
+		{ value: 'assisted', label: '− Assisted' }
+	];
 
 	const REPS_STEP = 1;
 	const SECONDS_STEP = 5;
@@ -141,6 +159,15 @@
 				: ''
 			: (side?.reps?.toString() ?? '');
 
+	function modeForLoadType(lt: string, hasWeight: boolean): WeightMode {
+		if (isAssisted(lt)) return 'assisted';
+		if (lt === 'bodyweight_plus_weight') return 'weighted';
+		if (lt === 'bodyweight' || lt === 'other') return hasWeight ? 'weighted' : 'bodyweight';
+		if (timed && !hasWeight) return 'bodyweight';
+		return 'weighted';
+	}
+
+	let activeLoadType = $state(untrack(() => editing?.loadType ?? loadType));
 	let weightKg = $state(initial.weight);
 	let reps = $state(initial.reps);
 	let duration = $state(initial.duration);
@@ -172,24 +199,27 @@
 				) as Record<SideName, { weight: string; amount: string }>
 		)
 	);
+	const initialHasWeight = untrack(
+		() =>
+			initial.weight !== '' ||
+			Boolean(initial.sides && SIDE_ORDER.some((side) => initial.sides![side].weightG > 0))
+	);
+	let weightMode = $state<WeightMode>(
+		untrack(() => modeForLoadType(activeLoadType, initialHasWeight))
+	);
 	let moreOpen = $state(false);
 	let saving = $state(false);
 	let deleting = $state(false);
 	let message = $state('');
 
-	// Timed sets and bodyweight exercises are usually unloaded: their weight waits under
-	// More options unless there is one to show.
-	const weightOptional = $derived(timed || loadType === 'bodyweight');
+	const flexibleWeight = $derived(timed || BODYWEIGHT_FLEXIBLE_TYPES.has(activeLoadType));
+	// Bodyweight mode hides the weight input and logs 0 kg; weighted and assisted ask for the load.
+	const weightOptional = $derived(flexibleWeight && weightMode === 'bodyweight');
 	// Assisted machines log the weight that helps: less of it is the harder set.
-	const assisted = $derived(isAssisted(loadType));
-	const showWeight = $derived(
-		!weightOptional ||
-			initial.weight !== '' ||
-			moreOpen ||
-			(oneSided && SIDE_ORDER.some((side) => sideValues[side].weight !== ''))
-	);
+	const assisted = $derived(weightMode === 'assisted' || isAssisted(activeLoadType));
+	const showWeight = $derived(flexibleWeight ? weightMode !== 'bodyweight' : true);
 	const plateCalculation = $derived.by(() => {
-		if (oneSided || loadType !== 'barbell' || !selectedBarId || !weightKg) return null;
+		if (oneSided || activeLoadType !== 'barbell' || !selectedBarId || !weightKg) return null;
 		const bar = bars.find((item) => item.id === selectedBarId);
 		const targetG = Math.round((parseDecimal(weightKg) ?? Number.NaN) * 1000);
 		if (!bar || !Number.isFinite(targetG)) return null;
@@ -227,6 +257,34 @@
 	}
 
 	onDestroy(() => clearInterval(holdInterval));
+
+	function selectWeightMode(next: WeightMode) {
+		weightMode = next;
+		message = '';
+		if (next === 'bodyweight') {
+			activeLoadType = 'bodyweight';
+			weightKg = '';
+			for (const side of SIDE_ORDER) sideValues[side].weight = '';
+		} else if (next === 'weighted') {
+			if (BODYWEIGHT_FLEXIBLE_TYPES.has(activeLoadType)) {
+				activeLoadType = 'bodyweight_plus_weight';
+			}
+		} else {
+			activeLoadType = 'bodyweight_assisted';
+		}
+	}
+
+	function setActiveLoadType(next: string) {
+		activeLoadType = next;
+		message = '';
+		const hasWeight =
+			weightKg.trim() !== '' ||
+			(oneSided && SIDE_ORDER.some((side) => sideValues[side].weight.trim() !== ''));
+		weightMode = modeForLoadType(next, hasWeight);
+		if (next === 'barbell' && !selectedBarId && bars[0]) {
+			selectedBarId = bars[0].id;
+		}
+	}
 
 	/** Switches between one entry for the set and one per side, carrying the values across. */
 	function setOneSided(value: boolean) {
@@ -292,6 +350,7 @@
 			const stronger = sides[strongerSide(sides, assisted)];
 			return {
 				...details,
+				loadType: activeLoadType as LoadType,
 				reps: timed ? null : stronger.reps,
 				durationSeconds: timed ? stronger.durationSeconds : null,
 				bouts: null,
@@ -318,6 +377,7 @@
 		}
 		return {
 			...details,
+			loadType: activeLoadType as LoadType,
 			reps: timed ? null : entry.total,
 			durationSeconds: timed ? entry.total : null,
 			bouts: entry.bouts,
@@ -390,6 +450,33 @@
 		</div>
 	{/if}
 
+	{#if flexibleWeight}
+		<div
+			class="bg-muted/60 grid grid-cols-3 gap-1 rounded-2xl p-1"
+			role="group"
+			aria-label="Weight mode"
+		>
+			{#each WEIGHT_MODES as option (option.value)}
+				<button
+					type="button"
+					aria-pressed={weightMode === option.value}
+					class="rounded-xl px-2 py-2 text-xs font-semibold transition-colors {weightMode ===
+					option.value
+						? 'bg-background text-foreground shadow-sm'
+						: 'text-muted-foreground hover:text-foreground'}"
+					onclick={() => selectWeightMode(option.value)}
+				>
+					{option.label}
+				</button>
+			{/each}
+		</div>
+		{#if weightMode === 'assisted'}
+			<p class="text-muted-foreground -mt-1.5 text-center text-xs">
+				Counterweight or band helping lift you — less kg means stronger.
+			</p>
+		{/if}
+	{/if}
+
 	{#if oneSided}
 		{#each SIDE_ORDER as side (side)}
 			<div role="group" aria-label={SIDE_LABEL[side]}>
@@ -399,7 +486,7 @@
 							id={`${id}-${side}-weight`}
 							label={`${SIDE_LABEL[side]} ${assisted ? 'assist' : 'weight'}`}
 							unit="kg"
-							step={weightStepG(loadType) / 1000}
+							step={weightStepG(activeLoadType) / 1000}
 							bind:value={sideValues[side].weight}
 							placeholder={weightOptional ? '0' : '—'}
 						/>
@@ -422,7 +509,7 @@
 					id={`${id}-weight`}
 					label={assisted ? 'Assistance' : 'Weight'}
 					unit="kg"
-					step={weightStepG(loadType) / 1000}
+					step={weightStepG(activeLoadType) / 1000}
 					bind:value={weightKg}
 					placeholder={weightOptional ? '0' : '—'}
 				/>
@@ -544,7 +631,7 @@
 					<Input id={`${id}-rpe`} bind:value={rpe} inputmode="decimal" autocomplete="off" />
 				</Field.Field>
 			</Field.FieldGroup>
-			{#if loadType === 'barbell'}
+			{#if activeLoadType === 'barbell'}
 				<Field.Field>
 					<Field.FieldLabel for={`${id}-bar`}>Bar</Field.FieldLabel>
 					<AppSelect
@@ -560,6 +647,14 @@
 					/>
 				</Field.Field>
 			{/if}
+			<Field.Field>
+				<Field.FieldLabel for={`${id}-load-type`}>Weight tracking</Field.FieldLabel>
+				<AppSelect
+					id={`${id}-load-type`}
+					bind:value={() => activeLoadType, setActiveLoadType}
+					options={LOAD_TYPES.map(([value, label]) => ({ value, label }))}
+				/>
+			</Field.Field>
 			<Field.Field orientation="horizontal">
 				<Field.FieldContent>
 					<Field.FieldLabel for={`${id}-sides`}>Each side separately</Field.FieldLabel>

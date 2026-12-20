@@ -11,6 +11,7 @@ export interface ProgressSetItem {
 	id: string;
 	position: number;
 	type: string;
+	loadType?: string;
 	reps: number | null;
 	durationSeconds: number | null;
 	bouts: number[] | null;
@@ -366,14 +367,15 @@ export function analyzeExerciseProgress(input: ExerciseProgressInput): AnalyzedE
 		let workingOrdinal = 0;
 		const enrichedSets: EnrichedProgressSet[] = session.sets.map((set) => {
 			const isWarmup = set.type === 'warmup';
+			const setAssisted = set.loadType ? isAssisted(set.loadType) : assisted;
 			if (isWarmup) totalWarmupSets += 1;
 			else {
 				totalWorkingSets += 1;
 				workingOrdinal += 1;
 			}
 
-			const records = newRecords(bests, set, { assisted });
-			addToBests(bests, set, { assisted });
+			const records = newRecords(bests, set, { assisted: setAssisted });
+			addToBests(bests, set, { assisted: setAssisted });
 
 			if (!isWarmup) {
 				const maxSetWeight = setWeightMaxG(set);
@@ -397,18 +399,30 @@ export function analyzeExerciseProgress(input: ExerciseProgressInput): AnalyzedE
 		const warmupSetCount = enrichedSets.length - workingSets.length;
 		const metricSets = workingSets.length > 0 ? workingSets : enrichedSets;
 
-		const volumeG = workingSets.reduce((sum, set) => sum + setVolumeG(set), 0);
+		const volumeG = workingSets.reduce(
+			(sum, set) =>
+				sum + ((set.loadType ? isAssisted(set.loadType) : assisted) ? 0 : setVolumeG(set)),
+			0
+		);
 		const totalReps = workingSets.reduce((sum, set) => sum + setTotalReps(set), 0);
 		const totalDurationSeconds = workingSets.reduce(
 			(sum, set) => sum + setTotalDurationSeconds(set),
 			0
 		);
 		const topWeightG = Math.max(0, ...metricSets.map(setWeightMaxG));
+		const assistedMetricSets = metricSets.filter((set) =>
+			set.loadType ? isAssisted(set.loadType) : assisted
+		);
 		const leastAssistanceG =
-			assisted && metricSets.length > 0
-				? Math.min(...metricSets.map((set) => setWeightMaxG(set)))
+			assisted && assistedMetricSets.length > 0
+				? Math.min(...assistedMetricSets.map((set) => setWeightMaxG(set)))
 				: null;
-		const best1rmG = Math.max(0, ...metricSets.map((set) => setEstimated1rmG(set, assisted)));
+		const best1rmG = Math.max(
+			0,
+			...metricSets.map((set) =>
+				setEstimated1rmG(set, set.loadType ? isAssisted(set.loadType) : assisted)
+			)
+		);
 		const maxUnbrokenReps = Math.max(0, ...metricSets.map(setUnbrokenReps));
 		const longestHoldSeconds = Math.max(0, ...metricSets.map(setLongestHoldSeconds));
 		const recordCount = enrichedSets.reduce((sum, set) => sum + set.records.length, 0);

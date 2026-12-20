@@ -406,8 +406,10 @@
 	/** The bests a set about to be logged beats, counting the sets done earlier today. */
 	function recordsFor(input: SetValues & { sessionExerciseId: string }) {
 		const exercise = workout?.exercises.find((item) => item.id === input.sessionExerciseId);
-		// Offline copies from before records existed have no bests.
+		// Offline copies from before records existed have no bests, and switching load modes
+		// changes what the logged number means (bodyweight vs added vs assisted).
 		if (!exercise?.bests) return null;
+		if (input.loadType && input.loadType !== exercise.loadType) return null;
 		const options = { assisted: isAssisted(exercise.loadType) };
 		const bests = structuredClone(exercise.bests);
 		for (const set of exercise.sets) {

@@ -194,9 +194,10 @@
 				}
 			: baseSuggestion
 	);
-	const compact = (set: Parameters<typeof setParts>[0]) => {
-		if (set.sides) return setLabel({ ...set, assisted });
-		const parts = setParts({ ...set, assisted });
+	const compact = (set: Parameters<typeof setParts>[0] & { loadType?: string }) => {
+		const setAssisted = set.loadType ? isAssisted(set.loadType) : assisted;
+		if (set.sides) return setLabel({ ...set, assisted: setAssisted });
+		const parts = setParts({ ...set, assisted: setAssisted });
 		return parts.load ? `${parts.load} ${parts.amount}` : parts.amount;
 	};
 	const lastSession = $derived(

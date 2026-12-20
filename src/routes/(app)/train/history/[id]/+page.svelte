@@ -44,7 +44,10 @@
 				set.records.map((record) => ({
 					exercise: exercise.name,
 					label: record.label,
-					set: setLabel({ ...set, assisted: isAssisted(exercise.loadType) })
+					set: setLabel({
+						...set,
+						assisted: set.loadType ? isAssisted(set.loadType) : isAssisted(exercise.loadType)
+					})
 				}))
 			)
 		)
@@ -327,10 +330,12 @@
 									>
 									<div class="text-right">
 										<p class="font-medium tabular-nums">
-											{setLabel({ ...set, assisted: isAssisted(exercise.loadType) })}{set.rir !==
-											null
-												? ` · ${set.rir} RIR`
-												: ''}
+											{setLabel({
+												...set,
+												assisted: set.loadType
+													? isAssisted(set.loadType)
+													: isAssisted(exercise.loadType)
+											})}{set.rir !== null ? ` · ${set.rir} RIR` : ''}
 										</p>
 										{#each set.records as record (record.label)}
 											<p class="text-highlight flex items-center justify-end gap-1 text-xs">

@@ -7,6 +7,7 @@ export interface RecentSessionSetInput {
 	id?: string;
 	position?: number;
 	type: string;
+	loadType?: string;
 	reps: number | null;
 	durationSeconds: number | null;
 	bouts?: number[] | null;
@@ -95,17 +96,19 @@ function formatBoutTimes(bouts: number[]): string {
 }
 
 function formatCompactSetPill(set: RecentSessionSetInput, assisted: boolean): string {
+	const setAssisted = set.loadType ? isAssisted(set.loadType) : assisted;
 	if (set.sides) {
 		return SIDE_ORDER.map((side) => {
 			const s = set.sides![side];
 			const inner = formatCompactSetPill(
 				{
 					type: set.type,
+					loadType: set.loadType,
 					reps: s.reps,
 					durationSeconds: s.durationSeconds,
 					displayWeightG: s.weightG
 				},
-				assisted
+				setAssisted
 			);
 			return `${SIDE_LETTER[side]} ${inner}`;
 		}).join(' · ');
@@ -113,7 +116,7 @@ function formatCompactSetPill(set: RecentSessionSetInput, assisted: boolean): st
 
 	const bouts = set.bouts && set.bouts.length > 1 ? set.bouts : null;
 	const weightG = set.displayWeightG ?? 0;
-	const load = weightG > 0 ? `${assisted ? ASSIST_SIGN : ''}${formatKg(weightG)}` : null;
+	const load = weightG > 0 ? `${setAssisted ? ASSIST_SIGN : ''}${formatKg(weightG)}` : null;
 
 	if (set.durationSeconds !== null) {
 		const time = bouts ? formatBoutTimes(bouts) : formatDuration(set.durationSeconds);

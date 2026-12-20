@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
+	import { isAssisted } from '$lib/domain/assisted';
 	import { setParts } from '$lib/domain/set-label';
 
 	type TrackSet = {
@@ -8,6 +9,7 @@
 		durationSeconds: number | null;
 		displayWeightG: number | null;
 		bouts?: number[] | null;
+		loadType?: string;
 		/** Saved on this device, not yet synced. */
 		pending?: boolean;
 	};
@@ -40,7 +42,8 @@
 	{#each Array.from({ length: slots }, (_, index) => index) as index (index)}
 		{@const set = sets[index]}
 		{#if set}
-			{@const parts = setParts({ ...set, assisted })}
+			{@const setAssisted = set.loadType ? isAssisted(set.loadType) : assisted}
+			{@const parts = setParts({ ...set, assisted: setAssisted })}
 			<li class="min-w-[4.75rem] flex-1 snap-start">
 				<button
 					type="button"

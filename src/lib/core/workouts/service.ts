@@ -388,6 +388,7 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 						plannedSetId: workoutSets.plannedSetId,
 						position: workoutSets.position,
 						type: workoutSets.type,
+						loadType: workoutSets.loadType,
 						reps: workoutSets.reps,
 						durationSeconds: workoutSets.durationSeconds,
 						boutsJson: workoutSets.boutsJson,
@@ -422,9 +423,9 @@ export async function getWorkoutSessionDetail(sessionId: string) {
 	);
 	const allSets = sessionExercises.flatMap((exercise) => exercise.sets);
 	// Assistance (an assisted dip machine) is not load moved, so it adds no volume.
-	const loadedSets = sessionExercises
-		.filter((exercise) => !isAssisted(exercise.loadType))
-		.flatMap((exercise) => exercise.sets);
+	const loadedSets = sessionExercises.flatMap((exercise) =>
+		exercise.sets.filter((set) => !isAssisted(set.loadType ?? exercise.loadType))
+	);
 	return {
 		...result.session,
 		name: sessionName({
@@ -840,6 +841,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			setId: workoutSets.id,
 			position: workoutSets.position,
 			type: workoutSets.type,
+			loadType: workoutSets.loadType,
 			reps: workoutSets.reps,
 			durationSeconds: workoutSets.durationSeconds,
 			boutsJson: workoutSets.boutsJson,
@@ -874,6 +876,7 @@ export async function getExerciseProgress(exerciseId: string) {
 				id: string;
 				position: number;
 				type: string;
+				loadType: string;
 				reps: number | null;
 				durationSeconds: number | null;
 				bouts: number[] | null;
@@ -887,7 +890,6 @@ export async function getExerciseProgress(exerciseId: string) {
 			}>;
 		}
 	>();
-	const assisted = isAssisted(exercise.loadType);
 	for (const row of rows) {
 		const session = sessions.get(row.sessionId) ?? {
 			id: row.sessionId,
@@ -899,7 +901,8 @@ export async function getExerciseProgress(exerciseId: string) {
 		};
 		const bouts = parseBouts(row.boutsJson);
 		const sides = sidesOf(row);
-		const estimated1rmG = assisted
+		const setAssisted = isAssisted(row.loadType ?? exercise.loadType);
+		const estimated1rmG = setAssisted
 			? null
 			: sides
 				? Math.max(
@@ -917,6 +920,7 @@ export async function getExerciseProgress(exerciseId: string) {
 			id: row.setId,
 			position: row.position,
 			type: row.type,
+			loadType: row.loadType,
 			reps: row.reps,
 			durationSeconds: row.durationSeconds,
 			bouts,
@@ -1269,6 +1273,7 @@ export async function getActiveWorkoutDetail() {
 				id: workoutSets.id,
 				position: workoutSets.position,
 				type: workoutSets.type,
+				loadType: workoutSets.loadType,
 				reps: workoutSets.reps,
 				durationSeconds: workoutSets.durationSeconds,
 				boutsJson: workoutSets.boutsJson,
@@ -1407,6 +1412,14 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 					.limit(1)
 			)[0]
 		: null;
+	const effectiveLoadType = input.loadType ?? row.loadType;
+	const stored = storedAmount(input, effectiveLoadType);
+	const addedWeightG =
+		!isAssisted(effectiveLoadType) &&
+		effectiveLoadType === 'bodyweight_plus_weight' &&
+		(stored.displayWeightG ?? 0) > 0
+			? stored.displayWeightG
+			: null;
 	const set = {
 		id: input.id,
 		sessionExerciseId: row.id,
@@ -1414,13 +1427,13 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		position,
 		type: input.type,
 		status: 'completed',
-		loadType: row.loadType,
-		...storedAmount(input, row.loadType),
+		loadType: effectiveLoadType,
+		...stored,
 		// Each side of a one-sided set is a single dumbbell or handle, never a loaded bar.
 		barId: input.sides ? null : (bar?.id ?? null),
 		barWeightGSnapshot: input.sides ? null : (bar?.weightG ?? null),
 		bodyWeightGSnapshot: null,
-		addedWeightG: null,
+		addedWeightG,
 		equipmentId: null,
 		equipmentNameSnapshot: null,
 		plateConfigurationJson:
@@ -1438,6 +1451,12 @@ export async function logWorkoutSet(input: typeof logWorkoutSetSchema._output) {
 		updatedAt: timestamp
 	};
 	await db.insert(workoutSets).values(set);
+	if (input.loadType && input.loadType !== row.loadType) {
+		await db
+			.update(exercises)
+			.set({ loadType: effectiveLoadType, updatedAt: timestamp })
+			.where(eq(exercises.id, row.exerciseId));
+	}
 	if (row.startedAt === null) {
 		await db
 			.update(workoutSessionExercises)
@@ -1456,9 +1475,11 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 		await db
 			.select({
 				id: workoutSets.id,
+				exerciseId: exercises.id,
 				name: exercises.name,
 				measure: exercises.measure,
-				loadType: exercises.loadType
+				loadType: exercises.loadType,
+				setLoadType: workoutSets.loadType
 			})
 			.from(workoutSets)
 			.innerJoin(
@@ -1485,11 +1506,20 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 		throw new UserError('Total weight cannot be lighter than the selected bar.');
 	}
 	const updatedAt = Date.now();
+	const effectiveLoadType = input.loadType ?? existing.setLoadType ?? existing.loadType;
+	const stored = storedAmount(input, effectiveLoadType);
+	const addedWeightG =
+		!isAssisted(effectiveLoadType) &&
+		effectiveLoadType === 'bodyweight_plus_weight' &&
+		(stored.displayWeightG ?? 0) > 0
+			? stored.displayWeightG
+			: null;
 	await db
 		.update(workoutSets)
 		.set({
-			loadType: existing.loadType,
-			...storedAmount(input, existing.loadType),
+			loadType: effectiveLoadType,
+			...stored,
+			addedWeightG,
 			type: input.type,
 			rir: input.rir,
 			rpeX10: input.rpeX10,
@@ -1502,6 +1532,12 @@ export async function updateWorkoutSet(input: typeof updateWorkoutSetSchema._out
 			updatedAt
 		})
 		.where(eq(workoutSets.id, input.id));
+	if (input.loadType && input.loadType !== existing.loadType) {
+		await db
+			.update(exercises)
+			.set({ loadType: effectiveLoadType, updatedAt })
+			.where(eq(exercises.id, existing.exerciseId));
+	}
 	return { ...input, updatedAt };
 }
 
@@ -1695,6 +1731,7 @@ export async function getWorkoutStarterPack() {
 		id: string;
 		position: number;
 		type: string;
+		loadType?: string;
 		reps: number | null;
 		durationSeconds: number | null;
 		bouts: number[] | null;
@@ -1886,6 +1923,7 @@ function readRecentExerciseSessions(exerciseId: string, limit = 3) {
 			id: workoutSets.id,
 			position: workoutSets.position,
 			type: workoutSets.type,
+			loadType: workoutSets.loadType,
 			reps: workoutSets.reps,
 			durationSeconds: workoutSets.durationSeconds,
 			boutsJson: workoutSets.boutsJson,
@@ -1929,6 +1967,7 @@ function readRecentExerciseSessions(exerciseId: string, limit = 3) {
 				id: string;
 				position: number;
 				type: string;
+				loadType: string;
 				reps: number | null;
 				durationSeconds: number | null;
 				bouts: number[] | null;
@@ -1963,6 +2002,7 @@ function readRecentExerciseSessions(exerciseId: string, limit = 3) {
 					id: row.id,
 					position: row.position,
 					type: row.type,
+					loadType: row.loadType,
 					reps: row.reps,
 					durationSeconds: row.durationSeconds,
 					boutsJson: row.boutsJson,

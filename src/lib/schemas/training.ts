@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
 	durationSecondsSchema,
+	loadTypeSchema,
 	scheduleModeSchema,
 	setTypeSchema,
 	uuidSchema
@@ -187,6 +188,7 @@ export const logWorkoutSetSchema = z
 		sessionId: z.uuid().optional(),
 		sessionExerciseId: z.uuid(),
 		completedAt: z.number().int().positive().optional(),
+		loadType: loadTypeSchema.optional(),
 		...setAmountShape,
 		displayWeightG: z.number().int().min(0).max(1_000_000),
 		type: setTypeSchema.default('working'),
@@ -206,6 +208,7 @@ export const updateWorkoutSetSchema = z
 	.object({
 		id: z.uuid(),
 		sessionId: z.uuid().optional(),
+		loadType: loadTypeSchema.optional(),
 		...setAmountShape,
 		displayWeightG: z.number().int().min(0).max(1_000_000),
 		type: setTypeSchema,
