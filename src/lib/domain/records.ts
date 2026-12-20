@@ -1,6 +1,7 @@
 // Personal bests per exercise, and which of them a new set beats. Sets done one side at a
 // time are compared side by side, so a weaker left arm gets its own records.
 
+import { plainClone } from './clone';
 import { epley1RM } from './oneRM';
 import { longestBout } from './set-entry';
 import { SIDE_LABEL, SIDE_ORDER, type SetSides, type SideName } from './sides';
@@ -168,7 +169,7 @@ export function recordsInOrder<T extends RecordSet>(
 	sets: T[],
 	options: Options
 ): NewRecord[][] {
-	const bests = structuredClone(before);
+	const bests = plainClone(before);
 	return sets.map((set) => {
 		const records = newRecords(bests, set, options);
 		addToBests(bests, set, options);

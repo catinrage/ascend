@@ -1,3 +1,4 @@
+import { plainClone } from '$lib/domain/clone';
 import {
 	normalizeLoggedSet,
 	type ActiveWorkout,
@@ -264,7 +265,7 @@ export async function migrateLegacyPendingSets(): Promise<number> {
 					let activeChanged = false;
 					for (const legacy of sorted) {
 						if (!existingSetIds.has(legacy.id)) {
-							actionStore.put(legacyToAction(legacy, ++maxSeq));
+							actionStore.put(plainClone(legacyToAction(legacy, ++maxSeq)));
 							existingSetIds.add(legacy.id);
 							migrated += 1;
 						}
@@ -274,7 +275,7 @@ export async function migrateLegacyPendingSets(): Promise<number> {
 						legacyStore.delete(legacy.id);
 					}
 					if (activeChanged && nextActive) {
-						activeStore.put(nextActive);
+						activeStore.put(plainClone(nextActive));
 					}
 				})
 				.catch((error) => {
@@ -299,11 +300,11 @@ export async function loadOfflineWorkoutStorage(): Promise<{
 	await migrateLegacyPendingSets();
 	if (!hasIndexedDb()) {
 		return {
-			activeRecord: memoryActiveRecord ? structuredClone(memoryActiveRecord) : null,
+			activeRecord: memoryActiveRecord ? plainClone(memoryActiveRecord) : null,
 			actions: [...memoryActions.values()]
 				.sort((a, b) => a.seq - b.seq)
-				.map((action) => structuredClone(action)),
-			starterPack: memoryStarterPack ? structuredClone(memoryStarterPack.pack) : null
+				.map((action) => plainClone(action)),
+			starterPack: memoryStarterPack ? plainClone(memoryStarterPack.pack) : null
 		};
 	}
 
@@ -350,36 +351,43 @@ export async function commitWorkoutMutation(input: {
 	activeRecord?: ActiveWorkoutRecord | null;
 	actions?: QueuedWorkoutAction[];
 }) {
+	const cleanActive =
+		input.activeRecord === undefined
+			? undefined
+			: input.activeRecord
+				? plainClone(input.activeRecord)
+				: null;
+	const cleanActions =
+		input.actions === undefined ? undefined : input.actions.map((action) => plainClone(action));
+
 	if (!hasIndexedDb()) {
-		if (input.activeRecord !== undefined) {
-			memoryActiveRecord = input.activeRecord ? structuredClone(input.activeRecord) : null;
+		if (cleanActive !== undefined) {
+			memoryActiveRecord = cleanActive;
 		}
-		if (input.actions !== undefined) {
-			memoryActions = new Map(
-				input.actions.map((action) => [action.actionId, structuredClone(action)])
-			);
+		if (cleanActions !== undefined) {
+			memoryActions = new Map(cleanActions.map((action) => [action.actionId, action]));
 		}
 		return;
 	}
 
 	const stores: string[] = [];
-	if (input.activeRecord !== undefined) stores.push(activeWorkoutStoreName);
-	if (input.actions !== undefined) stores.push(actionStoreName);
+	if (cleanActive !== undefined) stores.push(activeWorkoutStoreName);
+	if (cleanActions !== undefined) stores.push(actionStoreName);
 	if (stores.length === 0) return;
 
 	const database = await openDatabase();
 	try {
 		await new Promise<void>((resolve, reject) => {
 			const tx = database.transaction(stores, 'readwrite');
-			if (input.activeRecord !== undefined) {
+			if (cleanActive !== undefined) {
 				const activeStore = tx.objectStore(activeWorkoutStoreName);
-				if (input.activeRecord === null) activeStore.delete('active');
-				else activeStore.put(input.activeRecord);
+				if (cleanActive === null) activeStore.delete('active');
+				else activeStore.put(cleanActive);
 			}
-			if (input.actions !== undefined) {
+			if (cleanActions !== undefined) {
 				const actionStore = tx.objectStore(actionStoreName);
 				actionStore.clear();
-				for (const action of input.actions) {
+				for (const action of cleanActions) {
 					actionStore.put(action);
 				}
 			}
@@ -397,7 +405,7 @@ export async function listQueuedWorkoutActions(): Promise<QueuedWorkoutAction[]>
 	if (!hasIndexedDb()) {
 		return [...memoryActions.values()]
 			.sort((a, b) => a.seq - b.seq)
-			.map((action) => structuredClone(action));
+			.map((action) => plainClone(action));
 	}
 	const actions = await transact<QueuedWorkoutAction[]>(actionStoreName, 'readonly', (store) =>
 		store.getAll()
@@ -414,9 +422,9 @@ export async function removeQueuedWorkoutAction(actionId: string) {
 }
 
 export async function saveWorkoutStarterPack(pack: WorkoutStarterPack) {
-	const record: StarterPackRecord = { id: 'current', pack, savedAt: Date.now() };
+	const record: StarterPackRecord = plainClone({ id: 'current', pack, savedAt: Date.now() });
 	if (!hasIndexedDb()) {
-		memoryStarterPack = structuredClone(record);
+		memoryStarterPack = record;
 		return;
 	}
 	await transact(starterPackStoreName, 'readwrite', (store) => store.put(record));
@@ -424,7 +432,7 @@ export async function saveWorkoutStarterPack(pack: WorkoutStarterPack) {
 
 export async function getWorkoutStarterPackSnapshot(): Promise<WorkoutStarterPack | null> {
 	if (!hasIndexedDb()) {
-		return memoryStarterPack ? structuredClone(memoryStarterPack.pack) : null;
+		return memoryStarterPack ? plainClone(memoryStarterPack.pack) : null;
 	}
 	const record = await transact<StarterPackRecord | undefined>(
 		starterPackStoreName,
@@ -435,11 +443,12 @@ export async function getWorkoutStarterPackSnapshot(): Promise<WorkoutStarterPac
 }
 
 export async function queueWorkoutSet(input: QueuedWorkoutSet) {
+	const clean = plainClone(input);
 	if (!hasIndexedDb()) {
-		memoryPendingSets.set(input.id, structuredClone(input));
+		memoryPendingSets.set(clean.id, clean);
 		return;
 	}
-	await transact(pendingSetStoreName, 'readwrite', (store) => store.put(input));
+	await transact(pendingSetStoreName, 'readwrite', (store) => store.put(clean));
 }
 
 export async function removeQueuedWorkoutSet(id: string) {
@@ -452,7 +461,7 @@ export async function removeQueuedWorkoutSet(id: string) {
 
 export async function listQueuedWorkoutSets(): Promise<QueuedWorkoutSet[]> {
 	if (!hasIndexedDb()) {
-		return [...memoryPendingSets.values()].map((set) => structuredClone(set));
+		return [...memoryPendingSets.values()].map((set) => plainClone(set));
 	}
 	return transact(pendingSetStoreName, 'readonly', (store) => store.getAll());
 }
@@ -461,15 +470,15 @@ export async function saveActiveWorkoutSnapshot<T>(
 	workout: T,
 	options?: { startedOffline?: boolean; dirty?: boolean }
 ) {
-	const record = {
+	const record = plainClone({
 		id: 'active' as const,
 		workout,
 		startedOffline: options?.startedOffline ?? false,
 		dirty: options?.dirty ?? false,
 		savedAt: Date.now()
-	};
+	});
 	if (!hasIndexedDb()) {
-		memoryActiveRecord = structuredClone(record) as unknown as ActiveWorkoutRecord;
+		memoryActiveRecord = record as unknown as ActiveWorkoutRecord;
 		return;
 	}
 	await transact(activeWorkoutStoreName, 'readwrite', (store) => store.put(record));

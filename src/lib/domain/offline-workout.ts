@@ -1,4 +1,5 @@
 import { isAssisted } from '$lib/domain/assisted';
+import { plainClone } from '$lib/domain/clone';
 import type { LOAD_TYPES } from '$lib/domain/exercise-labels';
 import { emptyBests, type Bests } from '$lib/domain/records';
 import { strongerSide, type SetSides } from '$lib/domain/sides';
@@ -433,11 +434,11 @@ function historyForExercise(
 	const found = pack?.exerciseHistory[exerciseId];
 	if (!found) return { bests: emptyBests(), previousSets: [], recentSessions: [] };
 	return {
-		bests: structuredClone(found.bests),
-		previousSets: found.previousSets.map((set) => structuredClone(set)),
+		bests: plainClone(found.bests),
+		previousSets: found.previousSets.map((set) => plainClone(set)),
 		recentSessions: (found.recentSessions ?? []).map((session) => ({
 			...session,
-			sets: session.sets.map((set) => structuredClone(set))
+			sets: session.sets.map((set) => plainClone(set))
 		}))
 	};
 }
@@ -548,14 +549,14 @@ export function createOfflineGymWorkout(
 			substitutionReason: null,
 			isSkipped: 0,
 			skipReason: null,
-			bests: structuredClone(template.bests),
+			bests: plainClone(template.bests),
 			target: template.target ? { ...template.target } : null,
 			originalName: null,
 			sets: [],
-			previousSets: template.previousSets.map((set) => structuredClone(set)),
+			previousSets: template.previousSets.map((set) => plainClone(set)),
 			recentSessions: (template.recentSessions ?? []).map((session) => ({
 				...session,
-				sets: session.sets.map((set) => structuredClone(set))
+				sets: session.sets.map((set) => plainClone(set))
 			})),
 			planned: true,
 			continuedBy: null
@@ -1047,7 +1048,7 @@ export function applyDeleteLatestSet(
 		platesPerSideG: latest.plateConfigurationJson
 			? (JSON.parse(latest.plateConfigurationJson) as number[])
 			: null,
-		sides: latest.sides ? structuredClone(latest.sides) : null
+		sides: latest.sides ? plainClone(latest.sides) : null
 	};
 	const exercises = recomputeContinuations(
 		workout.exercises.map((item) =>

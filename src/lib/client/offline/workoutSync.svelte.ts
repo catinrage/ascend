@@ -64,13 +64,14 @@ const JUST_SYNCED_NOTICE_MS = 3500;
 let hydrated = $state(false);
 let online = $state(true);
 let syncing = $state(false);
-let activeWorkout = $state<ActiveWorkout | null>(null);
+let activeWorkout = $state.raw<ActiveWorkout | null>(null);
 let startedOffline = $state(false);
-let queuedActions = $state<QueuedWorkoutAction[]>([]);
-let starterPack = $state<WorkoutStarterPack | null>(null);
+let queuedActions = $state.raw<QueuedWorkoutAction[]>([]);
+let starterPack = $state.raw<WorkoutStarterPack | null>(null);
 let lastSyncError = $state('');
 let justSyncedNotice = $state('');
 let offlineFinishedNotice = $state(false);
+let hadOfflineBacklog = false;
 
 let hydratePromise: Promise<void> | null = null;
 let storageLock: Promise<void> = Promise.resolve();
@@ -246,6 +247,7 @@ export async function ensureOfflineWorkoutHydrated(): Promise<void> {
 			activeWorkout = loaded.activeRecord?.workout ?? null;
 			startedOffline = loaded.activeRecord?.startedOffline ?? false;
 			queuedActions = loaded.actions;
+			hadOfflineBacklog = loaded.actions.length > 0;
 			starterPack = loaded.starterPack;
 			offlineFinishedNotice = loaded.actions.some((action) => action.type === 'finish_workout');
 			hydrated = true;
@@ -335,6 +337,7 @@ async function applyLocalMutation<T>(
 		activeWorkout = next.workout;
 		startedOffline = nextOfflineFlag;
 		queuedActions = next.queue;
+		if (!isBrowserOnline()) hadOfflineBacklog = true;
 		lastReconciledJson = '';
 		if (next.queue.some((action) => action.type === 'finish_workout')) {
 			offlineFinishedNotice = true;
@@ -367,6 +370,7 @@ export async function syncWorkoutQueue(): Promise<number> {
 					await withStorageLock(async () => {
 						inFlightActionId = null;
 					});
+					hadOfflineBacklog = true;
 					lastSyncError = errorMessage(error, 'Offline changes are saved and will retry.');
 					break;
 				}
@@ -387,9 +391,12 @@ export async function syncWorkoutQueue(): Promise<number> {
 				lastSyncError = '';
 				lastReconciledJson = '';
 				if (queuedActions.length === 0) {
-					setSyncedNotice(
-						`${syncedCount} offline ${syncedCount === 1 ? 'change' : 'changes'} synced.`
-					);
+					if (!isLocalDb && hadOfflineBacklog) {
+						setSyncedNotice(
+							`${syncedCount} offline ${syncedCount === 1 ? 'change' : 'changes'} synced.`
+						);
+					}
+					hadOfflineBacklog = false;
 				}
 				await invalidateAll().catch(() => undefined);
 				void refreshWorkoutStarterPack(true);
@@ -458,6 +465,7 @@ async function startGymWorkout(planDayId?: string): Promise<ActiveWorkout | null
 		activeWorkout = created.workout;
 		startedOffline = true;
 		queuedActions = nextQueue;
+		if (!isBrowserOnline()) hadOfflineBacklog = true;
 		lastReconciledJson = '';
 	});
 	void syncWorkoutQueue();
@@ -516,6 +524,7 @@ async function startHomeWorkout(): Promise<ActiveWorkout | null> {
 		activeWorkout = created.workout;
 		startedOffline = true;
 		queuedActions = nextQueue;
+		if (!isBrowserOnline()) hadOfflineBacklog = true;
 		lastReconciledJson = '';
 	});
 	void syncWorkoutQueue();
@@ -767,6 +776,7 @@ async function cancel(workout: ActiveWorkout): Promise<void> {
 		activeWorkout = null;
 		startedOffline = false;
 		queuedActions = nextQueue;
+		if (!isBrowserOnline()) hadOfflineBacklog = true;
 		lastReconciledJson = 'none';
 		if (!nextQueue.some((action) => action.type === 'finish_workout')) {
 			offlineFinishedNotice = false;

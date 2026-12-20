@@ -30,6 +30,7 @@
 	import type { SetValues } from '$lib/components/workout/SetLogger.svelte';
 	import { nextExercise, otherOpenExercises, supersetStep } from '$lib/domain/set-flow';
 	import { isAssisted } from '$lib/domain/assisted';
+	import { plainClone } from '$lib/domain/clone';
 	import { addToBests, newRecords } from '$lib/domain/records';
 	import { createScreenWakeLock, primeAlertSound, timerAlert } from '$lib/client/alerts';
 	import { pushEnabled } from '$lib/client/push';
@@ -163,7 +164,7 @@
 		const parts = setParts({
 			...latest,
 			durationSeconds: latest.durationSeconds ?? null,
-			assisted: isAssisted(selected.loadType)
+			assisted: latest.loadType ? isAssisted(latest.loadType) : isAssisted(selected.loadType)
 		});
 		// Each side reads best in full: `R 10.0 kg × 10 · L 5.0 kg × 12`.
 		const amount = latest.sides
@@ -198,7 +199,7 @@
 		const minutes = Math.max(1, Math.round(sessionElapsed / 60_000));
 		return `${trained} ${trained === 1 ? 'exercise' : 'exercises'} · ${sets} ${sets === 1 ? 'set' : 'sets'} · ${minutes} min`;
 	});
-	let lastDeletedSet = $state<DeletedWorkoutSet | null>(null);
+	let lastDeletedSet = $state.raw<DeletedWorkoutSet | null>(null);
 	const restRemaining = $derived(restTimer ? remainingMs(restTimer, now) : 0);
 	const resting = $derived(restTimer !== null && restRemaining > 0);
 	const sessionElapsed = $derived(workout ? now - workout.startedAt : 0);
@@ -411,7 +412,7 @@
 		if (!exercise?.bests) return null;
 		if (input.loadType && input.loadType !== exercise.loadType) return null;
 		const options = { assisted: isAssisted(exercise.loadType) };
-		const bests = structuredClone(exercise.bests);
+		const bests = plainClone(exercise.bests);
 		for (const set of exercise.sets) {
 			addToBests(bests, { ...set, durationSeconds: set.durationSeconds ?? null }, options);
 		}
