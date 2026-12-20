@@ -2,6 +2,14 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.4.1](https://github.com/catinrage/ascend/compare/v0.4.0...v0.4.1) (2026-12-20)
+
+### Bug Fixes
+
+- **workout:** unwrap Svelte 5 reactive proxies before IndexedDB persistence ([4547a67](https://github.com/catinrage/ascend/commit/4547a670e927b0016b16c74db49395eee028a97c))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.4.0...v0.4.1
+
 ## [0.4.0](https://github.com/catinrage/ascend/compare/v0.3.0...v0.4.0) (2026-12-20)
 
 ### Features
