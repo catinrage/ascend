@@ -2,6 +2,16 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.4.0](https://github.com/catinrage/ascend/compare/v0.3.0...v0.4.0) (2026-12-20)
+
+### Features
+
+- **mobile:** add one-tap agent setup copy prompt to MCP settings ([fe550c1](https://github.com/catinrage/ascend/commit/fe550c1198045737363cb770dbff54b090280ded))
+- **mobile:** add built-in LAN MCP server to Android app ([0f2ccd8](https://github.com/catinrage/ascend/commit/0f2ccd8b054506a598f0e9925fd4b690961746d9))
+- **workout:** add inline bodyweight, added-weight, and assisted set modes ([9b30302](https://github.com/catinrage/ascend/commit/9b30302dd163042466f0171d7c9e1e2ab34a85c5))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.3.0...v0.4.0
+
 ## [0.3.0](https://github.com/catinrage/ascend/compare/v0.2.0...v0.3.0) (2026-12-19)
 
 ### Features
