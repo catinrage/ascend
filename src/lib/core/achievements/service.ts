@@ -1,5 +1,9 @@
 import { and, asc, count, eq } from 'drizzle-orm';
 import { db } from '$lib/core/runtime';
+import { habitData } from '$lib/core/habits/service';
+import { habitStats, localDay } from '$lib/domain/habits';
+import { habitReport } from '$lib/domain/habit-report';
+import { habitZone } from '$lib/schemas/habits';
 import {
 	bodyWeightEntries,
 	exercises,
@@ -137,7 +141,24 @@ export async function getAchievements(timeZone: string, now = Date.now()) {
 			.from(bodyWeightEntries),
 		weeklyTarget()
 	]);
-	return achievements({ sessions, weighIns, weeklyTarget: target, timeZone, now });
+	const zone = habitZone.safeParse(timeZone).data ?? 'UTC';
+	const today = localDay(zone, now);
+	const { histories, activity } = await habitData(zone);
+	const report = habitReport(
+		histories.map((h) => habitStats(h, today, activity)),
+		today,
+		activity
+	);
+	const result = achievements({
+		sessions,
+		weighIns,
+		weeklyTarget: target,
+		timeZone,
+		now,
+		habitXp: report.dailyXp
+	});
+	result.badges.push(...report.badges);
+	return result;
 }
 
 /** What one workout earned: XP, records, badges and any level reached. */

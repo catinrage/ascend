@@ -33,8 +33,8 @@
 
 		<LevelCard level={result.level} streak={result.streak} />
 		<p class="text-muted-foreground -mt-2 px-1 text-xs">
-			{XP.set} XP a set · {XP.workout} a workout · {XP.record} a record · {XP.badge} a badge. Weeks start
-			on Monday.
+			{XP.set} XP a set · {XP.workout} a workout · {XP.record} a record · {XP.badge} a badge. Habits earn
+			10 XP each, 15 per perfect day and 50 for every seven consecutive perfect days. Weeks start on Monday.
 		</p>
 
 		{#each ACHIEVEMENT_GROUPS as group (group.id)}

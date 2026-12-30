@@ -9,6 +9,7 @@ import {
 	type UIMessage
 } from 'ai';
 import { z } from 'zod';
+import { habitInsights } from '$lib/core/habits/insights';
 import type { CatalogModel } from '$lib/ai/catalog';
 import type { AiConfig } from '$lib/core/ai/settings';
 import { getAiConfig } from '$lib/core/ai/settings';
@@ -142,6 +143,7 @@ ${describeMobileSchema()}`;
 }
 
 const tools = {
+	get_habit_insights: habitInsights,
 	query_database: tool({
 		description:
 			'Run one read-only SQLite SELECT query against the owner’s Ascend data. Returns at most 200 rows; aggregate or add LIMIT for large tables.',

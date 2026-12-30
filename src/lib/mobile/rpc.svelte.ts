@@ -86,6 +86,7 @@ export function command<S extends ZodType, T>(
 		const result = await fn(parsed);
 		await persistMobileDatabase();
 		invalidateMobileQueries();
+		if (typeof window !== 'undefined') window.dispatchEvent(new Event('ascend-data-changed'));
 		return result;
 	};
 }

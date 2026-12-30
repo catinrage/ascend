@@ -9,6 +9,9 @@
 	import { WEEKDAY_NAMES } from '$lib/domain/schedule';
 	import { shiftDay, type HabitStats } from '$lib/domain/habits';
 	import { cn } from '$lib/utils';
+	import { formatGoal } from '$lib/domain/habit-templates';
+	import { Progress } from '$lib/components/ui/progress';
+	import HabitIcon from './HabitIcon.svelte';
 
 	let {
 		habit,
@@ -34,9 +37,16 @@
 		day: 'numeric'
 	});
 	const stats = $derived([
-		{ label: 'Streak', value: habit.current, flame: true },
+		{
+			label: habit.config.kind === 'avoid' ? 'Clean' : 'Streak',
+			value: habit.current,
+			flame: true
+		},
 		{ label: 'Best', value: habit.best },
-		{ label: 'Total', value: habit.total },
+		{
+			label: habit.config.kind === 'avoid' ? 'Clear days' : 'Total',
+			value: habit.config.kind === 'avoid' ? habit.cleanDays : habit.total
+		},
 		{
 			label: '30 days',
 			value: habit.recentDue ? Math.round((habit.recentDone * 100) / habit.recentDue) + '%' : '—'
@@ -54,8 +64,17 @@
 
 <Card.Root size="sm">
 	<Card.Header>
-		<Card.Title class="wrap-anywhere">{habit.name}</Card.Title>
-		<Card.Description>{repeats}</Card.Description>
+		<Card.Title class="flex items-center gap-2 wrap-anywhere"
+			><HabitIcon config={habit.config} />{habit.name}</Card.Title
+		>
+		<Card.Description
+			>{habit.config.category ? habit.config.category + ' · ' : ''}{habit.config.kind ===
+			'frequency'
+				? formatGoal(habit.config)
+				: repeats} · {habit.config.kind === 'avoid'
+				? 'Avoidance'
+				: habit.freezes + ' freezes'}</Card.Description
+		>
 		<Card.Action
 			><Button variant="ghost" size="icon" aria-label={`Edit ${habit.name}`} onclick={onedit}
 				><PencilIcon /></Button
@@ -63,6 +82,22 @@
 		>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-3">
+		{#if habit.config.challenge}
+			<p class="text-sm">
+				{habit.challengeDay ? 'Challenge complete!' : 'Challenge'} · {Math.min(
+					habit.config.challenge,
+					habit.challengeCount
+				)} / {habit.config.challenge} days
+			</p>
+			<Progress
+				aria-label="Challenge"
+				value={Math.min(habit.config.challenge, habit.challengeCount)}
+				max={habit.config.challenge}
+			/>
+		{/if}
+		{#if habit.config.vacationUntil >= today}<p class="text-muted-foreground text-sm">
+				Paused through {habit.config.vacationUntil}
+			</p>{/if}
 		<dl class="grid grid-cols-4 gap-1 text-center tabular-nums">
 			{#each stats as stat (stat.label)}
 				<div class="flex flex-col-reverse">
@@ -78,6 +113,28 @@
 				</div>
 			{/each}
 		</dl>
+		{#if habit.config.kind === 'avoid'}
+			<details>
+				<summary class="cursor-pointer text-sm"
+					>Last 30 days · {habit.recentSlips}
+					{habit.recentSlips === 1 ? 'slip' : 'slips'} · {habit.unlogged} unlogged</summary
+				>
+				{#if habit.slipDays.length}<p class="text-muted-foreground mt-3 text-xs">
+						All recorded slips
+					</p>{/if}
+				{#each [...habit.slipDays].reverse() as date (date)}
+					<div class="flex items-center justify-between gap-2 border-b py-2 text-sm">
+						<p class="min-w-0 wrap-anywhere">
+							{date} · {habit.entries[date].slips}×
+							{#if habit.entries[date].trigger}<span class="text-muted-foreground block"
+									>{habit.entries[date].trigger}</span
+								>{/if}
+						</p>
+						<Button variant="ghost" size="sm" onclick={() => oncheck(date, false)}>Edit</Button>
+					</div>
+				{:else}<p class="text-muted-foreground py-2 text-sm">No slips logged.</p>{/each}
+			</details>
+		{/if}
 		<div class="flex items-center justify-between border-t pt-2">
 			<Button
 				variant="ghost"
@@ -111,14 +168,24 @@
 						>{WEEKDAY_NAMES[new Date(day).getUTCDay()].slice(0, 2)}</span
 					>
 					<Button
-						variant={done ? 'default' : state === 'off' ? 'ghost' : 'outline'}
+						variant={done
+							? 'default'
+							: state === 'slip'
+								? 'destructive'
+								: state === 'off'
+									? 'ghost'
+									: 'outline'}
 						class="h-10 w-full px-0"
 						aria-label={`${habit.name}, ${day}, ${state}`}
 						aria-pressed={done}
 						disabled={busy || state === 'off' || state === 'upcoming'}
 						onclick={() => oncheck(day, !done)}
 					>
-						{#if done}<CheckIcon />{:else if state === 'off'}–{:else}{Number(day.slice(-2))}{/if}
+						{#if state === 'slip'}{habit.entries[day]
+								.slips}×{:else if state === 'unlogged'}?{:else if done}<CheckIcon
+							/>{:else if state === 'off'}–{:else if state === 'frozen'}❄{:else if state === 'recovery'}R{:else if state === 'partial'}◐{:else}{Number(
+								day.slice(-2)
+							)}{/if}
 					</Button>
 				</div>
 			{/each}

@@ -59,11 +59,24 @@ To stop the app without deleting its data:
 docker compose down
 ```
 
-Do not add `--volumes` unless you intentionally want to delete the persisted database. Ascend has no built-in authentication in the initial release; place it behind an authenticated reverse proxy or VPN before exposing it beyond a trusted network.
+Do not add `--volumes` unless you intentionally want to delete the persisted database. Keep remote deployments behind an authenticated reverse proxy or VPN and use HTTPS.
+
+## App lock
+
+Open **More → Settings → App lock** to choose four case-sensitive letters or digits. There is no default code. Use **Lock now** to lock immediately. Ascend also locks after 15 minutes without interaction. Enter the current code to change or remove it. Five failed attempts start a 30-second delay that increases with further failures.
+
+On the web, the server checks sessions before allowing data access. The verifier lives in a separate `.lock.json` file next to the database. Restarting the server expires sessions. On Android the lock guards the app interface on that installation. The app lock does not encrypt the database, device storage or backup files. Store backups securely. Restoring a backup keeps the destination’s lock settings.
 
 ## Track habits
 
-Open **More → Habits → New habit** and choose the days it repeats. Check it off on **Today** or tap a date in **Streaks & history** to correct an earlier entry. Each scheduled completion adds one to the streak. A missed day breaks it at local midnight. Off days and archived periods leave it alone.
+Open **More → Habits → New habit**. Choose **Build a habit** or **Avoid a habit**. Check in on **Today** or tap a date in **Streaks & history** to correct an earlier entry. Use **Manage** to install a template, rearrange habits, enable reminders or pause selected routines for a vacation.
+
+- Use quantities, minutes, counts, ranges or task lists for measurable goals. Mini goals count as partial progress. Weekly targets count distinct days from Monday through Sunday.
+- For avoidance, choose **Stayed clear** or **Had a slip**. Record the day's total slip count and an optional trigger. A slip ends the clean streak immediately. An unlogged scheduled day ends it at midnight without adding a slip. Tap a history date to correct either outcome.
+- Automatic habits read completed workouts, warm-ups, weigh-ins, progress photos, protein or calories from Ascend. Calorie budgets settle after midnight and require a food log. Nutrition goals use the target in effect on the logged day.
+- Scheduled completions add one to the streak. Off days, recovery and vacation days preserve it. Earn a freeze every seven completions and hold up to two. Use one on a missed day from history. Challenges count successful days toward a goal.
+- Each completion earns 10 XP, a perfect day earns 15 extra, and seven consecutive perfect days earn 50 extra. Habit badges contribute to the existing level. Corrections recalculate rewards. **Insights** shows the last 12 weeks, recent patterns and a link to ask the configured assistant for suggestions.
+- Android schedules the next 14 days of local alerts, refreshing when you open Ascend or change data. Web reminders use existing web push subscriptions and require the server to be running. Available notification buttons depend on the device. Open a habit’s options to snooze for 15, 30 or 60 minutes.
 
 Each habit shows its current streak, best streak, total check-ins and percentage of scheduled days completed over the last 30 days, including today. Schedule edits apply from today forward. Archive a habit to pause it, then restore it from **Archived**. Habit history travels with your full backup.
 

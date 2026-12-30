@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { goto } from '$app/navigation';
+import { syncReminders } from '$lib/client/habit-reminders';
 import { backUpIfDue } from '$lib/core/backup/automatic';
 import { ensureMobileReady, flushMobileDatabase } from './sqlite';
 import { mcpServer, mountMcpServer } from './mcp.svelte';
@@ -13,9 +14,22 @@ export function mountMobileLifecycle(): () => void {
 
 	cleanups.push(mountAppUpdater());
 	cleanups.push(mountMcpServer());
+	let timer: ReturnType<typeof setTimeout>;
+	function schedule() {
+		clearTimeout(timer);
+		timer = setTimeout(
+			() => void syncReminders().catch((e) => console.warn('Reminder sync failed', e)),
+			500
+		);
+	}
+	window.addEventListener('ascend-data-changed', schedule);
+	cleanups.push(() => {
+		clearTimeout(timer);
+		window.removeEventListener('ascend-data-changed', schedule);
+	});
 
 	void ensureMobileReady()
-		.then(() => backUpIfDue())
+		.then(() => Promise.all([backUpIfDue(), syncReminders()]))
 		.catch((error) => console.error('[mobile] startup failed', error));
 
 	const handleVisibility = () => {
@@ -47,7 +61,8 @@ export function mountMobileLifecycle(): () => void {
 			})
 		);
 		handles.push(
-			LocalNotifications.addListener('localNotificationActionPerformed', () => {
+			LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+				if (event.notification.extra?.habit) return;
 				void goto('/train/active');
 			})
 		);

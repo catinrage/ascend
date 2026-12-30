@@ -66,7 +66,13 @@ export function countPushSubscriptions() {
 }
 
 /** Sends a notification to every subscribed device, forgetting those that are gone. */
-export async function sendPush(payload: { title: string; body: string; tag: string; url: string }) {
+export async function sendPush(payload: {
+	title: string;
+	body: string;
+	tag: string;
+	url: string;
+	habit?: import('$lib/domain/habit-reminders').Reminder;
+}) {
 	const keys = vapidKeys();
 	const contact = env.PUSH_CONTACT || DEFAULT_CONTACT;
 	const subscriptions = db.select().from(pushSubscriptions).all();

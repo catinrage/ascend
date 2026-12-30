@@ -419,6 +419,7 @@ type Event =
 	| { at: number; weighIn: WeighIn; session?: undefined };
 
 export function achievements(input: {
+	habitXp?: Record<string, number>;
 	sessions: AchievementSession[];
 	weighIns: WeighIn[];
 	/** Workouts a week that keep the streak going. */
@@ -453,7 +454,18 @@ export function achievements(input: {
 		return ids;
 	};
 
+	// Habit logs are dated, without times. Apply them at the end of their local day
+	// so they affect later levels without becoming part of a workout's reward.
+	const bonuses = Object.entries(input.habitXp ?? {})
+		.map(([date, value]) => ({ day: Date.parse(date) / 86400000, value }))
+		.sort((a, b) => a.day - b.day);
+	let nextBonus = 0;
+	function applyBonuses(before: number) {
+		while (nextBonus < bonuses.length && bonuses[nextBonus].day < before)
+			xp += bonuses[nextBonus++].value;
+	}
 	for (const event of events) {
+		if (nextBonus < bonuses.length) applyBonuses(localTime(event.at, timeZone).day);
 		if (event.weighIn) {
 			latestWeightG = event.weighIn.weightG;
 			const { day } = localTime(event.at, timeZone);
@@ -521,6 +533,7 @@ export function achievements(input: {
 		};
 	}
 
+	applyBonuses(Infinity);
 	const thisWeek = weekOf(localTime(input.now, timeZone).day);
 	return {
 		badges: DEFINITIONS.map((definition) => {

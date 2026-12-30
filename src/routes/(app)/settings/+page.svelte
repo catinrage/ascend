@@ -27,6 +27,7 @@
 	import AppLoading from '$lib/components/AppLoading.svelte';
 	import AppSelect from '$lib/components/AppSelect.svelte';
 	import AiSettingsGroup from '$lib/components/ai/AiSettingsGroup.svelte';
+	import LockSettings from '$lib/components/lock/LockSettings.svelte';
 	import McpServerGroup from '$lib/components/settings/McpServerGroup.svelte';
 	import FilePicker from '$lib/components/FilePicker.svelte';
 	import ListGroup from '$lib/components/list/ListGroup.svelte';
@@ -496,6 +497,7 @@
 			<ListRow icon={GlobeIcon} label="Timezone" value={settings.timezone} />
 		</ListGroup>
 
+		<LockSettings />
 		<AiSettingsGroup />
 
 		{#if isLocalDb}

@@ -6,6 +6,8 @@ build
 .env.*
 !.env.example
 *.db
+*.lock.json
+*.lock.json.new
 data
 coverage
 android

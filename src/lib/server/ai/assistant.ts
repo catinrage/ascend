@@ -9,6 +9,7 @@ import {
 	type UIMessage
 } from 'ai';
 import { z } from 'zod';
+import { habitInsights } from '$lib/core/habits/insights';
 import { getAppSettings } from '$lib/server/settings/service';
 import { getToday } from '$lib/server/workouts/service';
 import { describeSchema, runReadOnlyQuery } from './database-tool';
@@ -53,6 +54,7 @@ ${describeSchema()}`;
 }
 
 const tools = {
+	get_habit_insights: habitInsights,
 	query_database: tool({
 		description:
 			'Run one read-only SQLite SELECT query against the owner’s Ascend data. Returns at most 200 rows; aggregate or add LIMIT for large tables.',

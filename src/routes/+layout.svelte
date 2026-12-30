@@ -1,5 +1,9 @@
 <script lang="ts">
 	import '../app.css';
+	import LockGate from '$lib/components/lock/LockGate.svelte';
+	import { onMount } from 'svelte';
+	import { listenForHabits } from '$lib/client/habit-reminders';
+	onMount(listenForHabits);
 
 	let { children } = $props();
 </script>
@@ -13,5 +17,5 @@
 </svelte:head>
 
 <div class="bg-background text-foreground min-h-dvh antialiased">
-	{@render children()}
+	<LockGate>{@render children()}</LockGate>
 </div>

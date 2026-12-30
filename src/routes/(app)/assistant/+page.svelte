@@ -19,6 +19,7 @@
 
 	const STORAGE_KEY = 'ascend:assistant-chat:v1';
 	const STARTERS = [
+		'Review my habit streaks and suggest one change based on my recent check-ins.',
 		'How did my last workout compare to the one before?',
 		'Am I getting stronger on my main lifts?',
 		'Summarize my body weight trend this month.',
@@ -47,6 +48,9 @@
 	const busy = $derived(chat.status === 'submitted' || chat.status === 'streaming');
 
 	onMount(() => {
+		if (new URLSearchParams(location.search).has('habits'))
+			draft =
+				STARTERS[0] + ' My time zone is ' + Intl.DateTimeFormat().resolvedOptions().timeZone + '.';
 		try {
 			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as UIMessage[];
 			if (Array.isArray(stored) && stored.length) chat.messages = stored;
