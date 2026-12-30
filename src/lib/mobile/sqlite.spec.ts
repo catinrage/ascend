@@ -4,6 +4,7 @@ import { makeAutomaticBackup, readAutomaticBackup } from '$lib/core/backup/autom
 import { exportBackup, importBackup, resetAllData } from '$lib/core/backup/service';
 import { listProgressPhotos, saveProgressPhoto } from '$lib/core/body/service';
 import { listExerciseSummaries } from '$lib/core/library/service';
+import { checkHabit, listHabits, saveHabit } from '$lib/core/habits/service';
 import { addPlanExercise, createPlan, getPlanEditor } from '$lib/core/training/plans';
 import {
 	finishActiveWorkout,
@@ -158,8 +159,15 @@ describe('mobile sql.js runtime', () => {
 		expect(autoBackup?.name).toBe('ascend-backup-2026-12-19.json');
 		expect(await readAutomaticBackup(autoBackup!.name)).toContain('Phone Strength');
 
+		const now = Date.parse('2026-03-09T12:00Z');
+		const { id } = await saveHabit(
+			{ name: 'Walk', weekdays: '12345', archived: false, timeZone: 'UTC' },
+			now
+		);
+		await checkHabit({ id, day: '2026-03-09', done: true, timeZone: 'UTC' }, now);
 		const exported = await exportBackup();
 		await resetAllData();
+		expect(await listHabits()).toEqual([]);
 		expect(await getWorkoutHistory()).toHaveLength(0);
 		await importBackup(exported);
 		expect(await getWorkoutHistory()).toHaveLength(1);
@@ -168,6 +176,14 @@ describe('mobile sql.js runtime', () => {
 		resetMobileDatabaseHandleForTests();
 		await ensureMobileReady();
 		const reloadedHistory = await getWorkoutHistory();
+		expect(await listHabits()).toEqual([
+			{
+				id,
+				name: 'Walk',
+				schedules: [{ startsOn: '2026-03-09', weekdays: '12345', archived: 0 }],
+				checkins: ['2026-03-09']
+			}
+		]);
 		expect(reloadedHistory).toHaveLength(1);
 		expect(reloadedHistory[0].setCount).toBe(3);
 

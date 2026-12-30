@@ -2,6 +2,7 @@
 	import AppleIcon from '@lucide/svelte/icons/apple';
 	import CalendarDaysIcon from '@lucide/svelte/icons/calendar-days';
 	import DumbbellIcon from '@lucide/svelte/icons/dumbbell';
+	import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import TargetIcon from '@lucide/svelte/icons/target';
@@ -56,6 +57,12 @@
 		{
 			title: 'Tracking',
 			links: [
+				{
+					href: '/habits',
+					label: 'Habits',
+					description: 'Daily check-ins, streaks and history',
+					icon: ListChecksIcon
+				},
 				{
 					href: '/nutrition',
 					label: 'Nutrition',

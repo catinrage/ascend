@@ -61,6 +61,12 @@ docker compose down
 
 Do not add `--volumes` unless you intentionally want to delete the persisted database. Ascend has no built-in authentication in the initial release; place it behind an authenticated reverse proxy or VPN before exposing it beyond a trusted network.
 
+## Track habits
+
+Open **More → Habits → New habit** and choose the days it repeats. Check it off on **Today** or tap a date in **Streaks & history** to correct an earlier entry. Each scheduled completion adds one to the streak. A missed day breaks it at local midnight. Off days and archived periods leave it alone.
+
+Each habit shows its current streak, best streak, total check-ins and percentage of scheduled days completed over the last 30 days, including today. Schedule edits apply from today forward. Archive a habit to pause it, then restore it from **Archived**. Habit history travels with your full backup.
+
 ## Back up data
 
 Use **More → Settings → Data → Export Ascend Backup** for a portable JSON backup. Keep a recent export before upgrades or restoring older data.

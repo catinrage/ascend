@@ -7,5 +7,6 @@ export * from './equipment';
 export * from './workouts';
 export * from './body';
 export * from './goals';
+export * from './habits';
 export * from './nutrition';
 export * from './relations';

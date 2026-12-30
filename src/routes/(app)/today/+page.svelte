@@ -18,6 +18,7 @@
 	import { whenLabel } from '$lib/domain/schedule';
 	import InsightsCard from '$lib/components/progress/InsightsCard.svelte';
 	import LevelCard from '$lib/components/achievements/LevelCard.svelte';
+	import HabitTracker from '$lib/components/habits/HabitTracker.svelte';
 	import { offlineWorkout } from '$lib/client/offline/workoutSync.svelte';
 	import { getAchievementsData } from '$lib/features/achievements/achievements.remote';
 	import { browserTimeZone } from '$lib/features/achievements/time-zone';
@@ -199,6 +200,14 @@
 				offDay={!today.plan || Boolean(today.restDay)}
 			/>
 		{/if}
+
+		<svelte:boundary>
+			<HabitTracker compact />
+			{#snippet pending()}{/snippet}
+			{#snippet failed()}
+				<Button href="/habits" variant="outline">Open habits</Button>
+			{/snippet}
+		</svelte:boundary>
 
 		{#if achievements}
 			<LevelCard level={achievements.level} streak={achievements.streak} href="/achievements" />

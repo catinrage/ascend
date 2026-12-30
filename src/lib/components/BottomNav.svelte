@@ -22,6 +22,7 @@
 		'/equipment',
 		'/nutrition',
 		'/goals',
+		'/habits',
 		'/calendar',
 		'/timers',
 		'/settings'
