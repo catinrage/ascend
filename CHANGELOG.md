@@ -2,6 +2,15 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.5.0](https://github.com/catinrage/ascend/compare/v0.4.1...v0.5.0) (2026-12-30)
+
+### Features
+
+- add habit routines, avoidance logs, shared rewards and a four-character app lock ([7384231](https://github.com/catinrage/ascend/commit/7384231fb6d1e8d1e7af97ff3f962ae416e5e865))
+- **habits:** track scheduled check-ins, streaks and completion history ([ef7ef7b](https://github.com/catinrage/ascend/commit/ef7ef7b78e70cd621eb63c22b2d09ddc8cbf955a))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.4.1...v0.5.0
+
 ## [0.4.1](https://github.com/catinrage/ascend/compare/v0.4.0...v0.4.1) (2026-12-20)
 
 ### Bug Fixes
