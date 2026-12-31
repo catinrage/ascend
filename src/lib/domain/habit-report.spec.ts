@@ -3,6 +3,7 @@ import { defaults, type HabitConfig, type HabitAlerts } from '$lib/schemas/habit
 import { habitStats, shiftDay, autoProgress, entryProgress, type HabitHistory } from './habits';
 import { habitReport } from './habit-report';
 import { reminders } from './habit-reminders';
+import { widgetDays } from './habit-widget';
 
 const monday = '2026-03-02';
 const day = (n: number) => shiftDay(monday, n);
@@ -17,6 +18,46 @@ function habit(config: Partial<HabitConfig> = {}, checkins: number[] = []): Habi
 	};
 }
 describe('habit rewards and progress', () => {
+	it('shows pending widget check-ins first and does not project completions into tomorrow', () => {
+		const completed = habit({}, [0, 1]);
+		completed.schedules[0].weekdays = '12';
+		const avoidance = habit({ kind: 'avoid' });
+		avoidance.entries = { [day(1)]: { slips: 1, trigger: 'Private note' } };
+		const stats = [completed, avoidance, habit({}, [0]), habit({ vacationUntil: day(2) })].map(
+			(h, i) => habitStats({ ...h, id: String(i) }, day(1))
+		);
+		const days = widgetDays(stats, day(1), false);
+		expect(Object.keys(days)).toHaveLength(14);
+		expect(days[day(1)]).toMatchObject({
+			total: 3,
+			done: 1,
+			rows: [
+				{ id: '2', streak: 1, done: false },
+				{ id: '0', streak: 2, done: true },
+				{ id: '1', slip: true, avoid: true }
+			]
+		});
+		expect(days[day(2)]).toMatchObject({
+			total: 2,
+			done: 0,
+			rows: [
+				{ id: '1', slip: false },
+				{ id: '2', streak: 0 }
+			]
+		});
+		expect(JSON.stringify(days)).not.toContain('Private note');
+		expect(widgetDays(stats, day(1), true)).toEqual({});
+	});
+
+	it('counts all habits even when the widget only has room for three', () => {
+		const rows = Array.from({ length: 5 }, (_, i) =>
+			habitStats({ ...habit(), id: String(i) }, monday)
+		);
+		expect(widgetDays(rows, monday, false)[monday]).toMatchObject({
+			total: 5,
+			rows: [{ id: '0' }, { id: '1' }, { id: '2' }]
+		});
+	});
 	it('separates clean days, unlogged days and explicit slips and resets immediately', () => {
 		const h = habit({ kind: 'avoid', remindAt: '20:00' }, [0, 1, 3]);
 		h.entries = { [day(4)]: { slips: 2, trigger: 'After dinner' } };

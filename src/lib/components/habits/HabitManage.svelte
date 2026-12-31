@@ -15,6 +15,9 @@
 	} from '$lib/features/habits/habits.remote';
 	import { browserTimeZone } from '$lib/features/achievements/time-zone';
 	import { permission } from '$lib/client/habit-reminders';
+	import { HabitWidget, widgetAvailable } from '$lib/client/habit-widget.svelte';
+	import { lock } from '$lib/client/lock.svelte';
+	import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
 	import { errorMessage } from '$lib/errors';
 	import { untrack } from 'svelte';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -38,6 +41,12 @@
 		drag = $state('');
 	let prefs = $state(untrack(() => ({ ...alerts })));
 	const zone = browserTimeZone();
+	async function pinWidget() {
+		const result = await HabitWidget.pin().catch(() => null);
+		message = result?.requested
+			? ''
+			: 'Long-press your home screen, choose Widgets and find Ascend.';
+	}
 	async function apply(action: () => Promise<unknown>, success: string, jump = false) {
 		if (busy) return;
 		busy = true;
@@ -70,6 +79,23 @@
 {#if message}<p class="bg-card sticky top-2 rounded-xl border p-3 text-sm" role="status">
 		{message}
 	</p>{/if}
+{#if widgetAvailable()}
+	<Card.Root size="sm">
+		<Card.Header>
+			<Card.Title>Home screen widget</Card.Title>
+			<Card.Description>
+				{lock.enabled
+					? 'Your passcode hides habit details on the home screen. Tap the widget to open Ascend.'
+					: 'See daily progress and tap a habit to check in. Anyone who can see your home screen can see these habits.'}
+			</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<Button variant="outline" onclick={pinWidget}
+				><PanelsTopLeft data-icon="inline-start" />Add to home screen</Button
+			>
+		</Card.Content>
+	</Card.Root>
+{/if}
 <Card.Root size="sm">
 	<Card.Header
 		><Card.Title>Routine templates</Card.Title><Card.Description

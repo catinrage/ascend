@@ -80,6 +80,12 @@ Open **More → Habits → New habit**. Choose **Build a habit** or **Avoid a ha
 
 Each habit shows its current streak, best streak, total check-ins and percentage of scheduled days completed over the last 30 days, including today. Schedule edits apply from today forward. Archive a habit to pause it, then restore it from **Archived**. Habit history travels with your full backup.
 
+### Android home screen
+
+Open **Habits → Manage → Add to home screen**, or long-press an empty area on your home screen and choose **Widgets → Ascend Habits**. Resize vertically to see up to three habits. Tap the header to open all habits, or tap a row to check in. Unfinished habits appear first.
+
+The widget refreshes when Ascend opens or saves changes. It keeps two weeks of upcoming dates on the device so it can roll forward while the app is closed. Open Ascend to refresh streaks. Enabling a passcode hides names and progress on the widget, even while Ascend is unlocked.
+
 ## Back up data
 
 Use **More → Settings → Data → Export Ascend Backup** for a portable JSON backup. Keep a recent export before upgrades or restoring older data.

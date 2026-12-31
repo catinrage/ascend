@@ -8,6 +8,7 @@ import { reminders, type Reminder } from '$lib/domain/habit-reminders';
 import { browserTimeZone } from '$lib/features/achievements/time-zone';
 import { enablePush } from '$lib/client/push';
 import { lock } from '$lib/client/lock.svelte';
+import { publishWidget } from './habit-widget.svelte';
 import { goto } from '$app/navigation';
 
 export async function permission() {
@@ -38,6 +39,7 @@ export function syncReminders() {
 				today = localDay(zone);
 			const { histories, activity, alerts } = await habitData(zone);
 			const habits = histories.map((h) => habitStats(h, today, activity));
+			await publishWidget(habits, today, lock.enabled || !lock.ready);
 			const pending = await notifications.getPending();
 			const cancel = pending.notifications.filter(
 				(n) =>

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { widgetTarget } from '$lib/client/habit-widget.svelte';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import FlameIcon from '@lucide/svelte/icons/flame';
@@ -47,6 +48,15 @@
 	const archived = $derived(habits.filter((h) => h.schedule.archived));
 	const due = $derived(active.filter((h) => h.due));
 	const done = $derived(due.filter((h) => h.done).length);
+	$effect(() => {
+		const target = widgetTarget.pending;
+		if (compact || !target || !logger) return;
+		widgetTarget.pending = null;
+		tab = 'Today';
+		today = localDay(zone);
+		const habit = due.find((h) => h.id === target.id);
+		if (habit) untrack(() => log(habit, today));
+	});
 	onMount(() => {
 		const update = () => {
 			const day = localDay(zone);

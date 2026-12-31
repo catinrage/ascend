@@ -1,4 +1,5 @@
 import { changeLock, type LockAction, type LockRecord } from '$lib/domain/lock';
+import { publishWidget } from './habit-widget.svelte';
 
 const key = 'ascend.device.passcode';
 export const lock = $state({ ready: false, enabled: false, locked: true, problem: '' });
@@ -43,7 +44,11 @@ export async function access(input?: LockAction, active = false) {
 	if (result.error) throw new Error(result.error);
 	if (input && (input.action === 'set' || input.action === 'disable' || input.action === 'lock')) {
 		localStorage.setItem('ascend.lock-change', String(Date.now()));
-		if (__ASCEND_LOCAL_DB__) window.dispatchEvent(new Event('ascend-data-changed'));
+		if (__ASCEND_LOCAL_DB__) {
+			// Remove cached names immediately, even if the app locks before the debounced refresh.
+			if (lock.enabled) await publishWidget([], '', true);
+			window.dispatchEvent(new Event('ascend-data-changed'));
+		}
 	}
 }
 export async function lockNow() {

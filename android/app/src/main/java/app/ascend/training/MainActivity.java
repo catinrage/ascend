@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(AscendUpdaterPlugin.class);
         registerPlugin(AscendMcpPlugin.class);
+        registerPlugin(AscendHabitWidgetPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -1,6 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Ascend</string>
+    <string name="widget_name">Ascend Habits</string>
+    <string name="widget_description">Daily progress, check-ins and streaks</string>
+    <string name="widget_open">Tap to refresh your habits</string>
+    <string name="widget_private">Unlock Ascend to see your habits</string>
+    <string name="widget_empty">Nothing due today</string>
+    <string name="widget_progress">%1$d of %2$d</string>
+    <string name="widget_clear">Clear</string>
+    <string name="widget_slip">Slip logged</string>
+    <string name="widget_check_in">Check in</string>
+    <string name="widget_done">Done</string>
+    <string name="widget_streak">%1$d in a row</string>
     <string name="title_activity_main">Ascend</string>
     <string name="package_name">app.ascend.training</string>
     <string name="custom_url_scheme">app.ascend.training</string>
