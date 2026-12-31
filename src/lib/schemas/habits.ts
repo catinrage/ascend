@@ -70,6 +70,9 @@ export const habitConfig = z
 		(c) => !['quantity', 'duration', 'counter', 'range'].includes(c.kind) || c.minimum < c.target
 	);
 export type HabitConfig = z.output<typeof habitConfig>;
+export function usesWeekdays(kind?: HabitConfig['kind']) {
+	return kind !== 'avoid' && kind !== 'frequency';
+}
 export const defaults = habitConfig.parse({});
 export const saveHabitSchema = z.object({
 	id: z.uuid().optional(),

@@ -11,6 +11,7 @@
 	import {
 		defaults,
 		habitConfig,
+		usesWeekdays,
 		routines,
 		colors,
 		icons,
@@ -80,7 +81,12 @@
 			await putHabit({
 				id: editing?.id,
 				name: archive && editing ? editing.name : name.trim(),
-				weekdays: archive && editing ? editing.schedule.weekdays : days.join(''),
+				weekdays:
+					archive && editing
+						? editing.schedule.weekdays
+						: usesWeekdays(config.kind)
+							? days.join('')
+							: '1234560',
 				archived: archive,
 				timeZone: browserTimeZone(),
 				config: result.data
@@ -136,8 +142,8 @@
 					>
 				</ToggleGroup.Root>
 				{#if config.kind === 'avoid'}<Field.Description
-						>Log a clean day or record a slip. A slip resets your streak right away. An empty day
-						ends it at midnight without counting as a slip.</Field.Description
+						>Check in every day. Log a clear day or a slip. A slip resets your streak immediately.
+						An unlogged day ends it at midnight without counting as a slip.</Field.Description
 					>{/if}
 				<Field.Field
 					><Field.Label for="habit-name">Habit name</Field.Label>
@@ -151,16 +157,20 @@
 						/>
 					</div>
 				</Field.Field>
-				<div class="grid grid-cols-2 gap-3">
+				<div class="grid gap-3" class:grid-cols-2={config.kind !== 'avoid'}>
+					{#if config.kind !== 'avoid'}
+						<Field.Field
+							><Field.Label for="kind">Tracking</Field.Label><AppSelect
+								id="kind"
+								bind:value={config.kind}
+								options={labels(kindNames).filter(({ value }) => value !== 'avoid')}
+							/></Field.Field
+						>
+					{/if}
 					<Field.Field
-						><Field.Label for="kind">Tracking</Field.Label><AppSelect
-							id="kind"
-							bind:value={config.kind}
-							options={labels(kindNames)}
-						/></Field.Field
-					>
-					<Field.Field
-						><Field.Label for="routine">Routine</Field.Label><AppSelect
+						><Field.Label for="routine"
+							>{config.kind === 'avoid' ? 'Check-in time' : 'Routine'}</Field.Label
+						><AppSelect
 							id="routine"
 							bind:value={config.routine}
 							options={options(routines)}
@@ -236,7 +246,7 @@
 							>{/if}
 					</div>
 				{/if}
-				{#if config.kind !== 'frequency'}
+				{#if usesWeekdays(config.kind)}
 					<Field.Set>
 						<Field.Legend>Repeat</Field.Legend>
 						<ToggleGroup.Root
@@ -324,7 +334,7 @@
 					>{/if}
 				<Button
 					type="submit"
-					disabled={saving || !name.trim() || (!days.length && config.kind !== 'frequency')}
+					disabled={saving || !name.trim() || (!days.length && usesWeekdays(config.kind))}
 					>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create habit'}</Button
 				>
 			</Dialog.Footer>

@@ -23,6 +23,7 @@ import {
 import {
 	defaults,
 	habitConfig,
+	usesWeekdays,
 	habitEntry,
 	habitAlerts,
 	type HabitAlerts,
@@ -139,7 +140,7 @@ export async function saveMany(inputs: Save[], now = Date.now()) {
 			} else tx.insert(habits).values({ id, name: input.name, position: ++position }).run();
 			const config = input.config;
 			const changes = {
-				weekdays: config?.kind === 'frequency' ? '1234560' : input.weekdays,
+				weekdays: usesWeekdays(config?.kind) ? input.weekdays : '1234560',
 				archived: Number(input.archived),
 				config: config
 					? JSON.stringify({ ...config, challengeStart: config.challengeStart ?? startsOn })

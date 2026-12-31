@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import Database from 'better-sqlite3';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -35,6 +36,42 @@ it('can correct an avoidance check-in in either direction without double countin
 	await service.checkHabit(check, now);
 	expect((await find()).checkins).toEqual([check.day]);
 	expect((await find()).entries).toBeUndefined();
+});
+
+it('tracks avoidance every day even if a client supplies a weekday selection', async () => {
+	const now = Date.parse('2026-03-16T12:00Z');
+	const { id } = await service.saveHabit({ ...input, config: { ...defaults, kind: 'avoid' } }, now);
+	await service.checkHabit({ id, timeZone, day: '2026-03-17', done: true }, now + 86400000);
+	const habit = (await service.listHabits()).find((h) => h.id === id)!;
+	expect(habit.schedules[0].weekdays).toBe('1234560');
+	const stats = habitStats(habit, '2026-03-22');
+	expect(stats.due).toBe(true);
+	expect(stats.cleanDays).toBe(1);
+	expect(stats.unlogged).toBe(5);
+});
+
+it('upgrades limited avoidance schedules without changing past dates or later build habits', () => {
+	const db = new Database(':memory:');
+	try {
+		for (const tag of ['0010_habits', '0011_habit_routines'])
+			db.exec(readFileSync('drizzle/' + tag + '.sql', 'utf8'));
+		db.exec(`
+			INSERT INTO habits (id, name) VALUES ('a','Smoking'), ('b','Walk'), ('c','Scrolling');
+			INSERT INTO habit_schedules (habit_id, starts_on, weekdays, config) VALUES
+				('a','2020-01-01','13','{"kind":"avoid"}'),
+				('b','2020-01-01','13','{"kind":"avoid"}'),
+				('b','2020-02-01','25','{"kind":"check"}'),
+				('c',date('now','localtime'),'6','{"kind":"avoid"}');
+		`);
+		db.exec(readFileSync('drizzle/0012_daily_avoidance.sql', 'utf8'));
+		const rows = db
+			.prepare('SELECT weekdays FROM habit_schedules ORDER BY habit_id, starts_on')
+			.pluck()
+			.all();
+		expect(rows).toEqual(['13', '1234560', '13', '25', '1234560']);
+	} finally {
+		db.close();
+	}
 });
 
 it('validates names, weekdays and time zones', () => {

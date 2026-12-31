@@ -85,6 +85,13 @@
 			"when": 1798640283358,
 			"tag": "0011_habit_routines",
 			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "6",
+			"when": 1798704086488,
+			"tag": "0012_daily_avoidance",
+			"breakpoints": true
 		}
 	]
 }
