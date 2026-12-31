@@ -27,6 +27,7 @@
 	import HabitLog from './HabitLog.svelte';
 	import HabitInsights from './HabitInsights.svelte';
 	import HabitIcon from './HabitIcon.svelte';
+	import Summit from '$lib/components/brand/Summit.svelte';
 	let { compact = false }: { compact?: boolean } = $props();
 	let editor = $state<HabitEditor>(),
 		logger = $state<HabitLog>();
@@ -182,7 +183,6 @@
 {#if !compact}
 	<header class="flex items-center justify-between gap-3">
 		<div class="flex flex-col gap-1">
-			<Badge variant="outline">TRACKING</Badge>
 			<h1 class="text-3xl font-semibold tracking-tight">Habits</h1>
 		</div>
 		<Button onclick={() => editor?.show()}><PlusIcon data-icon="inline-start" />New habit</Button>
@@ -216,33 +216,42 @@
 {:else}
 	{#if active.length}
 		<Card.Root size="sm">
-			<Card.Header>
-				<Card.Title>{compact ? 'Habits' : 'Daily progress'}</Card.Title>
+			<Card.Header class="items-center">
+				<Card.Title class="flex flex-wrap items-center gap-2">
+					{compact ? 'Habits' : 'Daily progress'}
+					{#if !compact}<Badge variant="secondary">{report.xp} XP</Badge>{/if}
+				</Card.Title>
 				<Card.Description
 					><span aria-live="polite"
-						>{!due.length
-							? 'No habits scheduled today'
-							: done === due.length
-								? 'All done for today'
-								: done + ' of ' + due.length + ' done today'}</span
+						>{#if celebrate}<span
+								class="text-highlight motion-safe:animate-in motion-safe:slide-in-from-bottom-1 inline-block text-sm font-semibold"
+								>{celebrate}</span
+							>
+						{:else}{!due.length
+								? 'No habits scheduled today'
+								: done === due.length
+									? 'All done for today'
+									: done + ' of ' + due.length + ' done today'}{/if}</span
 					></Card.Description
 				>
 				<Card.Action>
 					{#if compact}<Button href="/habits" variant="ghost" size="sm"
 							>View habits <ArrowRightIcon data-icon="inline-end" /></Button
 						>
-					{:else}<Badge variant="secondary">{report.xp} XP</Badge>{/if}
+					{:else}<Summit
+							class="-mr-3 w-32 [--surface:var(--card)] sm:w-48"
+							progress={due.length ? done / due.length : 0}
+						/>{/if}
 				</Card.Action>
 			</Card.Header>
 			{#if due.length}
 				<Card.Content class="flex flex-col gap-3">
-					<Progress value={done} max={due.length} aria-label="Today's habits" />
-					{#if celebrate}<p
-							class="text-highlight motion-safe:animate-in motion-safe:zoom-in-95 text-center text-sm font-semibold"
-							role="status"
-						>
-							{celebrate}
-						</p>{/if}
+					<Progress
+						class="*:bg-highlight motion-safe:*:duration-500 motion-reduce:*:transition-none"
+						value={done}
+						max={due.length}
+						aria-label="Today's habits"
+					/>
 					{#each routines as routine (routine)}
 						{@const rows = due.filter((h) => h.config.routine === routine)}
 						{#if rows.length}
@@ -266,7 +275,7 @@
 													>{h.entries[today].slips}×</span
 												>
 											{:else if h.done}<span
-													class="text-highlight flex size-9 shrink-0 items-center justify-center"
+													class="text-highlight bg-highlight/10 motion-safe:animate-in motion-safe:zoom-in-50 flex size-9 shrink-0 items-center justify-center rounded-full motion-safe:duration-300"
 													><CircleCheckIcon class="size-6" /></span
 												>{:else}<HabitIcon config={h.config} />{/if}
 											<span
@@ -275,7 +284,7 @@
 												{#if summary(h)}<span class="text-muted-foreground text-xs"
 														>{summary(h)}</span
 													>{/if}
-												{#if !h.done && h.lastMiss === shiftDay(today, -1)}<span
+												{#if !h.done && h.config.kind !== 'avoid' && h.lastMiss === shiftDay(today, -1)}<span
 														class="text-warning text-xs">Missed yesterday · restart today</span
 													>{/if}
 											</span>
@@ -295,7 +304,7 @@
 									{#if menu === h.id}
 										<div class="flex flex-wrap gap-1 py-2">
 											<Button size="sm" variant="outline" onclick={() => log(h, today)}
-												>Log or skip</Button
+												>{h.config.kind === 'avoid' ? 'Check in' : 'Log or skip'}</Button
 											>
 											<Button size="sm" variant="outline" onclick={() => editor?.show(h)}
 												>Edit</Button
@@ -335,8 +344,8 @@
 			<div class="flex flex-col gap-1">
 				<h2 class="text-lg font-semibold">Streaks & history</h2>
 				<p class="text-muted-foreground text-sm">
-					Tap a day to log, correct or excuse it. Off days preserve streaks. Earn a freeze every 7
-					completions.
+					Tap a date to add or change a check-in.
+					{#if active.some((h) => h.config.kind !== 'avoid')}Earn a freeze every 7 completions.{/if}
 				</p>
 			</div>
 			{#each active as habit (habit.id)}

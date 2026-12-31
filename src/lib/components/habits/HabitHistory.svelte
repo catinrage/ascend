@@ -3,11 +3,13 @@
 	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import FlameIcon from '@lucide/svelte/icons/flame';
+	import FlagIcon from '@lucide/svelte/icons/flag';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Card from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { WEEKDAY_NAMES } from '$lib/domain/schedule';
-	import { shiftDay, type HabitStats } from '$lib/domain/habits';
+	import { milestones, shiftDay, type HabitStats } from '$lib/domain/habits';
 	import { cn } from '$lib/utils';
 	import { formatGoal } from '$lib/domain/habit-templates';
 	import { Progress } from '$lib/components/ui/progress';
@@ -28,6 +30,7 @@
 	} = $props();
 
 	let weeksBack = $state(0);
+	const next = $derived(milestones.find((n) => n > habit.current));
 	const days = $derived(
 		Array.from({ length: 7 }, (_, i) => shiftDay(today, i - 6 - weeksBack * 7))
 	);
@@ -68,12 +71,12 @@
 			><HabitIcon config={habit.config} />{habit.name}</Card.Title
 		>
 		<Card.Description
-			>{habit.config.category ? habit.config.category + ' · ' : ''}{habit.config.kind ===
-			'frequency'
-				? formatGoal(habit.config)
-				: repeats} · {habit.config.kind === 'avoid'
-				? 'Avoidance'
-				: habit.freezes + ' freezes'}</Card.Description
+			>{habit.config.category
+				? habit.config.category + ' · '
+				: ''}{#if habit.config.kind === 'avoid'}Avoidance · Daily check-in{:else}{habit.config
+					.kind === 'frequency'
+					? formatGoal(habit.config)
+					: repeats} · {habit.freezes} freezes{/if}</Card.Description
 		>
 		<Card.Action
 			><Button variant="ghost" size="icon" aria-label={`Edit ${habit.name}`} onclick={onedit}
@@ -113,6 +116,18 @@
 				</div>
 			{/each}
 		</dl>
+		{#if next && !habit.config.challenge && habit.current}
+			<div class="text-muted-foreground flex items-center gap-2 text-xs">
+				<Progress
+					class="*:bg-highlight min-w-8 flex-1 motion-safe:*:duration-500 motion-reduce:*:transition-none"
+					aria-label="Streak milestone"
+					value={habit.current}
+					max={next}
+				/>
+				<FlagIcon class="text-highlight size-3.5" />
+				{next - habit.current} more to reach {next}
+			</div>
+		{/if}
 		{#if habit.config.kind === 'avoid'}
 			<details>
 				<summary class="cursor-pointer text-sm"
@@ -165,7 +180,9 @@
 				{@const done = state === 'done'}
 				<div class="flex min-w-0 flex-col items-center gap-1">
 					<span class={cn('text-xs', day === today ? 'text-highlight' : 'text-muted-foreground')}
-						>{WEEKDAY_NAMES[new Date(day).getUTCDay()].slice(0, 2)}</span
+						>{habit.config.kind === 'avoid'
+							? Number(day.slice(-2))
+							: WEEKDAY_NAMES[new Date(day).getUTCDay()].slice(0, 2)}</span
 					>
 					<Button
 						variant={done
@@ -183,9 +200,8 @@
 					>
 						{#if state === 'slip'}{habit.entries[day]
 								.slips}×{:else if state === 'unlogged'}?{:else if done}<CheckIcon
-							/>{:else if state === 'off'}–{:else if state === 'frozen'}❄{:else if state === 'recovery'}R{:else if state === 'partial'}◐{:else}{Number(
-								day.slice(-2)
-							)}{/if}
+							/>{:else if state === 'off'}–{:else if state === 'frozen'}❄{:else if state === 'recovery'}R{:else if state === 'partial'}◐{:else if habit.config.kind === 'avoid'}<PlusIcon
+							/>{:else}{Number(day.slice(-2))}{/if}
 					</Button>
 				</div>
 			{/each}

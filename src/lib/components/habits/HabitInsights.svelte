@@ -17,7 +17,7 @@
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-3">
 		<div class="grid grid-flow-col grid-cols-12 grid-rows-7 gap-1">
-			{#each days as day (day)}
+			{#each days as day, index (day)}
 				{@const count = report.days[day]}
 				{@const label =
 					day + ' · ' + (count ? count.done + ' of ' + count.due + ' done' : 'No habits due')}
@@ -26,9 +26,10 @@
 					aria-label={label}
 					title={label}
 					aria-pressed={day === detail}
+					style:animation-delay={Math.floor(index / 7) * 22 + 'ms'}
 					onclick={() => (selected = day)}
 					class={cn(
-						'aspect-square rounded-sm',
+						'motion-safe:animate-in motion-safe:fade-in-50 motion-safe:zoom-in-75 motion-safe:fill-mode-backwards aspect-square rounded-sm motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-110',
 						!count
 							? 'bg-muted'
 							: count.done === 0
