@@ -2,6 +2,14 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.7.0](https://github.com/catinrage/ascend/compare/v0.6.0...v0.7.0) (2026-12-31)
+
+### Features
+
+- **android:** add a resizable home screen widget for habit check-ins and streaks ([78b3570](https://github.com/catinrage/ascend/commit/78b3570a951bb24ab463b37738ebed84f803ef6c))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.6.0...v0.7.0
+
 ## [0.6.0](https://github.com/catinrage/ascend/compare/v0.5.0...v0.6.0) (2026-12-31)
 
 ### Features
