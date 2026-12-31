@@ -2,6 +2,18 @@
 
 All notable changes to Ascend are documented in this file.
 
+## [0.6.0](https://github.com/catinrage/ascend/compare/v0.5.0...v0.6.0) (2026-12-31)
+
+### Features
+
+- **ui:** auto-check passcodes and animate habit progress and streaks ([2950e02](https://github.com/catinrage/ascend/commit/2950e02aa03eb7b6212bd7dff3516c3fea0757f5))
+
+### Bug Fixes
+
+- **habits:** track avoidance daily and preserve past schedules ([b772ccc](https://github.com/catinrage/ascend/commit/b772ccce7017c210f6244eafd9368f2c0939805b))
+
+**Full Changelog**: https://github.com/catinrage/ascend/compare/v0.5.0...v0.6.0
+
 ## [0.5.0](https://github.com/catinrage/ascend/compare/v0.4.1...v0.5.0) (2026-12-30)
 
 ### Features
